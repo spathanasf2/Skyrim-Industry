@@ -4,7 +4,7 @@
 
 ## Next action
 
-Reopen the isolated profile, load Save 1 and verify the projected gold and ruby counts in game. Follow [the Embershard route](C2_PLAYTEST.md#prepare-the-riverwood-save) for an ordinary ruby, then create a separate manual save outside Riverwood Trader before first entry. Keep that save for [the untouched merchant, gem sale and purchase](CURRENCY_AUDIT.md#first-test--the-same-gem-three-days-later). Keep the [loot-route experiment](DESIGN.md#loose-change-and-hidden-stashes) separate.
+Load Save 1 from the isolated profile and verify the projected gold and ruby counts in game. Follow [the Embershard route](C2_PLAYTEST.md#prepare-the-riverwood-save) for an ordinary ruby, then create a separate manual save outside Riverwood Trader before first entry. Keep that save for [the untouched merchant, gem sale and purchase](CURRENCY_AUDIT.md#first-test--the-same-gem-three-days-later). Keep the [loot-route experiment](DESIGN.md#loose-change-and-hidden-stashes) separate.
 
 ## C2 starting inventory
 
@@ -90,6 +90,8 @@ Test-Path -LiteralPath (Join-Path $profileDir 'SkyrimCustom.ini')
 ~~~
 
 The local helper waits for both the launcher and game to exit, then checks again after 12 seconds. It checks the session marker and file contents before removing its own override. After the first session, the override was absent, both test saves remained and ordinary save metadata matched the baseline. Recheck the active save path before resuming C2.
+
+On the second launch, the [Save 1 check](C2_PLAYTEST.md#verify-an-isolated-checkpoint) again matched the level, plugin groups and Helgen exit. Starting the launcher directly closed it before Play. Starting Skyrim through Steam and selecting Play reached the main menu with Continue and Load enabled. The folder check above returned two test saves and unchanged ordinary metadata. The player still needs to select Save 1. No new game or trade was initiated.
 
 ## C2 preparation
 

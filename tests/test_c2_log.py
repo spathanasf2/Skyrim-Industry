@@ -69,11 +69,24 @@ class LogTests(unittest.TestCase):
                        displayed_buying_power=81, player_items=0, purse_items=0, chest_items=3)
         result = report(before, after)
         self.assertEqual(result, report(after, before))
+        self.assertEqual([row["difference"] for row in result["display_checks"]], [0, 0])
         changes = result["deltas"][0]["changes"]
         self.assertEqual(changes["displayed_buying_power"], -13)
         self.assertEqual(changes["player_coins"], 13)
         self.assertEqual(changes["net_coins"], 0)
         self.assertEqual(changes["net_items"], 0)
+
+    def test_one_complete_reading_can_check_display_without_inferring_a_transfer(self):
+        before = sample("sale", "before", displayed_buying_power=93, player_coins=10)
+        after = sample("sale", "after", displayed_buying_power=80, player_coins=23,
+                       purse_coins=0, chest_coins=82)
+        result = report(before, after)
+        self.assertEqual(result["display_checks"], [
+            {"run": "sale", "phase": "after", "hours": 0, "purse_plus_chest": 82,
+             "displayed_buying_power": 80, "difference": -2}])
+        self.assertIsNone(result["deltas"][0]["changes"]["net_coins"])
+        for field in ("purse_coins", "chest_coins", "displayed_buying_power"):
+            self.assertEqual(report(before, {**after, field: ""})["display_checks"], [])
 
     def test_zero_unknown_and_unmatched_changes_are_distinct(self):
         before = sample("purchase", "before", player_coins=10, chest_coins=0, purse_coins=0)

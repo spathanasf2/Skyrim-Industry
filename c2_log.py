@@ -146,6 +146,18 @@ def check(stream):
     """Compare observed pairs only. A null delta means that a reading was unavailable."""
     rows, identities = _read(stream)
     deltas, baseline = [], []
+    display_checks = []
+    for run, phase, hours in _schedule():
+        values = rows.get((run, phase, hours))
+        if values is None:
+            continue
+        purse, chest = values["purse_coins"], values["chest_coins"]
+        display = values["displayed_buying_power"]
+        if None not in (purse, chest, display):
+            display_checks.append({"run": run, "phase": phase, "hours": hours,
+                                   "purse_plus_chest": purse + chest,
+                                   "displayed_buying_power": display,
+                                   "difference": display - (purse + chest)})
 
     def compare(run, start, end):
         first, last = rows.get((run, *start)), rows.get((run, *end))
@@ -187,6 +199,7 @@ def check(stream):
         "observed_rows": len(rows),
         "coverage": {run: sum(key[0] == run for key in rows) for run in (*TRIALS, *BASELINE)},
         "readings": {name: sum(row[name] is not None for row in rows.values()) for name in MEASURES},
+        "display_checks": display_checks,
         "deltas": deltas,
         "trading_minus_control_since_day_zero": baseline,
     }

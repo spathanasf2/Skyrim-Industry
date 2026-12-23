@@ -316,11 +316,20 @@ def saved_differences(before, after, item):
             result[name] = {}
             for key in ("0000000F", item):
                 start, end = left.get(key, {}), right.get(key, {})
-                # Leveled counts replace the base, so the two bases must agree.
+                # A change of stack type can change how the base contributes.
                 if start.get("leveled", False) != end.get("leveled", False):
                     result[name][key] = None
                 else:
                     result[name][key] = end.get("delta", 0) - start.get("delta", 0)
+    return result
+
+
+def adjustment_net(differences, item):
+    """Sum comparable saved changes across the three holdings, separately per item."""
+    result = {}
+    for key in ("0000000F", _tracked_item(item)):
+        amounts = [(differences[name] or {}).get(key) for name in HOLDINGS.values()]
+        result[key] = None if None in amounts else sum(amounts)
     return result
 
 
@@ -417,7 +426,9 @@ def main():
             check_pair(earlier, path)
             with earlier.open("rb") as stream:
                 previous = inspect_save(stream, order, inventory=True)
-            report["adjustment_differences"] = saved_differences(previous, report, tracked)
+            differences = saved_differences(previous, report, tracked)
+            report["adjustment_differences"] = differences
+            report["adjustment_net"] = adjustment_net(differences, tracked)
         report["helgen_exit_distance"], report["trader_door_distance"] = distances(report, order)
         if include_inventory:
             records = winning_records(order, ITEMS | {b"NPC_"})

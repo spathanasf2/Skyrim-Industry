@@ -70,6 +70,7 @@ The second command compares saved adjustments for coins and the selected item ac
 
 - `inventory_changes` distinguishes a missing record (`null`), a record without an inventory field (`no_inventory`), an unsupported layout and a decoded list. An equipped item may have a signed adjustment of zero.
 - `adjustment_differences` compares only two decoded lists. A missing entry in a decoded list contributes zero adjustment. A missing or undecodable list leaves that comparison unknown. An entry marked `leveled` replaces the direct count in the player estimate. If that marker changes, the comparison for that item remains unknown. A restock can replace the underlying stock, so the differences alone cannot prove where a payment went.
+- `adjustment_net` sums those differences across player, purse and chest separately for gold and the chosen item. An unknown difference leaves that sum unknown. Zero means the three saved changes balance for that ID over this interval.
 - `player_estimate` combines direct base items with supported saved adjustments. It resolves items in the five core masters only when their saved full-plugin slots match. The tracked sale item must come from Skyrim.esm. Conditional base lists, duplicate adjustments, negative estimates and unsupported input suppress the projection. Neither the purse nor chest receives a projected balance. Keep these estimates out of the live CSV.
 
 See the [actor layout](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormACHR.java#L63-L101), [reference layout](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormRefr.java#L66-L103), [inventory entry](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormInventoryItem.java#L35-L42) and [base counts and adjustments](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/main/src/RE/T/TESObjectREFR.cpp#L308-L355).
@@ -116,5 +117,7 @@ The 86 scheduled rows are placeholders. New templates use `sale`. The checker ac
 | Before and after one action | `C2_Root` | Post-action save label, for example `Sell0` |
 | Before and after opening at one revisit | `Sell0` | Distinct visit label, for example `Sell24`, `Sell48` or `Sell72` |
 | Daily series | `C2_Root` | One consistent label per series, distinct from the other runs |
+
+For each row with all three merchant readings, `display_checks` subtracts the purse and chest counts from the displayed budget. A nonzero difference is a finding to investigate. Leave a missing count blank, even if the other two numbers suggest its value.
 
 The checker compares pairs with at least one shared reading. Net changes require readings from all three physical holdings. The displayed budget stays separate. For an immediate one-item trade, `player_coins_for_one_item` gives the magnitude of the player coin change when the measured action identifies both merchant and item and has both player counts before and after. A later visit cannot supply a missing identity. Record extra transactions separately. This value alone cannot establish a quoted price or the payer.

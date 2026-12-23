@@ -30,6 +30,12 @@ The selected profile has **15 vendor-faction links to 10 placed chests**. Warmai
 
 The selected container versions come from Update.esm for Riverwood Trader, HearthFires.esm for Caravan B and Skyrim.esm for the other eight. The report separates 20 additional candidate entries involving Investor, Master Trader or blacksmith stock. Nine templates have a conditional gold path. Madesi’s has only fixed gold in the inspected inventory. None of these observations measure what is spendable at a particular moment.
 
+### Riverwood Trader | First live sale
+
+On the stock 1.7.104.0 profile, the player sold Lucan one plain Iron Dagger for **3 septims**. The player's gold rose from 282 to 285 and Lucan's displayed budget fell from 789 to 786. After barter, the player counted 39 on Lucan and 747 in the linked chest. Together they account for the entire display. Adding the display again would double the merchant's observed coins.
+
+The [paired saves](STATUS.md#iron-dagger-sale) show the chest losing three coins and gaining one dagger. Lucan's saved personal entries showed no change in either. The initial purse and chest were not counted live. The untouched visit had a different personal gold entry, so compare each trade with its own entry save. The result covers one sale before any revisit or refresh.
+
 ## Ruin urns and loose change
 
 The practical question is whether walking past a row of pots feels like leaving money behind. A template used hundreds of times matters more to that decision than a one-off treasure container.

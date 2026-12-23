@@ -8,8 +8,8 @@ from pathlib import Path
 from struct import pack
 from unittest.mock import patch
 
-from c2_save import (check_pair, checkpoint, distances, inspect_save, player_estimate,
-                     saved_differences)
+from c2_save import (adjustment_net, check_pair, checkpoint, distances, inspect_save,
+                     player_estimate, saved_differences)
 from records import Record
 
 
@@ -159,11 +159,28 @@ class InventoryTests(unittest.TestCase):
                     "chest": {"0000000F": -30, "00063B42": 1}}
         for _ in range(2):
             self.assertEqual(saved_differences(before, after, "00063B42"), expected)
+        self.assertEqual(adjustment_net(expected, "00063B42"),
+                         {"0000000F": None, "00063B42": None})
         for bad in ("00000000", "0000000F", "FF123456", "ruby"):
             with self.assertRaises(ValueError):
                 saved_differences(before, after, bad)
         with self.assertRaises(ValueError):
             saved_differences(before, dict(after, same_order=False), "00063B42")
+
+    def test_net_reports_balance_and_unmatched_changes_separately(self):
+        gold, item = "0000000F", "0001397E"
+        changes = {"player": {gold: 11, item: -1}, "purse": {gold: -2, item: 0},
+                   "chest": {gold: -9, item: 1}}
+        self.assertEqual(adjustment_net(changes, item), {gold: 0, item: 0})
+        changes["purse"][gold] = 0
+        changes["chest"][item] = 0
+        self.assertEqual(adjustment_net(changes, item), {gold: 2, item: -1})
+
+    def test_unknown_stack_only_blocks_its_own_net(self):
+        gold, item = "0000000F", "0001397E"
+        changes = {"player": {gold: -7, item: 1}, "purse": {gold: 0, item: 0},
+                   "chest": {gold: None, item: -1}}
+        self.assertEqual(adjustment_net(changes, item), {gold: None, item: 0})
 
     def test_same_slot_or_unmatched_character_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -1,10 +1,53 @@
 # Current work | C2 · Observe vanilla play
 
-**Manual Save 3 is the untouched control** inside Riverwood Trader. Save 2 (`C2_Root`) is the common outdoor start. Keep Save 1 as `C2_Exit`. The saved comparison below is separate from the [live measurement log](../c2_log.py), which has 86 scheduled rows and zero live readings.
+**Manual Save 4 preserves the sale of one plain Iron Dagger for 3 septims.** Keep Save 3 as the untouched shop control, Save 2 (`C2_Root`) as the common outdoor start and Save 1 as `C2_Exit`.
 
 ## Next action
 
-Reload Save 2 for the sale of **one plain Iron Dagger** (`0001397E`). Let the opening conversation finish again. Record Lucan's displayed gold before and after the sale, the price and any available inventory counts. Close barter and make a separate manual save. Keep the improved war axe. Use the sale branch's own entry readings for comparison because another first visit may roll different stock. The [purchase](CURRENCY_AUDIT.md#first-test--the-same-item-three-days-later) also starts from Save 2.
+Reload Save 2 for the [purchase](CURRENCY_AUDIT.md#first-test--the-same-item-three-days-later). Let the opening conversation finish and buy one affordable ordinary item from Lucan. Note the exact item and both displayed balances before and after, close barter and make a separate manual save. Identify this branch's own entry autosave before it rotates. Preserve the improved war axe.
+
+## Iron Dagger sale
+
+**In game, stock 1.7.104.0, level 1.** The player reported 282 → 285 gold and Lucan's barter display 789 → 786. After closing barter, the player ran the [two merchant counts](C2_PLAYTEST.md#keep-the-merchant-experiment-independent) and reported **39 on Lucan and 747 in the chest**. The display check gives `786 − (39 + 747) = 0`. Two of 86 rows now contain live measurements. The initial split, live dagger counts, exact time, Speech and perks remain unrecorded. The CSV therefore leaves the physical net and item price from live counts unknown.
+
+**Saved evidence.** Autosave 3 on shop entry and manual Save 4 after the trade match the stock plugin groups and Riverwood Trader interior `000133C9`. These are changes in saved adjustments across that interval.
+
+| Holding | Septims | Iron Daggers (`0001397E`) |
+| --- | ---: | ---: |
+| Player | +3 | −1 |
+| Lucan (`00013487`) | 0 | 0 |
+| Linked chest (`00078C0B`) | −3 | +1 |
+| **Net** | **0** | **0** |
+
+The player estimates went from two daggers to one, with one war axe throughout. The chest's leveled gold entry fell from 750 to 747. Lucan's leveled gold entry stayed at 14, compared with 7 on the untouched visit. Subtracting the control would introduce a spurious seven-coin change.
+
+**Installed records.** Lucan's NPC base has 25 direct coins and `LootCitizenPocketsCommon`. The 25 plus the saved 14 match his observed 39. The entry display is consistent with 39 plus 750. This single match does not establish a general rule for leveled stacks or a live count before the sale.
+
+**Reproduce.** All 85 synthetic tests passed twice with the [two-run command](#reproduce-c1). The sale comparison repeated identically and isolated save sizes and write times stayed unchanged. Use the [checkpoint paths](C2_PLAYTEST.md#verify-an-isolated-checkpoint). Only run this comparison while Autosave 3 still belongs to the sale. The ignored log and saves stay local.
+
+```powershell
+python -B c2_log.py check logs/c2.csv
+$first = python -B c2_save.py $testDir Save4 $dataDir --since Autosave3 --item 0001397E
+if ($LASTEXITCODE) { throw 'Sale checkpoint failed' }
+$entry = python -B c2_save.py $testDir Autosave3 $dataDir --item 0001397E
+if ($LASTEXITCODE) { throw 'Sale entry failed' }
+$again = python -B c2_save.py $testDir Save4 $dataDir --since Autosave3 --item 0001397E
+if ($LASTEXITCODE -or $again -cne $first) { throw 'Sale checkpoint changed' }
+$entry
+$first
+@'
+from pathlib import Path
+import sys, loot
+from records import profile, winning_records
+records = winning_records(profile(Path(sys.argv[1])), loot.ITEMS | {b"NPC_", b"LVLI", b"CONT"})
+for key in ("Skyrim.esm:0001347A", "Skyrim.esm:00078C0C"):
+    record = records[key]
+    print(record.edid, record.source)
+    for item, count in loot._entries(record)[1]:
+        if item == loot.GOLD or records[item].kind == b"LVLI":
+            print(records[item].edid, count)
+'@ | python -B - $dataDir
+```
 
 ## Untouched shop control
 
@@ -51,9 +94,9 @@ $first
 
 ## C2 sale item
 
-The player could not locate the ruby. Its static placement does not establish availability. The sale now tracks one unit of an item already carried. Both vendor factions use the same [exclusion flag](https://github.com/TES5Edit/TES5Edit/blob/dev-4.1.6/Core/wbDefinitionsTES5.pas#L4913-L4922) and list. The plain Iron Dagger, Iron War Axe, Iron Sword and Iron Ore have none of the excluded keywords. The live offer and current inventory still need confirmation.
+The player could not locate the ruby. Its static placement does not establish availability. The sale tracked one unit of an item already carried. Both vendor factions use the same [exclusion flag](https://github.com/TES5Edit/TES5Edit/blob/dev-4.1.6/Core/wbDefinitionsTES5.pas#L4913-L4922) and list. The plain Iron Dagger, Iron War Axe, Iron Sword and Iron Ore have none of the excluded keywords.
 
-The [two-run command](#reproduce-c1) passed all 76 synthetic tests twice. The existing 86-row log still has zero measurements. Earlier `gem_sale` rows map to `sale`. Save 1 projects one Iron War Axe and zero Iron Ore. Use the [checkpoint paths](C2_PLAYTEST.md#verify-an-isolated-checkpoint) and run the following in PowerShell.
+The [two-run command](#reproduce-c1) passed all 76 synthetic tests twice at item selection. Earlier `gem_sale` rows map to `sale`. Save 1 projects one Iron War Axe and zero Iron Ore. Use the [checkpoint paths](C2_PLAYTEST.md#verify-an-isolated-checkpoint) and run the following in PowerShell.
 
 ```powershell
 python -B c2_log.py check logs/c2.csv
@@ -168,7 +211,7 @@ On the second launch, the [Save 1 check](C2_PLAYTEST.md#verify-an-isolated-check
 - **Installed evidence.** In Skyrim SE 1.7.104.0, the `MQQuickstart` global (`0004679E`) has an end-of-escape branch at value 3 in the opening quest. The branch offers character creation and companion selection near the Helgen exit. Its initial marker is inside Helgen Keep. Use the exit door's destination for exterior comparisons.
 - **Profile check.** The default SE plugin list was visible under the interactive account with zero starred entries. The earlier sandbox check could not see it. This does not establish runtime order. Existing saves make isolation important. No ordinary save contents were opened.
 - **Riverwood Trader.** Lucan's reference `00013487` uses base `0001347A`. Two vendor factions point to the same placed chest `00078C0B`, based on `00078C0C`. Its configured 750 coins remain separate from his purse and the barter display.
-- **Tests.** All 54 tests passed twice. Two blank schedules were byte-identical. The blank log reported zero observations and no deltas. All transaction tests used invented numbers. No actual sale, purchase or refresh has been observed.
+- **Tests.** All 54 tests passed twice. Two blank schedules were byte-identical. The blank log reported zero observations and no deltas. All transaction tests at preparation used invented numbers.
 
 Repeat the tests with the two-run command below. Use [the recording commands](C2_PLAYTEST.md#record-readings) to prepare and check the ignored CSV. To reproduce the installed placement check in PowerShell, use the same `$dataDir` as C1.
 

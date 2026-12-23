@@ -1,10 +1,32 @@
 # Current work | C2 · Observe vanilla play
 
-**C2 prepared, awaiting the first in-game checkpoint.** The [playtest guide](C2_PLAYTEST.md) covers the built-in Helgen shortcut, the first outdoor save and independent first visits. The [measurement log](../c2_log.py) has 86 scheduled rows and zero live observations. The C1 [source map](../map_sources.py) is the static comparison.
+**C2 reached the isolated main menu.** The first outdoor save is pending. The [playtest guide](C2_PLAYTEST.md) covers the built-in Helgen shortcut, the first outdoor save and independent first visits. The [measurement log](../c2_log.py) has 86 scheduled rows and zero live observations. The C1 [source map](../map_sources.py) is the static comparison.
 
 ## Next action
 
-Verify isolation before New Game. Keep the first outdoor save after dialogue and check the journal and quest stages. Confirm the actual load order and retain a separate pre-shop root. Start with [the untouched merchant, gem sale and purchase](CURRENCY_AUDIT.md#first-test--the-same-gem-three-days-later). Keep the [loot-route experiment](DESIGN.md#loose-change-and-hidden-stashes) separate.
+Enter `set MQQuickStart to 3` manually at the main menu before New. After the outdoor dialogue, check the journal and quest stages and make a new manual save. Confirm it landed in the test directory. Confirm the actual load order and retain a separate pre-shop root. Start with [the untouched merchant, gem sale and purchase](CURRENCY_AUDIT.md#first-test--the-same-gem-three-days-later). Keep the [loot-route experiment](DESIGN.md#loose-change-and-hidden-stashes) separate.
+
+## C2 startup check
+
+With permission, the test session used a temporary `SkyrimCustom.ini` in a profile where that file was absent. Its `[General]` section set `SLocalSavePath=SI_C2\` for an empty sibling of `Saves`. After launching through Play, the main menu showed New, disabled Load and no Continue. The console did not visibly open under automated input. The shortcut and the destination of a live save still need verification.
+
+Run this read-only check before launch, after saving and after exit in the interactive account. At the menu the test count was zero. The ordinary count, combined size and latest write time matched the baseline.
+
+~~~powershell
+$profileDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Skyrim Special Edition'
+foreach ($folder in 'Saves', 'SI_C2') {
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $profileDir $folder) -File -Filter '*.ess')
+    [pscustomobject]@{
+        Folder = $folder
+        Count = $files.Count
+        Bytes = [long]($files | Measure-Object Length -Sum).Sum
+        Latest = ($files | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1).LastWriteTimeUtc
+    }
+}
+Test-Path -LiteralPath (Join-Path $profileDir 'SkyrimCustom.ini')
+~~~
+
+The local helper waits for both the launcher and game to exit, then checks again after 12 seconds. It checks the session marker and file contents before removing its own override. Verify removal after exit and keep the test saves. Recheck the active save path before resuming C2 in a later session.
 
 ## C2 preparation
 

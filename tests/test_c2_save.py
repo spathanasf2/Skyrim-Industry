@@ -30,7 +30,7 @@ def change(ref, flags, kind, body, compressed=False):
 
 
 def save(stages=(10, 900), compressed=False, player_ref=0x400014, *,
-         player_flags=0, player_tail=b"", extra=()):
+         player_flags=0, player_tail=b"", extra=(), indexed_form=0x3372B):
     header = (pack("<II", 12, 47) + text("PrivateHero") + pack("<I", 13)
               + text("HiddenHut") + text("012.03.04") + text("TestRace")
               + pack("<HffQIIH", 0, 2.0, 90.0, 0, 1, 1, 0))
@@ -50,7 +50,7 @@ def save(stages=(10, 900), compressed=False, player_ref=0x400014, *,
 
     start = len(prefix) + 100
     end = start + len(changes)
-    forms = pack("<III", 1, 0x3372B, 0)  # RefID 1 resolves to MQ101, no visited worlds.
+    forms = pack("<III", 1, indexed_form, 0)  # One indexed form, no visited worlds.
     table = pack("<10I60x", end, end + len(forms), start, start, start, end,
                  0, 0, 0, 1 + len(extra) + (stages is not None))
     return prefix + table + changes + forms + pack("<I", 0)
@@ -66,6 +66,52 @@ def entry(item, delta, *metadata):
 
 
 class InventoryTests(unittest.TestCase):
+    def test_expansion_item_and_base_item_with_same_local_id_stay_separate(self):
+        player = "Skyrim.esm:00000007"
+        fields = {b"COCT": [pack("<I", 1)], b"CNTO": [pack("<Ii", 15, 12)]}
+        records = {player: Record(player, b"NPC_", "Skyrim.esm", (), fields)}
+        for name in ("Skyrim.esm", "HearthFires.esm"):
+            key = name + ":0000000F"
+            records[key] = Record(key, b"MISC", name, (), {})
+        indexed = bytes([0, 0, 1]) + pack("<i", 3) + sequence()
+        for master in ("HearthFires.esm", "Unknown.esm"):
+            full = ("Skyrim.esm", "Update.esm", "Dawnguard.esm", master)
+            with patch(__name__ + ".FULL", full):
+                raw = save(None, player_flags=0x20, player_tail=bytes(8) + sequence(indexed),
+                           indexed_form=0x0300000F)
+            order = [Path(name) for name in (*full, *LIGHT)]
+            report = inspect_save(io.BytesIO(raw), order, inventory=True)
+            key = "Skyrim.esm:0001397E"
+            records[key] = Record(key, b"WEAP", "Skyrim.esm", (), {})
+            estimate = player_estimate(report, records, "0001397E")
+            if master == "Unknown.esm":
+                self.assertIsNone(estimate)
+            else:
+                self.assertEqual(estimate["0000000F"]["estimate"], 12)
+                self.assertEqual(estimate["0300000F"]["estimate"], 3)
+
+    def test_hotkeys_and_improved_gear_do_not_shift_later_stacks(self):
+        hotkey = bytes([73, 2])
+        health = bytes([37]) + pack("<f", 1.1)
+        display = bytes([153]) + bytes(6) + pack("<i", -2)
+        for label in (display + text("Private label"), bytes([153]) + bytes(10),
+                      bytes([153, 64]) + bytes(5) + pack("<i", -2)):
+            axe = entry(0x13790, 0, sequence(hotkey, bytes([22]), health, label))
+            daggers = entry(0x1397E, 1, sequence(hotkey, bytes([36]) + pack("<h", 2)))
+            raw = save(player_flags=0x20, player_tail=bytes(8) + sequence(axe, daggers, entry(15, 7)))
+            result = inspect_save(io.BytesIO(raw), ORDER, inventory=True)
+            self.assertNotIn("Private label", repr(result))
+            rows = result["inventory_changes"]["player"]["entries"]
+            self.assertEqual([(row["id"], row["delta"], row["worn"]) for row in rows],
+                             [("00013790", 0, True), ("0001397E", 1, False), ("0000000F", 7, False)])
+
+    def test_truncated_item_label_leaves_whole_holding_unknown(self):
+        label = bytes([153]) + bytes(6) + pack("<iH", -2, 100) + b"short"
+        items = sequence(entry(15, 7), entry(0x13790, 0, sequence(label)))
+        raw = save(player_flags=0x20, player_tail=bytes(8) + items)
+        result = inspect_save(io.BytesIO(raw), ORDER, inventory=True)
+        self.assertEqual(result["inventory_changes"]["player"], {"status": "unsupported", "entries": None})
+
     def test_compare_adjustments_without_inventing_a_payer(self):
         def snapshot(items, stock):
             chest = change(0x478C0B, 0x20, 0, stock)

@@ -44,11 +44,12 @@ For format details see FallrimTools' [save reader](https://github.com/mdfairch/F
 ## Prepare the Riverwood save
 
 1. Preserve **manual Save 1**. If already on the road, continue to Riverwood. If resuming after closing the game, reactivate the isolated profile first.
-2. Use a plain, legally owned item already in the inventory. A starting Iron War Axe or Iron Sword works, as does one piece of Iron Ore from a stack. Unequip a weapon before saving. Avoid upgraded or enchanted variants. Skip the ruby hunt.
+2. Use a plain, legally owned item already in the inventory. For this run choose the **Iron Dagger** and keep the improved war axe. Unequip the dagger before selling. Avoid upgraded or enchanted variants. Skip the ruby hunt.
 3. During shop hours, stand **outside Riverwood Trader**, before the first visit. Record the time, Speech, gold, chosen item and its starting count. Make a **new manual save** here. This is `C2_Root`. Stop before entering so all three trials start with the same shop state.
 
 | Item | Base ID | Count before the sale |
 | --- | --- | --- |
+| Iron Dagger | `0001397E` | `player.GetItemCount 0001397E` |
 | Iron War Axe | `00013790` | `player.GetItemCount 00013790` |
 | Iron Sword | `00012EB7` | `player.GetItemCount 00012EB7` |
 | Iron Ore | `00071CF3` | `player.GetItemCount 00071CF3` |
@@ -60,7 +61,7 @@ Check gold with `player.GetItemCount 0000000F`. Keep the same item ID for the sa
 With the [same paths](#verify-an-isolated-checkpoint), inspect one slot or compare two. Replace `Save2` with the actual new slot once it exists.
 
 ```powershell
-$item = '00013790'  # Substitute the chosen base ID above.
+$item = '0001397E'  # Substitute the chosen base ID above.
 python -B c2_save.py $testDir Save1 $dataDir --item $item
 python -B c2_save.py $testDir Save2 $dataDir --since Save1 --item $item
 ```
@@ -69,7 +70,7 @@ The second command compares saved adjustments for coins and the selected item ac
 
 - `inventory_changes` distinguishes a missing record (`null`), a record without an inventory field (`no_inventory`), an unsupported layout and a decoded list. An equipped item may have a signed adjustment of zero.
 - `adjustment_differences` compares only two decoded lists. A missing entry in a decoded list contributes zero adjustment. A missing or undecodable list leaves that comparison unknown. A restock can replace the underlying stock, so the differences alone cannot prove where a payment went.
-- `player_estimate` combines direct base items with supported saved adjustments. It is limited to known Skyrim.esm items. Conditional base lists, duplicate adjustments, negative estimates and unsupported input suppress the projection. Neither the purse nor chest receives a projected balance. Keep these estimates out of the live CSV.
+- `player_estimate` combines direct base items with supported saved adjustments. It resolves items in the five core masters only when their saved full-plugin slots match. The tracked sale item must come from Skyrim.esm. Conditional base lists, duplicate adjustments, negative estimates and unsupported input suppress the projection. Neither the purse nor chest receives a projected balance. Keep these estimates out of the live CSV.
 
 See the [actor layout](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormACHR.java#L63-L101), [reference layout](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormRefr.java#L66-L103), [inventory entry](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormInventoryItem.java#L35-L42) and [base counts and adjustments](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/main/src/RE/T/TESObjectREFR.cpp#L308-L355).
 

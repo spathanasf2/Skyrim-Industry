@@ -11,7 +11,7 @@ import zlib
 from pathlib import Path
 
 from loot import ITEMS, GOLD, direct_inventory
-from records import DELETED, iter_records, profile, winning_records
+from records import CORE, DELETED, iter_records, profile, winning_records
 
 
 QUESTS = {0x3372B: "MQ101", 0x4E50D: "MQ102", 0x2BF9C: "MQ102A", 0x2610A: "MQ102B"}
@@ -78,7 +78,11 @@ def _plugins(stream, order):
     # An ESS stores separate full and light indices. Their interleaving is lost.
     rank = {name: i for i, name in enumerate(expected)}
     ordered = same and all(group == sorted(group, key=rank.__getitem__) for group in (full, light))
-    return dict(full=len(full), light=len(light), same_plugins=same, same_order=ordered)
+    # Only resolve full slots matching the installed core masters at the same index.
+    core_slots = [index for index, (name, master) in enumerate(zip(full, CORE))
+                  if name == master.casefold()]
+    return dict(full=len(full), light=len(light), same_plugins=same, same_order=ordered,
+                core_slots=core_slots)
 
 
 def _ref(stream, ids):
@@ -135,12 +139,16 @@ def _extras(stream):
     """Consume one supported extra-data list. Only the worn markers affect our report."""
     # Sizes exclude the tag. Unsupported fields have no general length prefix.
     sizes = {22: 0, 23: 0, 24: 19, 25: 13, 28: 3, 33: 3, 36: 2, 37: 4,
-             40: 4, 112: 3, 142: 3, 149: 7, 150: 1, 159: 6, 160: 4}
+             40: 4, 73: 1, 112: 3, 142: 3, 149: 7, 150: 1, 159: 6, 160: 4}
     worn = False
     for _ in range(_count(stream)):
         tag, = _unpack(stream, "B")
         if tag == 136:  # Quest alias instances
             _read(stream, 7 * _count(stream))
+        elif tag == 153:  # TextDisplayData on improved or renamed equipment
+            first, second, mode = _unpack(stream, "3s3si")
+            if first == second == bytes(3) and mode == -2:
+                _read(stream, _unpack(stream, "H")[0])  # Skip the private label.
         elif tag in sizes:
             _read(stream, sizes[tag])
         else:
@@ -311,7 +319,7 @@ def check_pair(first, second):
 
 
 def player_estimate(report, records, tracked="00063B42"):
-    """Project direct Skyrim.esm counts only. Never supply these as live readings."""
+    """Project direct counts from verified core slots. Never supply these as live readings."""
     changes = _adjustments(report["inventory_changes"]["player"])
     actor = records.get("Skyrim.esm:00000007")
     if not report["same_order"] or not actor or changes is None:
@@ -320,18 +328,30 @@ def player_estimate(report, records, tracked="00063B42"):
         base = direct_inventory(actor, records)
     except (ValueError, struct.error):
         return None
-    adjustments = {"Skyrim.esm:" + key: delta for key, delta in changes.items()}
+    slots = {CORE[i].casefold(): i for i in report["core_slots"]}
+    if 0 not in report["core_slots"]:
+        return None
+    direct = {}
+    for key, amount in base.items():
+        master, local = key.rsplit(":", 1)
+        slot = slots.get(master.casefold())
+        if slot is None or not local.startswith("00"):
+            return None
+        direct[f"{slot:02X}{local[2:]}"] = amount
 
     result = {}
-    for key in sorted(set(base) | set(adjustments) | {GOLD, "Skyrim.esm:" + _tracked_item(tracked)}):
-        item = records.get(key)
-        if not key.startswith("Skyrim.esm:00") or not item or item.kind not in ITEMS:
+    for form in sorted(set(direct) | set(changes) | {GOLD[-8:], _tracked_item(tracked)}):
+        slot = int(form[:2], 16)
+        if slot not in report["core_slots"]:
             return None
-        estimate = base[key] + adjustments.get(key, 0)
+        item = records.get(f"{CORE[slot]}:00{form[2:]}")
+        if not item or item.kind not in ITEMS:
+            return None
+        estimate = direct.get(form, 0) + changes.get(form, 0)
         if estimate < 0:
             return None
-        result[key[-8:]] = dict(item=item.edid, direct=base[key],
-                               adjustment=adjustments.get(key), estimate=estimate)
+        result[form] = dict(item=item.edid, direct=direct.get(form, 0),
+                            adjustment=changes.get(form), estimate=estimate)
     return result
 
 

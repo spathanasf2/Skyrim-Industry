@@ -1,19 +1,36 @@
 # Current work | C2 · Observe vanilla play
 
-**C2 has a starting inventory estimate.** Manual Save 1 is `C2_Exit` on the quick-start branch. The [measurement log](../c2_log.py) still has 86 scheduled rows and zero live merchant observations. The C1 [source map](../map_sources.py) is the static comparison.
+**Manual Save 2 is the Riverwood checkpoint** (`C2_Root`). Keep Save 1 as `C2_Exit` on the quick-start branch. The [measurement log](../c2_log.py) still has 86 scheduled rows and zero live merchant observations.
 
 ## Next action
 
-Continue to Riverwood with a plain weapon or iron ore. Preserve Save 1 and make [a separate manual save outside Riverwood Trader](C2_PLAYTEST.md#prepare-the-riverwood-save) before first entry. Use it for [the untouched merchant, one-item sale and purchase](CURRENCY_AUDIT.md#first-test--the-same-item-three-days-later). Keep the [loot-route experiment](DESIGN.md#loose-change-and-hidden-stashes) separate.
+Confirm the gold and dagger counts in game. Start with [the untouched merchant trial](C2_PLAYTEST.md#run-the-branches). Enter from Save 2, let the initial conversation finish and keep barter closed. Record before and after readings, then save separately. Reload Save 2 for the sale of **one plain Iron Dagger** (`0001397E`). Keep the improved war axe. The [purchase](CURRENCY_AUDIT.md#first-test--the-same-item-three-days-later) also starts from Save 2.
+
+## Riverwood checkpoint
+
+Save 2 is level 1 in Tamriel, 1,350.13 game units from the Trader's exterior door. Its plugin groups match the selected stock profile. The player reported being outside the shop. Position alone cannot confirm visit history. The reader projects two daggers, 282 septims and one war axe. Relative to Save 1, the saved adjustments increased by one dagger and 142 coins before the trial. Neither change is a measured sale. Lucan's inventory field and the chest change record remain absent.
+
+The first read encountered [hotkey and equipment display metadata](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormExtraDataData.java#L255-L258) and an item from HearthFires. The reader now skips [display labels](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormExtraDataData.java#L545-L554) and checks core master slots before combining counts. All 79 tests passed twice with the [two-run command](#reproduce-c1). With the [checkpoint paths](C2_PLAYTEST.md#verify-an-isolated-checkpoint), the following comparison repeated identically. File sizes and write times were unchanged.
+
+```powershell
+$first = python -B c2_save.py $testDir Save2 $dataDir --since Save1 --item 0001397E
+if ($LASTEXITCODE) { throw 'Riverwood checkpoint failed' }
+python -B c2_save.py $testDir Save1 $dataDir --item 0001397E
+if ($LASTEXITCODE) { throw 'Helgen checkpoint failed' }
+$again = python -B c2_save.py $testDir Save2 $dataDir --since Save1 --item 0001397E
+if ($LASTEXITCODE -or $again -cne $first) { throw 'Riverwood checkpoint changed' }
+$first
+```
 
 ## C2 sale item
 
-The player could not locate the ruby. Its static placement does not establish availability. The sale now tracks one unit of an item already carried. Both vendor factions use the same [exclusion flag](https://github.com/TES5Edit/TES5Edit/blob/dev-4.1.6/Core/wbDefinitionsTES5.pas#L4913-L4922) and list. The plain Iron War Axe, Iron Sword and Iron Ore have none of the excluded keywords. The live offer and current inventory still need confirmation.
+The player could not locate the ruby. Its static placement does not establish availability. The sale now tracks one unit of an item already carried. Both vendor factions use the same [exclusion flag](https://github.com/TES5Edit/TES5Edit/blob/dev-4.1.6/Core/wbDefinitionsTES5.pas#L4913-L4922) and list. The plain Iron Dagger, Iron War Axe, Iron Sword and Iron Ore have none of the excluded keywords. The live offer and current inventory still need confirmation.
 
 The [two-run command](#reproduce-c1) passed all 76 synthetic tests twice. The existing 86-row log still has zero measurements. Earlier `gem_sale` rows map to `sale`. Save 1 projects one Iron War Axe and zero Iron Ore. Use the [checkpoint paths](C2_PLAYTEST.md#verify-an-isolated-checkpoint) and run the following in PowerShell.
 
 ```powershell
 python -B c2_log.py check logs/c2.csv
+python -B c2_save.py $testDir Save1 $dataDir --item 0001397E
 python -B c2_save.py $testDir Save1 $dataDir --item 00013790
 python -B c2_save.py $testDir Save1 $dataDir --item 00071CF3
 @'
@@ -22,7 +39,7 @@ import struct, sys
 from records import profile, winning_records
 p = profile(Path(sys.argv[1]))
 r = winning_records(p, {b"FACT", b"FLST", b"KYWD", b"WEAP", b"MISC"})
-for fid in (0x5A665, 0xAB87A, 0xB9C1F, 0x13790, 0x12EB7, 0x71CF3):
+for fid in (0x5A665, 0xAB87A, 0xB9C1F, 0x1397E, 0x13790, 0x12EB7, 0x71CF3):
     obj = r[f"Skyrim.esm:{fid:08X}"]
     print(obj.edid, obj.key, obj.fields.get(b"VENV", [b""])[0].hex())
     for tag in (b"VEND", b"LNAM", b"KWDA"):

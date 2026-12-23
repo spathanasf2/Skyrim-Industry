@@ -6,7 +6,7 @@ Individual merchants have limited budgets, but repeatable payments and merchant 
 
 ## Ten merchant chest records
 
-Each row links a container to its base coin source. The public record index labels these entries as checked against build 1.7.104.0. A [local check of two paths](STATUS.md#installed-records) matched Arcadia’s Cauldron and Caravan B. The remaining eight rows are public comparisons only. Each template counts once. Actual trading balances can reflect personal coins, previous trades, perks and which references are active. The sample does not establish relative regional wealth.
+Each row links a container to its base coin source. The public record index labels these entries as checked against build 1.7.104.0. The [C1 scan](STATUS.md#reproduce-c1) matched all ten base amounts on the same installed build. Each template counts once. Actual trading balances can reflect personal coins, previous trades, perks and which references are active. The sample does not establish relative regional wealth.
 
 | Area | Chest record | Base coin source | Septims |
 | --- | --- | --- | ---: |
@@ -23,6 +23,32 @@ Each row links a container to its base coin source. The public record index labe
 | **Sample** | **10 templates** | | **8,000** |
 
 The sample includes 2,250 in Whiterun Hold, 3,250 in Riften, 1,750 in Solitude and 750 in a caravan. The caravan is a useful test for an automated census. A scan limited to vendor gold lists misses its directly assigned coins.
+
+### Distinct merchant inventories
+
+The selected profile has **15 vendor-faction links to 10 placed chests**. Warmaiden’s has three links to one inventory. Arcadia’s Cauldron, Riverwood Trader and Bits and Pieces have two each. Each of the ten templates has one placement in this sample. Counting by placement yields the same **8,000 base coins** as counting by template. Adding the two figures would count every coin twice.
+
+The selected container versions come from Update.esm for Riverwood Trader, HearthFires.esm for Caravan B and Skyrim.esm for the other eight. The report separates 20 additional candidate entries involving Investor, Master Trader or blacksmith stock. Nine templates have a conditional gold path. Madesi’s has only fixed gold in the inspected inventory. None of these observations measure what is spendable at a particular moment.
+
+## Ruin urns and loose change
+
+The practical question is whether walking past a row of pots feels like leaving money behind. A template used hundreds of times matters more to that decision than a one-off treasure container.
+
+The scan found **1,323 distinct placement records** for nine Skyrim.esm container templates whose editor IDs start with `TreasRuinsUrn`. This includes references that may be disabled, inaccessible or never visited.
+
+| Gold source in the template | Placements |
+| --- | ---: |
+| Conditional gold only | 1,060 |
+| No gold path found | 263 |
+| Fixed gold entry | 0 |
+
+Of the 1,323 references, 135 are grouped under a worldspace and nine start disabled or have an enable parent. These are overlapping filters. A worldspace group cannot identify roadside placement. The figures describe opportunities for a roll, never a measured drop rate.
+
+For example, `TreasRuinsUrnSmall02` points to `LootUrnSmallTreasure30`. Its chance-of-nothing field is 70. The remaining choices include gems, rings and `LootUrnGoldChange`, which lists amounts from 1 to 9. Golden Touch and Imperial Luck each follow separate global-dependent paths. A 30% chance of selecting treasure would therefore overstate the ordinary chance of getting coins.
+
+The broader name and model search found 42 jar or urn candidates, ten with possible gold. This group includes unusual chests and a special 20,000-coin urn. Another urn template has 20 fixed coins plus conditional loot. Changing every matching template would risk touching quest rewards.
+
+For the [stash experiment](DESIGN.md#loose-change-and-hidden-stashes), first observe an actual route. Log how many objects a player opens, how many pay out and the largest share of coin found in a single place. Record perks and repeat visits separately. Leave vanilla loot untouched during the census.
 
 ## Where to look for changes
 

@@ -28,6 +28,18 @@ Use an economic model with no game dependency for repeatable tests. A thin game 
 
 ## Experiments still open
 
+### Loose change and hidden stashes
+
+The player should feel comfortable walking past an ordinary roadside pot. A few lost septims can still turn up. Put larger sums where someone had a reason to conceal them, and give an observant player a way to narrow the search.
+
+For example, a courier’s note mentions a missed handoff at the third mile marker. From the marker, boot prints lead behind a fallen wall to a wrapped purse. A player following the clue can find the money without opening every urn on the road. A curious player can also discover it unaided.
+
+Test this on one route. Keep the same starting coin budget in both versions. Move part of the incidental loot into a single persistent stash with an owner and a source. Leave quest rewards, graves, merchant stock and existing savings alone. An empty stash stays empty through a reload or area reset unless someone actually replenishes it.
+
+Compare a direct walk, a search of every container and a walk following the clue. Count unnecessary searches, time, coin recovered and where that coin came from. The clue should make a focused search worthwhile. If checking every pot still pays substantially more, revise the distribution. First check actual placements and perk effects in game. The [static urn census](CURRENCY_AUDIT.md#ruin-urns-and-loose-change) cannot identify a roadside pot by itself.
+
+### Other proposals
+
 - A Solitude mint could issue coin only against authorized fiscal shortfalls, limited by metal on hand and production capacity. Decide whether taxes, borrowing, debasement or arrears respond first. Treat bullion and legal coin separately, especially when magic can transform ore.
 - Whiterun and Riften could resist dependence on Solitude through direct barter, contracts or graded soul gems. Test what ordinary consumers actually buy, including filled gems consumed by enchanters. Quoting in septims need not require cash settlement.
 - Measure the regional purchasing power of a fixed basket alongside wages, stockouts, trade volume and hoarding. Let prices respond to buyers and inventory. Determine whether abstract households and external trade are needed to clear markets.

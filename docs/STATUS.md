@@ -1,10 +1,51 @@
-# Current work | C1 · Map vanilla sources
+# Current work | C2 · Observe vanilla play
 
-**C0 complete.** The read-only [counter](../census.py) reproduces the synthetic census. A separate [comparison tool](../compare_merchants.py) checked two base-gold paths in installed Skyrim Special Edition files. No game was launched or save inspected.
+**C1 static census complete for the selected scope.** The [source map](../map_sources.py) checks all ten merchant paths, traces placement and faction links, and inventories selected loot, goods, recipes and settings. No game was launched or save inspected.
 
 ## Next action
 
-Expand the installed comparison to the other eight [sample templates](CURRENCY_AUDIT.md#ten-merchant-chest-records). Record the selected profile and effective load order before choosing between conflicting versions. Keep conditional sources separate. Track placed inventory references before adding holdings across merchants. See [the roadmap](ROADMAP.md) for C1 coverage and the later in-game protocol.
+Prepare an isolated clean test profile, confirm its actual load order and retain a clean test save. Start with [the untouched merchant, gem sale and purchase](CURRENCY_AUDIT.md#first-test--the-same-gem-three-days-later). Use independent first revisits at 24, 48 and 72 game hours. Check the purse, linked chest, player inventory and barter display separately. Keep the [loot-route experiment](DESIGN.md#loose-change-and-hidden-stashes) separate from this baseline.
+
+## Reproduce C1
+
+Run in PowerShell at the project root with Python 3.10 or later. The tests need no game. The two scan commands require a local installation.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest discover -s tests -q
+    if ($LASTEXITCODE) { throw 'Census tests failed' }
+}
+$game = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim Special Edition').'Installed Path'
+$dataDir = Join-Path $game 'Data'
+python -B map_sources.py $dataDir
+python -B map_sources.py $dataDir --json
+```
+
+All **46 tests passed twice**. Repeating the text and JSON scans produced byte-identical output in each format. File sizes and modification times were unchanged for all 80 plugins and the manifest. Keep the detailed JSON local. In particular, it includes the ordered plugin names and rows for individual records.
+
+### Profile and resolution
+
+The selected static order for Skyrim SE 1.7.104.0 was Skyrim.esm, Update.esm, Dawnguard.esm, HearthFires.esm and Dragonborn.esm, followed by all 75 entries of `Skyrim.ccc` in file order. This covers 80 of 80 installed plugins. The default SE `plugins.txt` was absent. A running game's effective order remains unverified. Supply `--order` with a complete ordered file list to reproduce another selection.
+
+The reader verifies that dependencies occur earlier in the order. Each reference uses its own file's master table to recover the original plugin and object ID. Later versions replace earlier ones and deleted records are removed. Game settings are matched by editor ID. The vendor reset setting has an unusual high byte in Skyrim.esm, so its reported key preserves the raw ID `0123C00E`.
+
+### Local evidence and limits
+
+| Scope | Result | Remaining uncertainty |
+| --- | --- | --- |
+| [Merchant sample](CURRENCY_AUDIT.md#distinct-merchant-inventories) | Ten of ten base paths match. Fifteen faction links lead to ten placements with 8,000 configured base coins. | The report excludes conditional extras, NPC purses and live buying power from that subtotal. |
+| Containers | 363 of 725 templates have a possible gold path. 361 lack one. | One additional chest has unsupported entry metadata. Inventory access and restocking are unobserved. |
+| NPC inventories | 3,245 of 7,114 templates have a gold path. Inventory inheritance resolved for 2,239 templates. | 1,092 chains end at leveled NPC lists. Templates do not establish the number of spawned actors. |
+| Loot | 208 of 4,196 item lists can lead to coins. The [ruin urn sample](CURRENCY_AUDIT.md#ruin-urns-and-loose-change) covers 1,323 references. | No roll, active perk, road location or refill was observed. |
+| Goods | Base value and weight decoded for 1,223 miscellaneous items, 4,197 armor records and 3,823 weapons. | Reference values differ from negotiated prices. Other item classes remain outside this value survey. |
+| Crafting and tempering | Of 2,485 recipes, 96 have verified inputs and outputs without conditions and 2,031 have unevaluated conditions. | 358 unresolved, including 294 missing or out-of-scope items, 53 input issues and 11 output references. |
+| Economic settings | Selected 25 globals and five game settings covering work, rewards, costs, fines and resets. | Values alone establish no payment, recipient, coin destruction or reset event. |
+
+The direct, fixed-list and conditional columns overlap. A single chest may contain all three. Gold paths count templates with a possible source. Only the merchant sample has a linked base subtotal. The JSON report retains the source and reason for unresolved entries.
+
+**Two useful cross-checks.** Iron ore has base value 2 and weight 1. The iron work payment setting is 7. The smelter recipe uses one ore for one ingot, and the sword recipe takes two ingots and one leather strip. The resulting sword has base value 25 and weight 9. These are configuration values. The vendor timer is 2 days, while the ordinary and cleared cell timers are 240 and 720 hours. The C2 revisits will test what changes in practice.
+
+For the NPC inventory inheritance check, see the [xEdit Skyrim record definitions](https://github.com/TES5Edit/TES5Edit/blob/dev-4.1.6/Core/wbDefinitionsTES5.pas#L8063-L8082) and [Mutagen's inventory flag](https://github.com/Mutagen-Modding/Mutagen/blob/dev/Mutagen.Bethesda.Skyrim/Records/Major%20Records/NpcConfiguration.cs#L37-L48).
 
 ## Reproduce C0
 
@@ -36,7 +77,7 @@ The known subtotal is **2,000**. The JSON report preserves a null complete total
 
 ## Installed records
 
-Skyrim SE **1.7.104.0** matches the [public sample](CURRENCY_AUDIT.md#ten-merchant-chest-records) build label. Of the ten sampled templates worth 8,000 base coins in the public index, two base entries were checked locally. Each matched its public amount.
+The original C0 comparison checked two entries against the [public sample](CURRENCY_AUDIT.md#ten-merchant-chest-records) on Skyrim SE 1.7.104.0. C1 expanded this to all ten.
 
 | Template in Skyrim.esm | Selected path | Installed versions of the container | Base coins |
 | --- | --- | --- | ---: |

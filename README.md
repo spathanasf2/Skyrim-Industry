@@ -4,11 +4,24 @@ What happens at the forge three days after the local bank is robbed?
 
 Skyrim Industry is a planned PC Skyrim economy mod. A mine needs cash for payroll. If the bank cannot supply it, shifts stop, the smith draws down stored iron and a buyer may miss a sword delivery. A player can carry in cash, deliver iron, profit from the shortage or avert it entirely.
 
-**Stage** · Read-only merchant census. A playable build is still ahead.
+**Stage** · The read-only census covers merchant inventories, loot paths, goods, recipes and selected economic settings. Live observations come next.
+
+## Map installed currency sources
+
+Use Python 3.10 or later and the standard library. For a registered Skyrim Special Edition installation, run these commands from the project root in PowerShell.
+
+```powershell
+$game = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim Special Edition').'Installed Path'
+python -B map_sources.py "$game\Data"
+```
+
+The report compares ten base merchant amounts, follows shared inventories, checks for possible gold in containers and NPC templates, and summarizes item and recipe coverage. It separates ordinary ruin urns from broader jar and urn name or model matches. See [the findings](docs/CURRENCY_AUDIT.md#ruin-urns-and-loose-change) and [the proposed stash experiment](docs/DESIGN.md#loose-change-and-hidden-stashes).
+
+The default analysis order uses the five core masters followed by the entries in `Skyrim.ccc`. To choose another profile, pass `--order` with a UTF-8 file listing all selected plugin filenames in load order, one per line starting with `Skyrim.esm`. Put the file in the ignored `.local/` directory. Add `--json` for detailed local evidence. Keep that output private. The scanner reads the directory you specify and cannot verify a running game's active order.
 
 ## Run the synthetic census
 
-Use Python 3.10 or later from the project root. The example and tests use only the standard library and run without Skyrim.
+The example and tests run without Skyrim.
 
 ```sh
 python -B census.py tests/fixtures/census.json
@@ -20,7 +33,7 @@ Five fictional merchants point to four holdings. Two share A. C uses the same te
 
 The counter follows merchant references and counts each holding ID once. Each template supplies a nonnegative integer coin count or a reference to one fixed list. Missing references are reported per holding. Invalid amounts and duplicate IDs fail the run. The JSON report keeps live holdings and displayed buying power unknown.
 
-## Compare two installed records
+## Reproduce the original two-record check
 
 For an optional read-only check, pass the directory containing `Skyrim.esm` to the separate comparison tool. For a registered Skyrim Special Edition installation, use PowerShell from the project root.
 
@@ -29,7 +42,7 @@ $game = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim 
 python -B compare_merchants.py "$game\Data"
 ```
 
-This checks Arcadia’s vendor gold list and Caravan B’s direct coins across installed plugin versions. It stops if those paths disagree or have an unsupported structure. It leaves other inventory, conditional bonuses and in-game balances unmeasured. See [the evidence and limitations](docs/STATUS.md#installed-records).
+This earlier tool checks Arcadia’s vendor gold list and Caravan B’s direct coins across every plugin file in the directory. It stops if those paths disagree or have an unsupported structure. It leaves other inventory, conditional bonuses and in-game balances unmeasured. See [the evidence and limitations](docs/STATUS.md#installed-records).
 
 ## Project notes
 

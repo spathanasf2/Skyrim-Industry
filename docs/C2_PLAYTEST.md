@@ -43,22 +43,29 @@ For format details see FallrimTools' [save reader](https://github.com/mdfairch/F
 
 ## Prepare the Riverwood save
 
-1. Activate the isolated profile again if Skyrim closed. Load **manual Save 1**. Preserve that slot. Check starting gold and ordinary rubies with `player.GetItemCount 0000000F` and `player.GetItemCount 00063B42`. Write down any disagreement with the save estimate.
-2. On the road to Riverwood, pick up **one ordinary Ruby** in Embershard Mine. In the large chamber with the forge, follow the wooden walkways to the eating area. Look in the [side room with loose gems](https://standardof.net/games/skyrim/locations/embershard-mine/) near the exit. Bandits guard the area. Look for **Take** and leave the other gems and coin. A Flawless Ruby is a different item. If the ruby is missing, stop and record that.
-3. During shop hours, stand **outside Riverwood Trader**, before the first visit. Record the time, Speech, current gold and any other inventory changes. Make a **new manual save** here. This is `C2_Root`. Stop before entering so all three trials start with the same shop state.
+1. Preserve **manual Save 1**. If already on the road, continue to Riverwood. If resuming after closing the game, reactivate the isolated profile first.
+2. Use a plain, legally owned item already in the inventory. A starting Iron War Axe or Iron Sword works, as does one piece of Iron Ore from a stack. Unequip a weapon before saving. Avoid upgraded or enchanted variants. Skip the ruby hunt.
+3. During shop hours, stand **outside Riverwood Trader**, before the first visit. Record the time, Speech, gold, chosen item and its starting count. Make a **new manual save** here. This is `C2_Root`. Stop before entering so all three trials start with the same shop state.
 
-For the installed profile, the loose ruby reference `000D1EF8` points to base `00063B42`. The rear door pair is `000B6F29` and `000B6F24`. The placement check cannot establish in-game access, ownership or survival of an item. If extra funds are necessary, record their source before making the root.
+| Item | Base ID | Count before the sale |
+| --- | --- | --- |
+| Iron War Axe | `00013790` | `player.GetItemCount 00013790` |
+| Iron Sword | `00012EB7` | `player.GetItemCount 00012EB7` |
+| Iron Ore | `00071CF3` | `player.GetItemCount 00071CF3` |
+
+Check gold with `player.GetItemCount 0000000F`. Keep the same item ID for the sale and every revisit. If Lucan does not offer a positive price for the item, record that and reload the root for a different item. Keep the attempts separate.
 
 ### Compare saved inventory adjustments
 
 With the [same paths](#verify-an-isolated-checkpoint), inspect one slot or compare two. Replace `Save2` with the actual new slot once it exists.
 
 ```powershell
-python -B c2_save.py $testDir Save1 $dataDir --inventory
-python -B c2_save.py $testDir Save2 $dataDir --since Save1
+$item = '00013790'  # Substitute the chosen base ID above.
+python -B c2_save.py $testDir Save1 $dataDir --item $item
+python -B c2_save.py $testDir Save2 $dataDir --since Save1 --item $item
 ```
 
-The second command compares saved adjustments for coins and an ordinary ruby across the player, Lucan and the linked chest. Use `--item 00071CF3` for iron ore if that is the purchase. Both files must carry the same character token and match the stock profile groups. The operator must establish the correct order and branch. `trader_door_distance` measures distance to the exterior door in Tamriel. It cannot establish first entry.
+The second command compares saved adjustments for coins and the selected item across the player, Lucan and the linked chest. Omitting `--item` retains the original ruby comparison. Both files must carry the same character token and match the stock profile groups. The operator must establish the correct order and branch. `trader_door_distance` measures distance to the exterior door in Tamriel. It cannot establish first entry.
 
 - `inventory_changes` distinguishes a missing record (`null`), a record without an inventory field (`no_inventory`), an unsupported layout and a decoded list. An equipped item may have a signed adjustment of zero.
 - `adjustment_differences` compares only two decoded lists. A missing entry in a decoded list contributes zero adjustment. A missing or undecodable list leaves that comparison unknown. A restock can replace the underlying stock, so the differences alone cannot prove where a payment went.
@@ -77,14 +84,14 @@ Use the [pre-shop save](#prepare-the-riverwood-save) for all three trials. If su
 | Player coins | `player.GetItemCount 0000000F` |
 | Lucan’s purse | `prid 00013487` then `GetItemCount 0000000F` |
 | Linked inventory | `prid 00078C0B` then `GetItemCount 0000000F` |
-| Same item in all three holdings | Repeat the counts with its base ID. An ordinary ruby is `00063B42`. |
+| Same item in all three holdings | Repeat the counts with the chosen base ID from the table above. |
 | Displayed buying power | Read from barter only when the protocol calls for opening it. Leave blank otherwise. |
 
 Confirm the selected reference after each `prid`. Leave unavailable readings blank. A failed selection is never a zero. The two vendor factions share the same chest. Count it once. Keep observation order consistent and record whether inspection appears to initialize inventory.
 
 ## Run the branches
 
-- Reload `C2_Root` for each run. Record `before`, then leave Lucan untouched, sell exactly one gem or buy an item that raises his till. Record `after` and retain a separate post-action save for each run. In the untouched branch, close the equivalent observation interval without opening barter.
+- Reload `C2_Root` for each run. Record `before`, then leave Lucan untouched, sell exactly one unit of the chosen item or buy an item that raises his till. Record `after` and retain a separate post-action save for each run. In the untouched branch, close the equivalent observation interval without opening barter.
 - For the 24, 48 and 72 game-hour revisits, reload the **same post-action save** independently each time. Wait away from the shop. Record elapsed time, then count the holdings before and after the first barter opening. Never use the previous revisit as the next starting save.
 - Repeat one branch from the earlier root to check replay. Use a separate log for the repeat. For the 30-day baseline, branch an untouched control and a trading character from the same clean root. Record day zero and days 1–30 at consistent times. Log intervening transfers and visits.
 
@@ -100,7 +107,7 @@ if (!(Test-Path -LiteralPath logs/c2.csv)) {
 python -B c2_log.py check logs/c2.csv
 ```
 
-The 86 scheduled rows are placeholders. Use zero for a measured zero and leave unknowns blank. Record the build, profile, place, level, game time, Speech, perks and item. Use the same item within a run, and the same tracked item for the two daily series. Use the notes for conditions or extra transactions.
+The 86 scheduled rows are placeholders. New templates use `sale`. The checker accepts older `gem_sale` rows as the same trial. Record the actual base ID in `item`. Use zero for a measured zero and leave unknowns blank. Record the build, profile, place, level, game time, Speech and perks. Use the same item within a run, and the same tracked item for the two daily series. Use the notes for conditions or extra transactions.
 
 | Rows | `source_save` | `branch_id` |
 | --- | --- | --- |

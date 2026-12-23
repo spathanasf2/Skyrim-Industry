@@ -62,11 +62,11 @@ For the [stash experiment](DESIGN.md#loose-change-and-hidden-stashes), first obs
 | Loot | A [boss loot list](https://skyrim-db.elderscrolls.top/leveled-items/lootcwsonsgoldboss/) varies the coin amount by level. | Separate first discovery from refill. Test a resetting dungeon and a non-resetting location. |
 | Spending | Paying a bounty or buying [Breezehome](https://wiki.eso-ui.com/index.php/Skyrim%3ABreezehome) reduces player cash. Some [trainers retain the fee](https://gaming.stackexchange.com/questions/44223/does-the-trainer-you-use-make-a-difference). | Trace each recipient. [Removal without a destination](https://papyrus.bellcube.dev/skyrimse/script/objectreference/function/removeitem/) can destroy coin. Check for a separate credit before classifying a sink. |
 
-## First test | The same gem three days later
+## First test | The same item three days later
 
-1. Record game version, enabled content, location, time, level, Speech and perks. Use one willing merchant and an ordinary gem whose starting quantity is known. Preserve a clean save.
-2. Record player cash, merchant purse, associated chest, displayed buying power and gem counts. Track each distinct reference once. [GetItemCount](https://papyrus.bellcube.dev/skyrimse/script/objectreference/function/getitemcount/) can inspect a known inventory. Avoid creating new inventories just to count them.
-3. Branch from that save three ways. Leave the merchant untouched, sell a gem, or buy enough to take the till above its starting amount. Record both sides immediately.
+1. Record game version, enabled content, location, time, level, Speech and perks. Use one willing merchant and an ordinary item whose starting quantity is known. A plain weapon or iron ore works for this test. Preserve a clean save.
+2. Record player cash, merchant purse, associated chest, displayed buying power and counts of the item. Track each distinct reference once. [GetItemCount](https://papyrus.bellcube.dev/skyrimse/script/objectreference/function/getitemcount/) can inspect a known inventory. Avoid creating new inventories just to count them.
+3. Branch from that save three ways. Leave the merchant untouched, sell one unit of the chosen item, or buy enough to take the till above its starting amount. Record both sides immediately.
 4. Compare the first reopening after 24, 48 and 72 game hours on separate branches. Sample before and after opening barter if possible. Visiting the shop may itself trigger a refresh.
 5. Reload an earlier save and repeat. Trace unmatched changes through the installed records and scripts. A missing event alone cannot prove destruction. Repeat with firewood, training and bounty payment.
 

@@ -4,13 +4,39 @@
 
 ## Next action
 
-Load Save 1 from the isolated profile and verify the projected gold and ruby counts in game. Follow [the Embershard route](C2_PLAYTEST.md#prepare-the-riverwood-save) for an ordinary ruby, then create a separate manual save outside Riverwood Trader before first entry. Keep that save for [the untouched merchant, gem sale and purchase](CURRENCY_AUDIT.md#first-test--the-same-gem-three-days-later). Keep the [loot-route experiment](DESIGN.md#loose-change-and-hidden-stashes) separate.
+Continue to Riverwood with a plain weapon or iron ore. Preserve Save 1 and make [a separate manual save outside Riverwood Trader](C2_PLAYTEST.md#prepare-the-riverwood-save) before first entry. Use it for [the untouched merchant, one-item sale and purchase](CURRENCY_AUDIT.md#first-test--the-same-item-three-days-later). Keep the [loot-route experiment](DESIGN.md#loose-change-and-hidden-stashes) separate.
+
+## C2 sale item
+
+The player could not locate the ruby. Its static placement does not establish availability. The sale now tracks one unit of an item already carried. Both vendor factions use the same [exclusion flag](https://github.com/TES5Edit/TES5Edit/blob/dev-4.1.6/Core/wbDefinitionsTES5.pas#L4913-L4922) and list. The plain Iron War Axe, Iron Sword and Iron Ore have none of the excluded keywords. The live offer and current inventory still need confirmation.
+
+The [two-run command](#reproduce-c1) passed all 76 synthetic tests twice. The existing 86-row log still has zero measurements. Earlier `gem_sale` rows map to `sale`. Save 1 projects one Iron War Axe and zero Iron Ore. Use the [checkpoint paths](C2_PLAYTEST.md#verify-an-isolated-checkpoint) and run the following in PowerShell.
+
+```powershell
+python -B c2_log.py check logs/c2.csv
+python -B c2_save.py $testDir Save1 $dataDir --item 00013790
+python -B c2_save.py $testDir Save1 $dataDir --item 00071CF3
+@'
+from pathlib import Path
+import struct, sys
+from records import profile, winning_records
+p = profile(Path(sys.argv[1]))
+r = winning_records(p, {b"FACT", b"FLST", b"KYWD", b"WEAP", b"MISC"})
+for fid in (0x5A665, 0xAB87A, 0xB9C1F, 0x13790, 0x12EB7, 0x71CF3):
+    obj = r[f"Skyrim.esm:{fid:08X}"]
+    print(obj.edid, obj.key, obj.fields.get(b"VENV", [b""])[0].hex())
+    for tag in (b"VEND", b"LNAM", b"KWDA"):
+        for block in obj.fields.get(tag, []):
+            print([r[k].edid if k in r else k for (v,) in struct.iter_unpack("<I", block)
+                   for k in [obj.ref(v)]])
+'@ | python -B - $dataDir
+```
 
 ## C2 starting inventory
 
 | Evidence | Finding |
 | --- | --- |
-| Installed records | The player base contains 16 direct item types including 140 septims. The ordinary ruby `000D1EF8` in Embershard points to `00063B42`. Its reference has no explicit owner or enable parent. Pickup remains untested. |
+| Installed records | The player base contains 16 direct item types including 140 septims. The ordinary ruby `000D1EF8` in Embershard points to `00063B42`. Its reference has no explicit owner or enable parent. The player did not find it. |
 | Two isolated saves | Both show the same eight player adjustments. Three prisoner items and four iron armor pieces have +1 each. The worn iron war axe has adjustment 0 and appears once in the base. Neither file shows a coin or ruby adjustment. |
 | Projection | Combining the direct base and saved adjustments yields 23 positive item types, 140 septims and zero ordinary rubies. No live inventory reading has confirmed those estimates. |
 | Merchant | Lucan's actor record has no inventory field. The linked chest has no change record. Both balances and the displayed budget remain unknown. |

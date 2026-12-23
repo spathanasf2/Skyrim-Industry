@@ -22,6 +22,34 @@ def report(*rows):
 
 
 class LogTests(unittest.TestCase):
+    def test_sale_tracks_one_weapon_or_one_unit_from_an_ore_stack(self):
+        for item, count in (("00013790", 1), ("00071CF3", 6)):
+            before = sample("sale", "before", item=item, merchant_ref="00013487",
+                            player_items=count, player_coins=10)
+            after = sample("sale", "after", item=item,
+                           player_items=count - 1, player_coins=11)
+            result = report(before, after)
+            self.assertEqual(result["coverage"]["sale"], 2)
+            self.assertEqual(result["deltas"][0]["item"], item.lower())
+            self.assertEqual(result["deltas"][0]["player_coins_for_one_item"], 1)
+            with self.assertRaises(ValueError):
+                report(before, {**after, "item": "00012EB7"})
+            if count > 1:
+                with self.assertRaises(ValueError):
+                    report(before, {**after, "player_items": count - 2})
+
+    def test_legacy_and_generic_sale_share_one_trial(self):
+        stream = io.StringIO()
+        write_template(stream)
+        stream.seek(0)
+        runs = [row["run"] for row in csv.DictReader(stream)]
+        self.assertEqual(runs.count("sale"), 8)
+        self.assertNotIn("gem_sale", runs)
+        first = sample("gem_sale", "before", player_items=1)
+        self.assertEqual(report(first), report({**first, "run": "sale"}))
+        with self.assertRaises(ValueError):
+            report(first, {**first, "run": "sale"})
+
     def test_blank_template_and_notes_are_not_observations(self):
         stream = io.StringIO()
         write_template(stream)

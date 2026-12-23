@@ -277,12 +277,18 @@ def _adjustments(changes):
     return adjustments if len(adjustments) == len(entries) else None
 
 
+def _tracked_item(value):
+    item = value.upper()
+    if not re.fullmatch("00[0-9A-F]{6}", item) or item in ("00000000", "0000000F"):
+        raise ValueError("expected a non-coin Skyrim.esm item ID of eight hex digits")
+    return item
+
+
 def saved_differences(before, after, item):
     """Differences of saved adjustments only. Base counts and barter are excluded."""
     if not before["same_order"] or not after["same_order"]:
         raise ValueError("both checkpoints must match the stock plugin groups")
-    if not re.fullmatch("00[0-9A-F]{6}", item) or item in ("00000000", "0000000F"):
-        raise ValueError("expected a non-coin Skyrim.esm item ID of eight hex digits")
+    item = _tracked_item(item)
     result = {}
     for name in HOLDINGS.values():
         left = _adjustments(before["inventory_changes"][name])
@@ -304,7 +310,7 @@ def check_pair(first, second):
         raise ValueError("cannot match checkpoint characters")
 
 
-def player_estimate(report, records):
+def player_estimate(report, records, tracked="00063B42"):
     """Project direct Skyrim.esm counts only. Never supply these as live readings."""
     changes = _adjustments(report["inventory_changes"]["player"])
     actor = records.get("Skyrim.esm:00000007")
@@ -317,7 +323,7 @@ def player_estimate(report, records):
     adjustments = {"Skyrim.esm:" + key: delta for key, delta in changes.items()}
 
     result = {}
-    for key in sorted(set(base) | set(adjustments) | {GOLD, "Skyrim.esm:00063B42"}):
+    for key in sorted(set(base) | set(adjustments) | {GOLD, "Skyrim.esm:" + _tracked_item(tracked)}):
         item = records.get(key)
         if not key.startswith("Skyrim.esm:00") or not item or item.kind not in ITEMS:
             return None
@@ -357,13 +363,12 @@ def main():
     parser.add_argument("--inventory", action="store_true",
                         help="include saved inventory adjustments and the player estimate")
     parser.add_argument("--since", metavar="SLOT", help="compare saved adjustments with this slot")
-    parser.add_argument("--item", type=str.upper, help="item to compare with --since (default 00063B42)")
+    parser.add_argument("--item", help="track a Skyrim.esm item by base ID (default 00063B42)")
     args = parser.parse_args()
-    if args.item and not args.since:
-        parser.error("--item needs --since")
-    include_inventory = args.inventory or bool(args.since)
+    include_inventory = args.inventory or bool(args.since) or args.item is not None
     sys.path.insert(0, str(Path(__file__).resolve().parent / ".local/C2/deps"))
     try:
+        tracked = _tracked_item(args.item if args.item is not None else "00063B42")
         path = checkpoint(args.directory, args.slot)
         order = profile(args.data)
         with path.open("rb") as stream:
@@ -373,11 +378,11 @@ def main():
             check_pair(earlier, path)
             with earlier.open("rb") as stream:
                 previous = inspect_save(stream, order, inventory=True)
-            report["adjustment_differences"] = saved_differences(previous, report, args.item or "00063B42")
+            report["adjustment_differences"] = saved_differences(previous, report, tracked)
         report["helgen_exit_distance"], report["trader_door_distance"] = distances(report, order)
         if include_inventory:
             records = winning_records(order, ITEMS | {b"NPC_"})
-            report["player_estimate"] = player_estimate(report, records)
+            report["player_estimate"] = player_estimate(report, records, tracked)
     except OSError:
         parser.error("cannot access the test checkpoint or game profile")
     except ValueError as error:

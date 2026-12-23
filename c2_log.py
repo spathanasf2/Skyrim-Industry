@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 
-TRIALS = ("untouched", "gem_sale", "purchase")
+TRIALS = ("untouched", "sale", "purchase")
 BASELINE = ("control", "trading")
 MEASURES = ("player_coins", "purse_coins", "chest_coins", "displayed_buying_power",
             "player_items", "purse_items", "chest_items")
@@ -75,6 +75,8 @@ def _read(stream):
                 raise ValueError("wrong number of columns")
             row = {name: text.strip() for name, text in raw.items()}
             run, phase = row["run"], row["phase"]
+            if run == "gem_sale":  # Earlier templates used the example item as the trial name.
+                run = "sale"
             if not row["hours"].isdigit():
                 raise ValueError("expected elapsed game hours")
             hours = int(row["hours"])
@@ -99,7 +101,7 @@ def _read(stream):
             source, branch = row["source_save"], row["branch_id"]
             if not source or not branch:
                 raise ValueError("measurements require source_save and branch_id")
-            if run in ("gem_sale", "purchase") and hours == 0:
+            if run in ("sale", "purchase") and hours == 0:
                 # A label on another trial, revisit or unmeasured row is not evidence here.
                 for key in ("merchant_ref", "item"):
                     bind(f"{run} action {key}", _identity(row[key]))
@@ -133,8 +135,8 @@ def _difference(first, last):
 
 def _check_action(run, changes):
     coins, items = changes["player_coins"], changes["player_items"]
-    if run == "gem_sale" and ((coins is not None and coins <= 0) or items not in (None, -1)):
-        raise ValueError("gem_sale conflicts with the player coin or single-gem change")
+    if run == "sale" and ((coins is not None and coins <= 0) or items not in (None, -1)):
+        raise ValueError("sale should increase player coins and remove exactly one tracked item")
     if run == "purchase" and ((coins is not None and coins >= 0)
                               or (items is not None and items <= 0)):
         raise ValueError("purchase conflicts with the player coin or item change")
@@ -154,7 +156,7 @@ def check(stream):
             return None
         delta = {"run": run, "hours": end[1], "from": start[0], "to": end[0],
                  "changes": changes}
-        if run in ("gem_sale", "purchase") and end[0] == "after":
+        if run in ("sale", "purchase") and end[0] == "after":
             _check_action(run, changes)
             merchant = identities.get(f"{run} action merchant_ref")
             item = identities.get(f"{run} action item")

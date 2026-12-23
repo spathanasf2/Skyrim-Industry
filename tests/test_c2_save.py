@@ -100,20 +100,23 @@ class InventoryTests(unittest.TestCase):
         fields = {b"COCT": [pack("<I", 3)], b"CNTO": [
             pack("<Ii", 15, 75), pack("<Ii", 15, 25), pack("<Ii", 123, 1)]}
         records = {player: Record(player, b"NPC_", "Skyrim.esm", (), fields)}
-        for form in (15, 123, 0x63B42):
+        for form in (15, 123, 0x63B42, 0x71CF3):
             key = f"Skyrim.esm:{form:08X}"
             records[key] = Record(key, b"MISC", "Skyrim.esm", (), {})
 
-        def estimate(*items, order=ORDER):
+        def estimate(*items, order=ORDER, tracked="00063B42"):
             raw = save(player_flags=0x20, player_tail=bytes(8) + sequence(*items))
             report = inspect_save(io.BytesIO(raw), order, inventory=True)
-            return player_estimate(report, records)
+            return player_estimate(report, records, tracked)
 
         result = estimate(entry(15, -10), entry(123, 0, sequence(bytes([22]))))
         self.assertEqual(result["0000000F"]["estimate"], 90)
         self.assertEqual(result["0000007B"]["estimate"], 1)
         self.assertEqual(result["00063B42"]["estimate"], 0)
         self.assertIsNone(result["00063B42"]["adjustment"])
+        ore = estimate(tracked="00071cf3")
+        self.assertEqual(ore["00071CF3"]["estimate"], 0)
+        self.assertNotIn("00063B42", ore)
         self.assertIsNone(estimate(entry(15, -101)))
         self.assertIsNone(estimate(entry(15, -10), entry(15, 10)))
         self.assertIsNone(estimate(entry(15, 1), order=ORDER[:-1]))

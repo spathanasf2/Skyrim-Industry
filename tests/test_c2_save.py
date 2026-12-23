@@ -8,7 +8,8 @@ from pathlib import Path
 from struct import pack
 from unittest.mock import patch
 
-from c2_save import checkpoint, exit_distance, inspect_save
+from c2_save import (check_pair, checkpoint, distances, inspect_save, player_estimate,
+                     saved_differences)
 from records import Record
 
 
@@ -28,7 +29,8 @@ def change(ref, flags, kind, body, compressed=False):
     return ref.to_bytes(3, "big") + pack("<IBBBB", flags, kind, 78, len(payload), size) + payload
 
 
-def save(stages=(10, 900), compressed=False, player_ref=0x400014):
+def save(stages=(10, 900), compressed=False, player_ref=0x400014, *,
+         player_flags=0, player_tail=b"", extra=()):
     header = (pack("<II", 12, 47) + text("PrivateHero") + pack("<I", 13)
               + text("HiddenHut") + text("012.03.04") + text("TestRace")
               + pack("<HffQIIH", 0, 2.0, 90.0, 0, 1, 1, 0))
@@ -38,7 +40,8 @@ def save(stages=(10, 900), compressed=False, player_ref=0x400014):
               + pack("<BI", 78, len(plugins)) + plugins)
 
     position = b"\x40\x00\x3c" + pack("<6f", -7.5, 12.0, 0.25, 0, 0, 0)
-    changes = change(player_ref, 2, 1, position, compressed)
+    changes = change(player_ref, 2 | player_flags, 1, position + player_tail, compressed)
+    changes += b"".join(extra)
     if stages is not None:
         count = len(stages) << 2
         quest = pack("<H", 5) + (pack("<B", count) if count < 256 else pack("<H", count | 1))
@@ -49,8 +52,117 @@ def save(stages=(10, 900), compressed=False, player_ref=0x400014):
     end = start + len(changes)
     forms = pack("<III", 1, 0x3372B, 0)  # RefID 1 resolves to MQ101, no visited worlds.
     table = pack("<10I60x", end, end + len(forms), start, start, start, end,
-                 0, 0, 0, 1 if stages is None else 2)
+                 0, 0, 0, 1 + len(extra) + (stages is not None))
     return prefix + table + changes + forms + pack("<I", 0)
+
+
+def sequence(*parts):
+    """Length-prefixed sequence using a single-byte VSVal for these small lists."""
+    return bytes([len(parts) << 2]) + b"".join(parts)
+
+
+def entry(item, delta, *metadata):
+    return (0x400000 | item).to_bytes(3, "big") + pack("<i", delta) + sequence(*metadata)
+
+
+class InventoryTests(unittest.TestCase):
+    def test_compare_adjustments_without_inventing_a_payer(self):
+        def snapshot(items, stock):
+            chest = change(0x478C0B, 0x20, 0, stock)
+            raw = save(player_flags=0x20, player_tail=bytes(8) + items, extra=(chest,))
+            return inspect_save(io.BytesIO(raw), ORDER, inventory=True)
+
+        before = snapshot(sequence(entry(0x63B42, 1)), sequence(entry(15, 750)))
+        after = snapshot(sequence(entry(15, 30)), sequence(entry(15, 720), entry(0x63B42, 1)))
+        expected = {"player": {"0000000F": 30, "00063B42": -1}, "purse": None,
+                    "chest": {"0000000F": -30, "00063B42": 1}}
+        for _ in range(2):
+            self.assertEqual(saved_differences(before, after, "00063B42"), expected)
+        for bad in ("00000000", "0000000F", "FF123456", "ruby"):
+            with self.assertRaises(ValueError):
+                saved_differences(before, after, bad)
+        with self.assertRaises(ValueError):
+            saved_differences(before, dict(after, same_order=False), "00063B42")
+
+    def test_same_slot_or_unmatched_character_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            first, second, other = [Path(temp) / name for name in (
+                "Save1_1234abcd_test.ess", "Save2_1234abcd_test.ess", "Save3_5678abcd_test.ess")]
+            for path in (first, second, other):
+                path.touch()
+            check_pair(first, second)
+            for invalid in (first, other):
+                with self.assertRaises(ValueError):
+                    check_pair(first, invalid)
+
+    def test_player_estimate_sums_direct_items_and_signed_changes_once(self):
+        player = "Skyrim.esm:00000007"
+        fields = {b"COCT": [pack("<I", 3)], b"CNTO": [
+            pack("<Ii", 15, 75), pack("<Ii", 15, 25), pack("<Ii", 123, 1)]}
+        records = {player: Record(player, b"NPC_", "Skyrim.esm", (), fields)}
+        for form in (15, 123, 0x63B42):
+            key = f"Skyrim.esm:{form:08X}"
+            records[key] = Record(key, b"MISC", "Skyrim.esm", (), {})
+
+        def estimate(*items, order=ORDER):
+            raw = save(player_flags=0x20, player_tail=bytes(8) + sequence(*items))
+            report = inspect_save(io.BytesIO(raw), order, inventory=True)
+            return player_estimate(report, records)
+
+        result = estimate(entry(15, -10), entry(123, 0, sequence(bytes([22]))))
+        self.assertEqual(result["0000000F"]["estimate"], 90)
+        self.assertEqual(result["0000007B"]["estimate"], 1)
+        self.assertEqual(result["00063B42"]["estimate"], 0)
+        self.assertIsNone(result["00063B42"]["adjustment"])
+        self.assertIsNone(estimate(entry(15, -101)))
+        self.assertIsNone(estimate(entry(15, -10), entry(15, 10)))
+        self.assertIsNone(estimate(entry(15, 1), order=ORDER[:-1]))
+        self.assertIsNone(estimate(entry(321, 1)))
+        records["Skyrim.esm:0000007B"].kind = b"LVLI"
+        self.assertIsNone(estimate(entry(15, 1)))
+
+    def test_signed_deltas_and_zero_worn_with_actor_metadata(self):
+        actor_data = sequence(bytes([136]) + sequence(bytes(7), bytes(7)), bytes([112]) + bytes(3))
+        outfit = sequence(bytes([142]) + bytes(3), bytes([149]) + bytes(7))
+        worn = sequence(bytes([22]))
+        items = sequence(entry(15, -17), entry(0xABCD, 0, outfit, worn))
+        purse = change(0x413487, 0x20, 1, bytes(8) + sequence(entry(15, 3)), compressed=True)
+        chest = change(0x478C0B, 0x20, 0, sequence(entry(15, 8)), compressed=True)
+        raw = save(compressed=True, player_flags=0x80000020,
+                   player_tail=bytes(8) + actor_data + items, extra=(purse, chest))
+        self.assertNotIn("inventory_changes", inspect_save(io.BytesIO(raw), ORDER))
+        result = inspect_save(io.BytesIO(raw), ORDER, inventory=True)
+        self.assertEqual(result["xyz"], [-7.5, 12.0, 0.25])
+        self.assertEqual(result["inventory_changes"], {
+            "player": {"status": "decoded", "entries": [
+                {"id": "0000000F", "delta": -17, "worn": False},
+                {"id": "0000ABCD", "delta": 0, "worn": True},
+            ]},
+            "purse": {"status": "decoded", "entries": [{"id": "0000000F", "delta": 3, "worn": False}]},
+            "chest": {"status": "decoded", "entries": [{"id": "0000000F", "delta": 8, "worn": False}]},
+        })
+
+    def test_missing_record_no_inventory_and_empty_list_are_distinct(self):
+        unrelated = change(0x410001, 0x20, 1, bytes(8) + sequence(entry(15, 999)))
+        chest = change(0x478C0B, 0x20, 0, sequence())
+        raw = save(player_tail=bytes(8), extra=(unrelated, chest))
+        result = inspect_save(io.BytesIO(raw), ORDER, inventory=True)
+        self.assertEqual(result["inventory_changes"], {
+            "player": {"status": "no_inventory", "entries": None},
+            "purse": None,
+            "chest": {"status": "decoded", "entries": []},
+        })
+
+    def test_unknown_late_tag_discards_only_affected_holding(self):
+        bad = sequence(entry(15, 18), entry(0xAC, -1, sequence(bytes([22]), bytes([255]))))
+        purse = change(0x413487, 0x20, 1, bytes(8) + bad)
+        chest = change(0x478C0B, 0x20, 0, sequence(entry(15, -2)))
+        raw = save(player_tail=bytes(8), extra=(purse, chest))
+        result = inspect_save(io.BytesIO(raw), ORDER, inventory=True)
+        changes = result["inventory_changes"]
+        self.assertEqual(changes["purse"], {"status": "unsupported", "entries": None})
+        self.assertEqual(changes["chest"]["entries"], [{"id": "0000000F", "delta": -2, "worn": False}])
+        self.assertEqual(result["quests"]["MQ101"]["stages"], {10: 1, 900: 1})
 
 
 class SaveTests(unittest.TestCase):
@@ -100,16 +212,18 @@ class SaveTests(unittest.TestCase):
         order = [ORDER[i] for i in (0, 3, 1, 4, 2)]
         self.assertTrue(inspect_save(io.BytesIO(save()), order)["same_order"])
 
-    def test_exit_distance_uses_outdoor_target_only(self):
+    def test_outdoor_distances_use_teleport_and_trader_door(self):
         result = inspect_save(io.BytesIO(save()), ORDER)
         link = pack("<I3f", 0x5EB06, -4.5, 16.0, 0.25)
         door = Record("Skyrim.esm:00091608", b"REFR", "Skyrim.esm", (), {b"XTEL": [link]})
-        with patch("c2_save.iter_records", return_value=[door]):
-            self.assertEqual(exit_distance(result, ORDER), 5.0)
-            self.assertIsNone(exit_distance(dict(result, world=123), ORDER))
-            self.assertIsNone(exit_distance(dict(result, same_order=False), ORDER))
+        trader = Record("Skyrim.esm:0001341F", b"REFR", "Skyrim.esm", (),
+                        {b"DATA": [pack("<3f", -7.5, 14.0, 0.25)]})
+        with patch("c2_save.iter_records", return_value=[door, trader]):
+            self.assertEqual(distances(result, ORDER), (5.0, 2.0))
+            self.assertEqual(distances(dict(result, world=123), ORDER), (None, None))
+            self.assertEqual(distances(dict(result, same_order=False), ORDER), (None, None))
             door.flags = 0x20
-            self.assertIsNone(exit_distance(result, ORDER))
+            self.assertEqual(distances(result, ORDER), (None, 2.0))
 
     def test_only_one_unambiguous_isolated_slot(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -1,10 +1,53 @@
 # Current work | C2 · Observe vanilla play
 
-**C2 has a verified outdoor checkpoint.** Keep manual Save 1 as `C2_Exit` on the quick-start branch. The [measurement log](../c2_log.py) still has 86 scheduled rows and zero merchant observations. The C1 [source map](../map_sources.py) is the static comparison.
+**C2 has a starting inventory estimate.** Manual Save 1 is `C2_Exit` on the quick-start branch. The [measurement log](../c2_log.py) still has 86 scheduled rows and zero live merchant observations. The C1 [source map](../map_sources.py) is the static comparison.
 
 ## Next action
 
-Preserve Save 1. Record starting inventory and funds, then prepare [a separate pre-shop save](C2_PLAYTEST.md#keep-the-merchant-experiment-independent) before first entering Riverwood Trader. Track the source of one ordinary gem and purchase funds. Start with [the untouched merchant, gem sale and purchase](CURRENCY_AUDIT.md#first-test--the-same-gem-three-days-later). Keep the [loot-route experiment](DESIGN.md#loose-change-and-hidden-stashes) separate.
+Reopen the isolated profile, load Save 1 and verify the projected gold and ruby counts in game. Follow [the Embershard route](C2_PLAYTEST.md#prepare-the-riverwood-save) for an ordinary ruby, then create a separate manual save outside Riverwood Trader before first entry. Keep that save for [the untouched merchant, gem sale and purchase](CURRENCY_AUDIT.md#first-test--the-same-gem-three-days-later). Keep the [loot-route experiment](DESIGN.md#loose-change-and-hidden-stashes) separate.
+
+## C2 starting inventory
+
+| Evidence | Finding |
+| --- | --- |
+| Installed records | The player base contains 16 direct item types including 140 septims. The ordinary ruby `000D1EF8` in Embershard points to `00063B42`. Its reference has no explicit owner or enable parent. Pickup remains untested. |
+| Two isolated saves | Both show the same eight player adjustments. Three prisoner items and four iron armor pieces have +1 each. The worn iron war axe has adjustment 0 and appears once in the base. Neither file shows a coin or ruby adjustment. |
+| Projection | Combining the direct base and saved adjustments yields 23 positive item types, 140 septims and zero ordinary rubies. No live inventory reading has confirmed those estimates. |
+| Merchant | Lucan's actor record has no inventory field. The linked chest has no change record. Both balances and the displayed budget remain unknown. |
+| Repeatability | All 74 synthetic tests passed twice. The paired check was identical on repeat. The two saved player adjustments for coins and rubies each differ by zero. Both merchant comparisons are unknown. Test save sizes and write times stayed unchanged. |
+| Regression check | `python -B map_sources.py $dataDir` still reported 80 files, 15 faction links and ten distinct chest placements containing 8,000 configured base septims. |
+
+Use the [checkpoint setup](C2_PLAYTEST.md#verify-an-isolated-checkpoint) to define the paths. Run the [two-run test command](#reproduce-c1), then run the following. Only use `Autosave1` as the earlier file while it is still the original Helgen autosave. The token check cannot detect a rotated autosave from the same character.
+
+```powershell
+$first = python -B c2_save.py $testDir Save1 $dataDir --since Autosave1
+if ($LASTEXITCODE) { throw 'Paired check failed' }
+python -B c2_save.py $testDir Autosave1 $dataDir --inventory
+if ($LASTEXITCODE) { throw 'Earlier inventory failed' }
+$again = python -B c2_save.py $testDir Save1 $dataDir --since Autosave1
+if ($LASTEXITCODE -or $first -cne $again) { throw 'Paired result changed' }
+$first
+python -B c2_log.py check logs/c2.csv
+```
+
+Reproduce the installed route checks with the same `$dataDir`.
+
+```powershell
+@'
+import sys, struct
+from pathlib import Path
+from records import iter_records, profile, DELETED
+order = profile(Path(sys.argv[1]))
+keys = {f"Skyrim.esm:{fid:08X}" for fid in (0xD1EF8, 0x1341F, 0xB6F29, 0xB6F24)}
+for ref in iter_records(order, {b"REFR"}):
+    if ref.key in keys:
+        dest = ref.fields.get(b"XTEL")
+        print(ref.key, ref.edid, ref.ref(struct.unpack("<I", ref.fields[b"NAME"][0])[0]),
+              "links to", ref.ref(struct.unpack_from("<I", dest[0])[0]) if dest else None,
+              "deleted or disabled", bool(ref.flags & (DELETED | 0x800)),
+              [tag for tag in (b"XOWN", b"XESP", b"XLOC") if tag in ref.fields])
+'@ | python -B - $dataDir
+```
 
 ## C2 outdoor checkpoint
 
@@ -46,7 +89,7 @@ foreach ($folder in 'Saves', 'SI_C2') {
 Test-Path -LiteralPath (Join-Path $profileDir 'SkyrimCustom.ini')
 ~~~
 
-The local helper waits for both the launcher and game to exit, then checks again after 12 seconds. It checks the session marker and file contents before removing its own override. Verify removal after exit and keep the test saves. Recheck the active save path before resuming C2 in a later session.
+The local helper waits for both the launcher and game to exit, then checks again after 12 seconds. It checks the session marker and file contents before removing its own override. After the first session, the override was absent, both test saves remained and ordinary save metadata matched the baseline. Recheck the active save path before resuming C2.
 
 ## C2 preparation
 

@@ -1,4 +1,4 @@
-"""Read only the C2 checkpoint, plugin groups, player position and opening quests."""
+"""Inspect one C2 checkpoint without changing game files or loading the character."""
 
 import argparse
 import io
@@ -10,10 +10,12 @@ import sys
 import zlib
 from pathlib import Path
 
-from records import DELETED, iter_records, profile
+from loot import ITEMS, GOLD, direct_inventory
+from records import DELETED, iter_records, profile, winning_records
 
 
 QUESTS = {0x3372B: "MQ101", 0x4E50D: "MQ102", 0x2BF9C: "MQ102A", 0x2610A: "MQ102B"}
+HOLDINGS = {(1, 0x14): "player", (1, 0x13487): "purse", (0, 0x78C0B): "chest"}
 POSITION_FIELDS = 0x0200000E  # Move, Havok move, cell change or promotion
 MAX_BYTES = 64 * 1024 * 1024  # Small early-game test saves only.
 
@@ -105,6 +107,15 @@ def _payload(raw, size):
     return io.BytesIO(result)
 
 
+def _count(stream):
+    """A Skyrim VSVal stores the byte length in its low two bits."""
+    first = _read(stream, 1)
+    extra = first[0] & 3
+    if extra == 3:
+        raise ValueError("unsupported count encoding")
+    return int.from_bytes(first + _read(stream, extra), "little") >> 2
+
+
 def _quest(stream, fields):
     if fields & 1:
         _read(stream, 6)  # Generic form flags
@@ -113,18 +124,71 @@ def _quest(stream, fields):
         _read(stream, 4)  # Script delay
     stages = None
     if fields & 0x80000000:
-        first = _read(stream, 1)
-        extra = first[0] & 3
-        if extra == 3:
-            raise ValueError("invalid stage count encoding")
-        count = int.from_bytes(first + _read(stream, extra), "little") >> 2
+        count = _count(stream)
         stages = dict(struct.iter_unpack("<HB", _read(stream, 3 * count)))
         if len(stages) != count:
             raise ValueError("duplicate quest stage")
     return dict(flags=flags, stages=stages)
 
 
-def inspect_save(stream, order):
+def _extras(stream):
+    """Consume one supported extra-data list. Only the worn markers affect our report."""
+    # Sizes exclude the tag. Unsupported fields have no general length prefix.
+    sizes = {22: 0, 23: 0, 24: 19, 25: 13, 28: 3, 33: 3, 36: 2, 37: 4,
+             40: 4, 112: 3, 142: 3, 149: 7, 150: 1, 159: 6, 160: 4}
+    worn = False
+    for _ in range(_count(stream)):
+        tag, = _unpack(stream, "B")
+        if tag == 136:  # Quest alias instances
+            _read(stream, 7 * _count(stream))
+        elif tag in sizes:
+            _read(stream, sizes[tag])
+        else:
+            raise ValueError("unsupported extra data")
+        worn |= tag in (22, 23)
+    return worn
+
+
+def _inventory(stream, ids, fields, actor):
+    """Only decode the prefix through inventory. Later actor data is out of scope."""
+    if not fields & 0x08000020:  # Normal or leveled inventory
+        return dict(status="no_inventory", entries=None)
+    try:
+        if fields & POSITION_FIELDS:
+            _read(stream, 34 if fields & 0x02000008 else 27)
+        if fields & 4:
+            _read(stream, _count(stream))  # Havok
+        if actor:
+            _read(stream, 8)
+        if fields & 1:
+            _read(stream, 6)
+        if fields & 0x80:  # Different base object invalidates a static comparison.
+            raise ValueError("changed base object")
+        if fields & 0x10:
+            _read(stream, 4)
+        # ACHR and REFR use different change bits to introduce an extra-data list.
+        extra_fields = (6, 9, 11, 17, 18, 25, 26, 29, 30, 31) if actor else (
+            6, 10, 11, 12, 17, 25, 26, 29, 31)
+        if any(fields & (1 << bit) for bit in extra_fields):
+            _extras(stream)
+
+        entries = []
+        for _ in range(_count(stream)):
+            item = _ref(stream, ids)
+            if not item:
+                raise ValueError("null item")
+            delta, = _unpack(stream, "i")
+            worn = False
+            for _ in range(_count(stream)):
+                worn |= _extras(stream)  # Consume all stacks even after a worn tag.
+            entries.append(dict(id=f"{item:08X}", delta=delta, worn=worn))
+    except ValueError:
+        # A missed tag would shift every subsequent item. Drop the whole holding.
+        return dict(status="unsupported", entries=None)
+    return dict(status="decoded", entries=entries)
+
+
+def inspect_save(stream, order, *, inventory=False):
     if _read(stream, 13) != b"TESV_SAVEGAME":
         raise ValueError("expected a Skyrim save")
     size, version, number = _unpack(stream, "III")
@@ -144,6 +208,8 @@ def inspect_save(stream, order):
     report = _plugins(source, order)
     quests = dict.fromkeys(QUESTS.values())
     report.update(number=number, level=level, world=None, xyz=None, quests=quests)
+    if inventory:
+        report["inventory_changes"] = dict.fromkeys(HOLDINGS.values())
 
     # Offsets refer to the file with the decompressed body in place of the block.
     ids_at, _, _, _, start, end, _, _, _, count = _unpack(source, "10I")
@@ -167,15 +233,22 @@ def inspect_save(stream, order):
             if quests[name] is not None:
                 raise ValueError("duplicate quest record")
             quests[name] = _quest(_payload(_read(source, stored), expanded), fields)
-        elif kind == 1 and form == 0x14 and fields & POSITION_FIELDS:
-            if report["xyz"] is not None:
-                raise ValueError("duplicate player position")
-            actor = _payload(_read(source, stored), expanded)
-            report["world"] = _ref(actor, ids)  # May instead be an interior cell.
-            report["xyz"] = list(_unpack(actor, "3f"))
-            _read(actor, 12)  # Rotation
-            if not all(map(math.isfinite, report["xyz"])):
-                raise ValueError("invalid position")
+        elif (kind, form) in HOLDINGS and (inventory or form == 0x14):
+            name = HOLDINGS[kind, form]
+            data = _payload(_read(source, stored), expanded)
+            if name == "player" and fields & POSITION_FIELDS:
+                if report["xyz"] is not None:
+                    raise ValueError("duplicate player position")
+                report["world"] = _ref(data, ids)  # May instead be an interior cell.
+                report["xyz"] = list(_unpack(data, "3f"))
+                _read(data, 12)  # Rotation
+                if not all(map(math.isfinite, report["xyz"])):
+                    raise ValueError("invalid position")
+            if inventory:
+                if report["inventory_changes"][name] is not None:
+                    raise ValueError("duplicate holding")
+                data.seek(0)
+                report["inventory_changes"][name] = _inventory(data, ids, fields, kind == 1)
         else:
             source.seek(stored, 1)
     if source.tell() != end - base:
@@ -196,19 +269,84 @@ def checkpoint(directory, slot):
     return matches[0]
 
 
-def exit_distance(report, order):
-    """Compare with the outdoor teleport target of Helgen Keep's exit door."""
-    if report["world"] != 0x3C or not report["same_order"]:
+def _adjustments(changes):
+    if not changes or changes["status"] != "decoded":
         return None
-    target = None
+    entries = changes["entries"]
+    adjustments = {row["id"]: row["delta"] for row in entries}
+    return adjustments if len(adjustments) == len(entries) else None
+
+
+def saved_differences(before, after, item):
+    """Differences of saved adjustments only. Base counts and barter are excluded."""
+    if not before["same_order"] or not after["same_order"]:
+        raise ValueError("both checkpoints must match the stock plugin groups")
+    if not re.fullmatch("00[0-9A-F]{6}", item) or item in ("00000000", "0000000F"):
+        raise ValueError("expected a non-coin Skyrim.esm item ID of eight hex digits")
+    result = {}
+    for name in HOLDINGS.values():
+        left = _adjustments(before["inventory_changes"][name])
+        right = _adjustments(after["inventory_changes"][name])
+        if left is None or right is None:
+            result[name] = None
+        else:
+            result[name] = {key: right.get(key, 0) - left.get(key, 0)
+                            for key in ("0000000F", item)}
+    return result
+
+
+def check_pair(first, second):
+    """Require separate slots and the same character token. Keep the token private."""
+    if first.samefile(second):
+        raise ValueError("choose two different checkpoints")
+    tokens = [path.stem.split("_")[1] for path in (first, second)]
+    if not re.fullmatch("[0-9a-fA-F]{8}", tokens[0]) or tokens[0] != tokens[1]:
+        raise ValueError("cannot match checkpoint characters")
+
+
+def player_estimate(report, records):
+    """Project direct Skyrim.esm counts only. Never supply these as live readings."""
+    changes = _adjustments(report["inventory_changes"]["player"])
+    actor = records.get("Skyrim.esm:00000007")
+    if not report["same_order"] or not actor or changes is None:
+        return None
+    try:
+        base = direct_inventory(actor, records)
+    except (ValueError, struct.error):
+        return None
+    adjustments = {"Skyrim.esm:" + key: delta for key, delta in changes.items()}
+
+    result = {}
+    for key in sorted(set(base) | set(adjustments) | {GOLD, "Skyrim.esm:00063B42"}):
+        item = records.get(key)
+        if not key.startswith("Skyrim.esm:00") or not item or item.kind not in ITEMS:
+            return None
+        estimate = base[key] + adjustments.get(key, 0)
+        if estimate < 0:
+            return None
+        result[key[-8:]] = dict(item=item.edid, direct=base[key],
+                               adjustment=adjustments.get(key), estimate=estimate)
+    return result
+
+
+def distances(report, order):
+    """Measure proximity only. Being near a shop cannot prove that it is unvisited."""
+    if report["world"] != 0x3C or not report["same_order"]:
+        return None, None
+    target = trader = None
     for ref in iter_records(order, {b"REFR"}):
         if ref.key == "Skyrim.esm:00091608":
             target = None if ref.flags & DELETED else ref.fields.get(b"XTEL", [None])[0]
+        elif ref.key == "Skyrim.esm:0001341F":
+            trader = None if ref.flags & DELETED else ref.fields.get(b"DATA", [None])[0]
+    helgen = riverwood = None
     if target and len(target) >= 16:
         door, x, y, z = struct.unpack_from("<I3f", target)
         if door == 0x5EB06:
-            return round(math.dist(report["xyz"], (x, y, z)), 2)
-    return None
+            helgen = round(math.dist(report["xyz"], (x, y, z)), 2)
+    if trader and len(trader) >= 12:
+        riverwood = round(math.dist(report["xyz"], struct.unpack_from("<3f", trader)), 2)
+    return helgen, riverwood
 
 
 def main():
@@ -216,14 +354,30 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("slot")
     parser.add_argument("data", type=Path)
+    parser.add_argument("--inventory", action="store_true",
+                        help="include saved inventory adjustments and the player estimate")
+    parser.add_argument("--since", metavar="SLOT", help="compare saved adjustments with this slot")
+    parser.add_argument("--item", type=str.upper, help="item to compare with --since (default 00063B42)")
     args = parser.parse_args()
+    if args.item and not args.since:
+        parser.error("--item needs --since")
+    include_inventory = args.inventory or bool(args.since)
     sys.path.insert(0, str(Path(__file__).resolve().parent / ".local/C2/deps"))
     try:
         path = checkpoint(args.directory, args.slot)
         order = profile(args.data)
         with path.open("rb") as stream:
-            report = inspect_save(stream, order)
-        report["helgen_exit_distance"] = exit_distance(report, order)
+            report = inspect_save(stream, order, inventory=include_inventory)
+        if args.since:
+            earlier = checkpoint(args.directory, args.since)
+            check_pair(earlier, path)
+            with earlier.open("rb") as stream:
+                previous = inspect_save(stream, order, inventory=True)
+            report["adjustment_differences"] = saved_differences(previous, report, args.item or "00063B42")
+        report["helgen_exit_distance"], report["trader_door_distance"] = distances(report, order)
+        if include_inventory:
+            records = winning_records(order, ITEMS | {b"NPC_"})
+            report["player_estimate"] = player_estimate(report, records)
     except OSError:
         parser.error("cannot access the test checkpoint or game profile")
     except ValueError as error:

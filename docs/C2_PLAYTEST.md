@@ -41,11 +41,36 @@ Specify the slot explicitly. The reader requires exactly one matching file under
 
 For format details see FallrimTools' [save reader](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ESS.java), [actor position](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormInitialData.java#L52-L70) and [quest fields](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormQust.java#L58-L79), plus the [CommonLibSSE quest flags](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/main/include/RE/T/TESQuest.h#L19-L39).
 
+## Prepare the Riverwood save
+
+1. Activate the isolated profile again if Skyrim closed. Load **manual Save 1**. Preserve that slot. Check starting gold and ordinary rubies with `player.GetItemCount 0000000F` and `player.GetItemCount 00063B42`. Write down any disagreement with the save estimate.
+2. On the road to Riverwood, pick up **one ordinary Ruby** in Embershard Mine. In the large chamber with the forge, follow the wooden walkways to the eating area. Look in the [side room with loose gems](https://standardof.net/games/skyrim/locations/embershard-mine/) near the exit. Bandits guard the area. Look for **Take** and leave the other gems and coin. A Flawless Ruby is a different item. If the ruby is missing, stop and record that.
+3. During shop hours, stand **outside Riverwood Trader**, before the first visit. Record the time, Speech, current gold and any other inventory changes. Make a **new manual save** here. This is `C2_Root`. Stop before entering so all three trials start with the same shop state.
+
+For the installed profile, the loose ruby reference `000D1EF8` points to base `00063B42`. The rear door pair is `000B6F29` and `000B6F24`. The placement check cannot establish in-game access, ownership or survival of an item. If extra funds are necessary, record their source before making the root.
+
+### Compare saved inventory adjustments
+
+With the [same paths](#verify-an-isolated-checkpoint), inspect one slot or compare two. Replace `Save2` with the actual new slot once it exists.
+
+```powershell
+python -B c2_save.py $testDir Save1 $dataDir --inventory
+python -B c2_save.py $testDir Save2 $dataDir --since Save1
+```
+
+The second command compares saved adjustments for coins and an ordinary ruby across the player, Lucan and the linked chest. Use `--item 00071CF3` for iron ore if that is the purchase. Both files must carry the same character token and match the stock profile groups. The operator must establish the correct order and branch. `trader_door_distance` measures distance to the exterior door in Tamriel. It cannot establish first entry.
+
+- `inventory_changes` distinguishes a missing record (`null`), a record without an inventory field (`no_inventory`), an unsupported layout and a decoded list. An equipped item may have a signed adjustment of zero.
+- `adjustment_differences` compares only two decoded lists. A missing entry in a decoded list contributes zero adjustment. A missing or undecodable list leaves that comparison unknown. A restock can replace the underlying stock, so the differences alone cannot prove where a payment went.
+- `player_estimate` combines direct base items with supported saved adjustments. It is limited to known Skyrim.esm items. Conditional base lists, duplicate adjustments, negative estimates and unsupported input suppress the projection. Neither the purse nor chest receives a projected balance. Keep these estimates out of the live CSV.
+
+See the [actor layout](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormACHR.java#L63-L101), [reference layout](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormRefr.java#L66-L103), [inventory entry](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormInventoryItem.java#L35-L42) and [base counts and adjustments](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/main/src/RE/T/TESObjectREFR.cpp#L308-L355).
+
 ## Keep the merchant experiment independent
 
 Use the Riverwood Trader during normal business hours. Record any initial scripted conversation and keep quest progress, game time, Speech, perks, equipment and difficulty consistent across branches. Use Lucan for all three. Record the character's actual starting coins and inventory. The shortcut may supply gear that an ordinary start would lack.
 
-Once the character has one ordinary gem to sell and enough money for one purchase, make a second manual save, `C2_Root`, before first entering the shop. Record the origin of the gem and funds. If supplies have to be staged, label that run separately and never include preparation in the trade deltas.
+Use the [pre-shop save](#prepare-the-riverwood-save) for all three trials. If supplies have to be staged, label that run separately and never include preparation in the trade deltas.
 
 | Read together at each observation | Reference or action |
 | --- | --- |
@@ -83,4 +108,4 @@ The 86 scheduled rows are placeholders. Use zero for a measured zero and leave u
 | Before and after opening at one revisit | `Sell0` | Distinct visit label, for example `Sell24`, `Sell48` or `Sell72` |
 | Daily series | `C2_Root` | One consistent label per series, distinct from the other runs |
 
-The checker compares recorded pairs only. Net changes require readings from all three physical holdings. The displayed budget stays separate. An unexplained difference is a finding to investigate. It does not identify a payer, a mint or a sink.
+The checker compares pairs with at least one shared reading. Net changes require readings from all three physical holdings. The displayed budget stays separate. For an immediate one-item trade, `player_coins_for_one_item` gives the magnitude of the player coin change when the measured action identifies both merchant and item and has both player counts before and after. A later visit cannot supply a missing identity. Record extra transactions separately. This value alone cannot establish a quoted price or the payer.

@@ -59,6 +59,57 @@ class LogTests(unittest.TestCase):
         self.assertIsNone(changes["chest_items"])
         self.assertIsNone(changes["net_items"])
 
+    def test_disjoint_readings_do_not_create_empty_comparisons(self):
+        before = sample("gem_sale", "before", player_coins=0)
+        after = sample("gem_sale", "after", displayed_buying_power=10)
+        result = report(before, after)
+        self.assertEqual(result["observed_rows"], 2)
+        self.assertEqual(result["deltas"], [])
+        daily = [sample("control", "daily", h, chest_coins=0) for h in (0, 24)]
+        daily += [sample("trading", "daily", h, player_coins=0) for h in (0, 24)]
+        result = report(*daily)
+        self.assertEqual(len(result["deltas"]), 2)
+        self.assertEqual(result["trading_minus_control_since_day_zero"], [])
+
+    def test_one_item_signals_keep_trade_ids_and_leave_payer_unknown(self):
+        sale = sample("gem_sale", "before", player_coins=0, player_items=1,
+                      merchant_ref="0xBA21", item="0000bcde")
+        buy = sample("purchase", "before", player_coins=12, player_items=0,
+                     merchant_ref="0000BA21", item="ABCD")
+        result = report(sale, sample("gem_sale", "after", player_coins=9, player_items=0),
+                        buy, sample("purchase", "after", player_coins=0, player_items=1))
+        self.assertEqual([(d["item"], d["player_coins_for_one_item"]) for d in result["deltas"]],
+                         [("0000bcde", 9), ("0000abcd", 12)])
+        for delta in result["deltas"]:
+            self.assertIsNone(delta["changes"]["net_coins"])
+            self.assertIsNone(delta["changes"]["purse_coins"])
+
+    def test_incomplete_or_bulk_readings_do_not_imply_a_price(self):
+        before = sample("purchase", "before", player_coins=10, player_items=0,
+                        merchant_ref="TestVendor", item="TestRing")
+        after = sample("purchase", "after", player_coins=0, player_items=1)
+        for change in ({"player_coins": ""}, {"player_items": ""}, {"player_items": 2}):
+            with self.subTest(change=change):
+                delta = report(before, {**after, **change})["deltas"][0]
+                self.assertIsNone(delta["player_coins_for_one_item"])
+        for key in ("item", "merchant_ref"):
+            later = sample("purchase", "before_open", 24, "purchase", "p24",
+                           item="TestRing", merchant_ref="TestVendor", chest_coins=21)
+            delta = report({**before, key: ""}, after, later)["deltas"][0]
+            self.assertIsNone(delta["player_coins_for_one_item"])
+
+    def test_a_completed_trade_cannot_have_unchanged_player_counts(self):
+        for run in ("gem_sale", "purchase"):
+            for field in ("player_coins", "player_items"):
+                with self.subTest(run=run, field=field), self.assertRaises(ValueError):
+                    report(sample(run, "before", **{field: 0}), sample(run, "after", **{field: 0}))
+
+    def test_reference_aliases_cannot_double_count_holdings(self):
+        for merchant, chest in (("0000AB21", "0xab21"), ("14", "abc"), ("ab1", "player"),
+                                ("0", "ab2")):
+            with self.subTest(merchant=merchant, chest=chest), self.assertRaises(ValueError):
+                report(sample("untouched", "before", merchant_ref=merchant, chest_ref=chest))
+
     def test_revisits_compare_to_action_and_separate_opening_effect(self):
         after = sample("untouched", "after", chest_coins=10)
         first = sample("untouched", "before_open", 24, "untouched", "u24", chest_coins=11)

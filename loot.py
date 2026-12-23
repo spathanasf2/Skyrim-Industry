@@ -107,6 +107,19 @@ def _entries(record):
     return conditional, [(record.ref(item), count) for _, item, count in entries]
 
 
+def direct_inventory(actor, records):
+    """Return all direct item counts, or reject a partial or leveled inventory."""
+    if actor.kind != b"NPC_":
+        raise ValueError("expected_actor")
+    _, entries = _entries(_npc_inventory(actor, records))
+    counts = Counter()
+    for key, amount in entries:
+        if key not in records or records[key].kind not in ITEMS or amount < 0:
+            raise ValueError("unresolved_inventory")
+        counts[key] += amount
+    return counts
+
+
 def _summarize(rows):
     issues = Counter(reason for row in rows for reason in row.issues)
     return {

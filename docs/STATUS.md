@@ -1,10 +1,37 @@
 # Current work | C2 · Observe vanilla play
 
-**Manual Save 2 is the Riverwood checkpoint** (`C2_Root`). Keep Save 1 as `C2_Exit` on the quick-start branch. The [measurement log](../c2_log.py) still has 86 scheduled rows and zero live merchant observations.
+**Manual Save 3 is the untouched control** inside Riverwood Trader. Save 2 (`C2_Root`) is the common outdoor start. Keep Save 1 as `C2_Exit`. The saved comparison below is separate from the [live measurement log](../c2_log.py), which has 86 scheduled rows and zero live readings.
 
 ## Next action
 
-Confirm the gold and dagger counts in game. Start with [the untouched merchant trial](C2_PLAYTEST.md#run-the-branches). Enter from Save 2, let the initial conversation finish and keep barter closed. Record before and after readings, then save separately. Reload Save 2 for the sale of **one plain Iron Dagger** (`0001397E`). Keep the improved war axe. The [purchase](CURRENCY_AUDIT.md#first-test--the-same-item-three-days-later) also starts from Save 2.
+Reload Save 2 for the sale of **one plain Iron Dagger** (`0001397E`). Let the opening conversation finish again. Record Lucan's displayed gold before and after the sale, the price and any available inventory counts. Close barter and make a separate manual save. Keep the improved war axe. Use the sale branch's own entry readings for comparison because another first visit may roll different stock. The [purchase](CURRENCY_AUDIT.md#first-test--the-same-item-three-days-later) also starts from Save 2.
+
+## Untouched shop control
+
+The player reported saving after the opening conversation without opening barter. The shop-entry Autosave 2 and manual Save 3 both report Riverwood Trader interior `000133C9`, level 1 and matching plugin groups. Both contain the following entries.
+
+| Holding | Saved gold evidence | Iron Dagger evidence |
+| --- | --- | --- |
+| Player | Estimate of 282 | Estimate of 2 |
+| Lucan (`00013487`) | Leveled entry of 7 | No dagger adjustment |
+| Vendor chest (`00078C0B`) | Leveled entry of 750 | No dagger adjustment |
+
+The two indoor saves show zero difference in both tracked adjustments for all three holdings. Save 2 outside lacks comparable merchant inventories. The first appearance of those entries cannot establish a transfer or a creation of currency. Missing dagger adjustments do not establish absolute counts. The barter display remains unknown. No save-derived figure was entered into the live CSV.
+
+The reader now handles promoted references, scene and cached scale data, and flags leveled stacks. It uses the [leveled item flag](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/main/src/RE/I/InventoryEntryData.cpp#L200-L203) when deciding whether [the base count applies](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/main/src/RE/T/TESObjectREFR.cpp#L326-L352). The static chest amount and saved stack are two views of that holding.
+
+All 82 synthetic tests passed twice with the [two-run command](#reproduce-c1). Repeating the Save 3 versus Save 2 comparison returned identical results. File sizes and write times stayed unchanged. Use the [checkpoint paths](C2_PLAYTEST.md#verify-an-isolated-checkpoint) below. The last command applies only while Autosave 2 is the original entry immediately preceding Save 3. Autosave slots rotate.
+
+```powershell
+$first = python -B c2_save.py $testDir Save3 $dataDir --since Save2 --item 0001397E
+if ($LASTEXITCODE) { throw 'Control checkpoint failed' }
+python -B c2_save.py $testDir Save2 $dataDir --item 0001397E
+if ($LASTEXITCODE) { throw 'Outdoor checkpoint failed' }
+$again = python -B c2_save.py $testDir Save3 $dataDir --since Save2 --item 0001397E
+if ($LASTEXITCODE -or $again -cne $first) { throw 'Control checkpoint changed' }
+$first
+python -B c2_save.py $testDir Save3 $dataDir --since Autosave2 --item 0001397E
+```
 
 ## Riverwood checkpoint
 

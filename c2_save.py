@@ -136,15 +136,18 @@ def _quest(stream, fields):
 
 
 def _extras(stream):
-    """Consume one supported extra-data list. Only the worn markers affect our report."""
+    """Consume one supported extra-data list and retain worn and leveled markers."""
     # Sizes exclude the tag. Unsupported fields have no general length prefix.
     sizes = {22: 0, 23: 0, 24: 19, 25: 13, 28: 3, 33: 3, 36: 2, 37: 4,
-             40: 4, 73: 1, 112: 3, 142: 3, 149: 7, 150: 1, 159: 6, 160: 4}
-    worn = False
+             40: 4, 46: 5, 73: 1, 112: 3, 142: 3, 146: 3, 149: 7, 150: 1,
+             159: 6, 160: 4, 176: 8}
+    worn = leveled = False
     for _ in range(_count(stream)):
         tag, = _unpack(stream, "B")
         if tag == 136:  # Quest alias instances
             _read(stream, 7 * _count(stream))
+        elif tag == 140:  # Promoted references
+            _read(stream, 3 * _count(stream))
         elif tag == 153:  # TextDisplayData on improved or renamed equipment
             first, second, mode = _unpack(stream, "3s3si")
             if first == second == bytes(3) and mode == -2:
@@ -154,7 +157,8 @@ def _extras(stream):
         else:
             raise ValueError("unsupported extra data")
         worn |= tag in (22, 23)
-    return worn
+        leveled |= tag == 46
+    return worn, leveled
 
 
 def _inventory(stream, ids, fields, actor):
@@ -186,10 +190,15 @@ def _inventory(stream, ids, fields, actor):
             if not item:
                 raise ValueError("null item")
             delta, = _unpack(stream, "i")
-            worn = False
+            worn = leveled = False
             for _ in range(_count(stream)):
-                worn |= _extras(stream)  # Consume all stacks even after a worn tag.
-            entries.append(dict(id=f"{item:08X}", delta=delta, worn=worn))
+                stack_worn, stack_leveled = _extras(stream)
+                worn |= stack_worn
+                leveled |= stack_leveled
+            entry = dict(id=f"{item:08X}", delta=delta, worn=worn)
+            if leveled:
+                entry["leveled"] = True
+            entries.append(entry)
     except ValueError:
         # A missed tag would shift every subsequent item. Drop the whole holding.
         return dict(status="unsupported", entries=None)
@@ -281,7 +290,7 @@ def _adjustments(changes):
     if not changes or changes["status"] != "decoded":
         return None
     entries = changes["entries"]
-    adjustments = {row["id"]: row["delta"] for row in entries}
+    adjustments = {row["id"]: row for row in entries}
     return adjustments if len(adjustments) == len(entries) else None
 
 
@@ -304,8 +313,14 @@ def saved_differences(before, after, item):
         if left is None or right is None:
             result[name] = None
         else:
-            result[name] = {key: right.get(key, 0) - left.get(key, 0)
-                            for key in ("0000000F", item)}
+            result[name] = {}
+            for key in ("0000000F", item):
+                start, end = left.get(key, {}), right.get(key, {})
+                # Leveled counts replace the base, so the two bases must agree.
+                if start.get("leveled", False) != end.get("leveled", False):
+                    result[name][key] = None
+                else:
+                    result[name][key] = end.get("delta", 0) - start.get("delta", 0)
     return result
 
 
@@ -347,11 +362,15 @@ def player_estimate(report, records, tracked="00063B42"):
         item = records.get(f"{CORE[slot]}:00{form[2:]}")
         if not item or item.kind not in ITEMS:
             return None
-        estimate = direct.get(form, 0) + changes.get(form, 0)
+        entry = changes.get(form, {})
+        estimate = 0 if entry.get("leveled") else direct.get(form, 0)
+        estimate += entry.get("delta", 0)
         if estimate < 0:
             return None
         result[form] = dict(item=item.edid, direct=direct.get(form, 0),
-                            adjustment=changes.get(form), estimate=estimate)
+                            adjustment=entry.get("delta"), estimate=estimate)
+        if entry.get("leveled"):
+            result[form]["leveled"] = True
     return result
 
 

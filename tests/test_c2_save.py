@@ -66,6 +66,41 @@ def entry(item, delta, *metadata):
 
 
 class InventoryTests(unittest.TestCase):
+    def test_promoted_vendor_and_leveled_shop_stacks(self):
+        refs = bytes([140]) + sequence(bytes(3), bytes(3))
+        actor_data = sequence(refs, bytes([136]) + sequence(bytes(7)),
+                              bytes([176]) + bytes(8), bytes([146]) + bytes(3))
+        roll = sequence(bytes([46]) + bytes(5), bytes([36]) + pack("<h", 12))
+        purse = change(0x413487, 0x9A000023, 1,
+                       bytes(34 + 8 + 6) + actor_data + sequence(entry(15, 12, roll)), True)
+        chest = change(0x478C0B, 0x18000020, 0,
+                       sequence(entry(15, 101, roll), entry(0x1397E, 1)), True)
+        raw = save(extra=(purse, chest))
+        result = inspect_save(io.BytesIO(raw), ORDER, inventory=True)["inventory_changes"]
+        self.assertEqual(result["purse"]["entries"], [
+            {"id": "0000000F", "delta": 12, "worn": False, "leveled": True}])
+        self.assertEqual(result["chest"]["entries"], [
+            {"id": "0000000F", "delta": 101, "worn": False, "leveled": True},
+            {"id": "0001397E", "delta": 1, "worn": False}])
+
+    def test_levelling_change_leaves_only_the_affected_comparison_unknown(self):
+        def snapshot(coins, count, *tags):
+            stock = sequence(entry(15, coins, *tags), entry(0x1397E, count))
+            raw = save(extra=(change(0x478C0B, 0x20, 0, stock),))
+            return inspect_save(io.BytesIO(raw), ORDER, inventory=True)
+
+        roll = sequence(bytes([46]) + bytes(5))
+        before = snapshot(50, 0, roll)
+        same = saved_differences(before, snapshot(43, 1, roll), "0001397E")
+        changed = saved_differences(before, snapshot(43, 1), "0001397E")
+        self.assertEqual(same["chest"], {"0000000F": -7, "0001397E": 1})
+        self.assertEqual(changed["chest"], {"0000000F": None, "0001397E": 1})
+
+    def test_truncated_promoted_reference_is_not_an_empty_purse(self):
+        purse = change(0x413487, 0x02000020, 1, bytes(34 + 8) + sequence(bytes([140, 4, 0])))
+        result = inspect_save(io.BytesIO(save(extra=(purse,))), ORDER, inventory=True)
+        self.assertEqual(result["inventory_changes"]["purse"], {"status": "unsupported", "entries": None})
+
     def test_expansion_item_and_base_item_with_same_local_id_stay_separate(self):
         player = "Skyrim.esm:00000007"
         fields = {b"COCT": [pack("<I", 1)], b"CNTO": [pack("<Ii", 15, 12)]}
@@ -157,6 +192,9 @@ class InventoryTests(unittest.TestCase):
 
         result = estimate(entry(15, -10), entry(123, 0, sequence(bytes([22]))))
         self.assertEqual(result["0000000F"]["estimate"], 90)
+        rolled = estimate(entry(15, 8, sequence(bytes([46]) + bytes(5))))
+        self.assertEqual(rolled["0000000F"]["estimate"], 8)
+        self.assertTrue(rolled["0000000F"]["leveled"])
         self.assertEqual(result["0000007B"]["estimate"], 1)
         self.assertEqual(result["00063B42"]["estimate"], 0)
         self.assertIsNone(result["00063B42"]["adjustment"])

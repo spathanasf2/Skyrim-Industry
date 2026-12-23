@@ -1,0 +1,25 @@
+{
+  "data_kind": "synthetic",
+  "description": "Invented merchant, inventory and list identifiers for C0.",
+  "merchants": [
+    {"id": "smith", "holding": "A"},
+    {"id": "assistant", "holding": "A"},
+    {"id": "apothecary", "holding": "B"},
+    {"id": "merchant", "holding": "C"},
+    {"id": "traveler", "holding": "D"}
+  ],
+  "holdings": [
+    {"id": "A", "template": "direct_till"},
+    {"id": "B", "template": "listed_till"},
+    {"id": "C", "template": "direct_till"},
+    {"id": "D", "template": "unresolved_till"}
+  ],
+  "templates": {
+    "direct_till": {"coins": 750},
+    "listed_till": {"list": "standard_apothecary"},
+    "unresolved_till": {"list": "missing_list"}
+  },
+  "lists": {
+    "standard_apothecary": {"coins": 500}
+  }
+}

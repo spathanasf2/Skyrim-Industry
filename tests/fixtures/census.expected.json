@@ -1,0 +1,9 @@
+{
+  "data_kind": "synthetic",
+  "merchant_count": 5,
+  "unique_holding_count": 4,
+  "resolved_coins": {"A": 750, "B": 500, "C": 750},
+  "unresolved": [{"holding": "D", "reason": "missing_list"}],
+  "known_subtotal": 2000,
+  "complete_total": null
+}

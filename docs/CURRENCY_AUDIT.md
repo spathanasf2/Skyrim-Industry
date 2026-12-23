@@ -1,0 +1,62 @@
+# Skyrim Industry | Where the septims go
+
+**Vanilla currency baseline and proposed first test · December 23, 2026**
+
+Individual merchants have limited budgets, but repeatable payments and merchant refreshes allow cumulative earnings to exceed any starting cash pool. A useful first measurement is the change in a specific town’s cash and goods between two observations.
+
+## Ten merchant chest records
+
+Each row links a container to its base coin source. The public record index labels these entries as checked against build 1.7.104.0. We have not measured a live save or inspected the local game files. Each template counts once. Actual trading balances can reflect personal coins, previous trades, perks and which references are active. The sample does not establish relative regional wealth.
+
+| Area | Chest record | Base coin source | Septims |
+| --- | --- | --- | ---: |
+| Whiterun Hold | [Warmaiden’s](https://skyrim-db.elderscrolls.top/containers/merchantwhiterunwarmaidensblacksmithchest/) | [VendorGoldBlacksmith](https://skyrim-db.elderscrolls.top/leveled-items/vendorgoldblacksmith/) | 1,000 |
+| Whiterun Hold | [Arcadia’s Cauldron](https://skyrim-db.elderscrolls.top/containers/merchantwhiterunarcadiascauldronchest/) | [VendorGoldApothecary](https://skyrim-db.elderscrolls.top/leveled-items/vendorgoldapothecary/) | 500 |
+| Whiterun Hold | [Riverwood Trader](https://skyrim-db.elderscrolls.top/containers/merchantriverwoodtraderchest/) | [VendorGoldMisc](https://skyrim-db.elderscrolls.top/leveled-items/vendorgoldmisc/) | 750 |
+| Riften | [Madesi](https://skyrim-db.elderscrolls.top/containers/merchantriftengrandplazamadesichest/) | [VendorGoldMisc](https://skyrim-db.elderscrolls.top/leveled-items/vendorgoldmisc/) | 750 |
+| Riften | [Grelka](https://skyrim-db.elderscrolls.top/containers/merchantriftengrandplazagrelkachest/) | [VendorGoldMisc](https://skyrim-db.elderscrolls.top/leveled-items/vendorgoldmisc/) | 750 |
+| Riften | [The Pawned Prawn](https://skyrim-db.elderscrolls.top/containers/merchantriftenpawnedprawnchest/) | [VendorGoldMisc](https://skyrim-db.elderscrolls.top/leveled-items/vendorgoldmisc/) | 750 |
+| Riften | [The Scorched Hammer](https://skyrim-db.elderscrolls.top/containers/merchantriftenscorchedhammerblacksmithchest/) | [VendorGoldBlacksmith](https://skyrim-db.elderscrolls.top/leveled-items/vendorgoldblacksmith/) | 1,000 |
+| Solitude | [Bits and Pieces](https://skyrim-db.elderscrolls.top/containers/merchantsolitudebitsandpieces/) | [VendorGoldMisc](https://skyrim-db.elderscrolls.top/leveled-items/vendorgoldmisc/) | 750 |
+| Solitude | [Blacksmith](https://skyrim-db.elderscrolls.top/containers/merchantsolitudeblacksmith/) | [VendorGoldBlacksmith](https://skyrim-db.elderscrolls.top/leveled-items/vendorgoldblacksmith/) | 1,000 |
+| Caravan | [Caravan B](https://skyrim-db.elderscrolls.top/containers/merchantcaravanbchest/) | [Gold001 directly](https://skyrim-db.elderscrolls.top/items/gold001/) | 750 |
+| **Sample** | **10 templates** | | **8,000** |
+
+The sample includes 2,250 in Whiterun Hold, 3,250 in Riften, 1,750 in Solitude and 750 in a caravan. The caravan is a useful test for an automated census. A scan limited to vendor gold lists misses its directly assigned coins.
+
+## Where to look for changes
+
+| Mechanism | Evidence from vanilla gameplay or records | What to check in the game |
+| --- | --- | --- |
+| Trade | The [game manual](https://cdn.akamai.steamstatic.com/steam/apps/72850/manuals/skyrim_gfw_manual-07.pdf?t=1647357402#page=8) shows buyer gold and explains Speech pricing. A [merchant chest and purse](https://gaming.stackexchange.com/questions/145576/do-merchants-ever-run-out-of-items-or-can-they-sell-items-off-their-shelves/145582) can both contribute. | Count each physical source once. Use the barter screen as a cross-check. |
+| Restock | Players report [cash and stock replenishment](https://gaming.stackexchange.com/questions/36529/do-shops-npcs-houses-replenish-their-contents-after-an-act-of-thievery) roughly every two days. [Sold inventory can disappear](https://gaming.stackexchange.com/questions/39209/once-something-has-been-sold-to-a-merchant-does-it-disappear). | Test both depleted and overfunded tills. Record changes to coin and goods independently. |
+| Perks | [Investor and Master Trader](https://primagames.com/eguides/elder-scrolls-v-skyrim-special-edition-eguide/Training/training-part-1-character-creation/stealth-skills-path-shadow-speech) increase purchasing power. Master Trader advertises an extra 1,000 per merchant. | Compare purse, chest and displayed budget before and after the perk and subsequent refresh. |
+| Jobs | [Activity favors](https://primagames.com/eguides/elder-scrolls-v-skyrim-special-edition-eguide/Quests/favors/part-1-activity-favors) pay 5 per firewood, 7 per iron ore and 50 per gold ore. | Follow the employer’s cash and goods. Repeat after exhausting the normal till. |
+| Quests | [College book procurement](https://primagames.com/eguides/elder-scrolls-v-skyrim-special-edition-eguide/Quests/the-college-of-winterhold-radiant-quests/valuable-book-procurement) can repeatedly pay 120% of the delivered books’ value. | Identify a matching debit to the College or classify the reward as an unresolved inflow. |
+| Loot | A [boss loot list](https://skyrim-db.elderscrolls.top/leveled-items/lootcwsonsgoldboss/) varies the coin amount by level. | Separate first discovery from refill. Test a resetting dungeon and a non-resetting location. |
+| Spending | Paying a bounty or buying [Breezehome](https://wiki.eso-ui.com/index.php/Skyrim%3ABreezehome) reduces player cash. Some [trainers retain the fee](https://gaming.stackexchange.com/questions/44223/does-the-trainer-you-use-make-a-difference). | Trace each recipient. [Removal without a destination](https://papyrus.bellcube.dev/skyrimse/script/objectreference/function/removeitem/) can destroy coin. Check for a separate credit before classifying a sink. |
+
+## First test | The same gem three days later
+
+1. Record game version, enabled content, location, time, level, Speech and perks. Use one willing merchant and an ordinary gem whose starting quantity is known. Preserve a clean save.
+2. Record player cash, merchant purse, associated chest, displayed buying power and gem counts. Track each distinct reference once. [GetItemCount](https://papyrus.bellcube.dev/skyrimse/script/objectreference/function/getitemcount/) can inspect a known inventory. Avoid creating new inventories just to count them.
+3. Branch from that save three ways. Leave the merchant untouched, sell a gem, or buy enough to take the till above its starting amount. Record both sides immediately.
+4. Compare the first reopening after 24, 48 and 72 game hours on separate branches. Sample before and after opening barter if possible. Visiting the shop may itself trigger a refresh.
+5. Reload an earlier save and repeat. Trace unmatched changes through the installed records and scripts. A missing event alone cannot prove destruction. Repeat with firewood, training and bounty payment.
+
+**Proposed mod test.** Start with 20 player coins, one gem and 750 merchant coins. At an agreed price of 200 the player finishes with 220 and the merchant with 550 plus the gem. With no further activity those holdings should survive 72 hours and a reload. A later sale, shipment, crafting operation or theft must account for any change. If the merchant has only 80, the player can decline or explicitly accept 80 plus goods on hand. Cancellation leaves both parties whole.
+
+## Proposed rules for the pilot
+
+- **Coin and claims.** Count each physical septim once, including cargo, vaults and buried caches. Track deposit claims separately. Report spendable local cash alongside total metal coin.
+- **Goods.** Preserve reference values for comparison. Let buyers price actual stock, demand and resale costs. Record consumption, crafting, exports and loss. Give the final buyers a budget so a shop has a reason to purchase the next gem.
+- **Boundaries.** Track imports, exports and vanilla payments separately. Recovering buried coin can increase active cash while leaving total coin unchanged.
+- **Mint.** Give Solitude a weekly issue limit, bullion inventory and production time. Mint up to the remaining approved shortfall after available cash, receipts and borrowing. Carry excess obligations as unpaid bills. Let [transmuted metal](https://gaming.stackexchange.com/questions/222437/how-do-you-improve-smithing-really-well-without-using-the-iron-dagger-techniqu) sell at a variable bid, with no right to automatic conversion.
+- **Regional payment.** Whiterun could accept grain and iron against contracts. Riften could trade filled gems graded by [actual soul strength](https://primagames.com/eguides/elder-scrolls-v-skyrim-special-edition-eguide/Training/inventory/crafting-enchantments). [Recharging consumes ordinary gems](https://gaming.stackexchange.com/questions/35475/how-do-you-recharge-an-enchanted-item). Both regions can still quote prices in septims.
+- **Purchasing power.** Track a fixed basket of staples in each hold alongside wages, sales volume, stockouts and unpaid bills. An iron shortage alone tells us little about general prices.
+
+**Daily reconciliation**
+
+> Closing physical coins = opening coins + new issue + imports − exports − retired coins + net unexplained change.
+
+Transfers within the boundary cancel. Report unexplained gains and losses separately, since equal errors can cancel too. Run the first closed test with the mint off and no outside trade. Require zero unexplained changes before testing policy.

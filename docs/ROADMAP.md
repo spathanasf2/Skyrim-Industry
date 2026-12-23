@@ -1,0 +1,82 @@
+# Skyrim Industry
+
+## Start with the census
+
+The current task is in [STATUS.md](STATUS.md). The first release plan below follows the census. The time estimates cover the pilot only and remain provisional until we measure local iteration time.
+
+| Stage | Deliverable | Evidence for completion |
+| --- | --- | --- |
+| C0 · Reproduce the count | One local command and a small synthetic example. Record available game and tooling versions separately. | Count a direct entry and a list entry, flag unknowns and avoid double counting shared inventories. Run without a game installation. |
+| C1 · Inspect installed records | Local, read-only inventory of the selected game profile. Start with the [ten merchant records](CURRENCY_AUDIT.md) and expand to actors, containers, loot, rewards, resets, goods, recipes and candidate removals. | Each row has a source. Report verified, variable and unresolved entries separately. Explain differences from the published sample. |
+| C2 · Observe the game | The three merchant experiments, then a 30-game-day baseline with an untouched control and a trading run. | Record cash and goods independently. Separate confirmed transfers from unexplained increases and losses. Report coverage and possible effects of visiting the shop. |
+| C3 · Prove conservation | Replay a gem sale in an isolated model with a fixed coin supply. | Refusal, cancellation, reload and a 72-hour wait preserve both holdings. An explicit resale changes them exactly once. |
+
+## First playable release · Payday in Whiterun
+
+**The bet** — A theft in one building can change the price and availability of swords across town. A player who understands the connection can avert the shortage, exploit it, or earn a living fixing it.
+
+**Project direction** — Wealth has weight and a location. Banks hold physical reserves. People and businesses have obligations. What happens to one business can affect its workers, suppliers, customers and competitors. Eventually the player can own and operate any link in the chain.
+
+**Planning assumptions** — This is a proposed development order for PC Skyrim Special Edition. All quantities, names and dates below are test values. The first branch, mine and forge can use temporary locations and staff. Keep the pilot separate from ordinary quest transactions until the accounting survives playtesting.
+
+## What the player should experience
+
+The mine foreman comes to the bank to collect a cash payroll. The clerk opens the vault and finds it short. The foreman posts a rush job to bring in coin. If nobody takes it, the smith spends two days working through stored iron. The smith starts bidding more for iron as stocks fall. A guard captain who ordered swords eventually gets an incomplete delivery.
+
+The player can see the warning signs at the counter, on the job board and at the forge. A player who never visited the bank should be able to trace the shortage back to it. A player who planned the theft should be able to anticipate the effects.
+
+## Six milestones
+
+Budget roughly 11–18 weeks for this pilot at 10–15 focused hours a week. Treat that as a first estimate. Re-estimate after M0 using actual time to build, launch, test and debug. Full province coverage, custom art and the ownership campaign come later.
+
+| Stage | Budget | Build | Move on when |
+| --- | --- | --- | --- |
+| M0 · The round trip | 1–2 weeks | A test counter, one fully backed account and a game clock. Keep the commercial-bank example below in a separate test. | Deposit 100, save, quit, reload, withdraw 100 exactly once. Reload the earlier save and get its earlier balance. |
+| M1 · The weight of money | 2–3 weeks | A configurable personal coin limit tied to carrying ability, one branch, a stash, and a way to settle a large purchase directly through the bank. | A lightly equipped character can carry more. A large purchase works without hauling the entire price. Excess coin always has a known owner and location. |
+| M2 · The iron trade | 2–3 weeks | One mine, one forge, one funded buyer, paid shifts, deliveries, iron stocks and sword orders. Show bid price, inventory and delivery dates. | Stop ore shipments for three days. Existing stocks delay missed orders. Deliver replacement iron and see production resume without a quest reset. |
+| M3 · Payday | 2–3 weeks | Connect cash reserves to payroll, add a timed cash shipment, and let the player cover a shortfall or deliver iron. Use a test action to remove vault cash. | The three runs below diverge for the right reasons. The bank can be short of cash even when the mine has enough on deposit. |
+| M4 · The heist | 2–4 weeks | A guarded vault, finite coin loads, a hired wagon with a capacity and travel time, and persistent cargo at risk. Let theft use the same inventory as withdrawals. | One load leaves payroll intact. Two loads can interrupt it. The player can make extra trips, arrange transport or leave money behind. Saving in transit cannot duplicate the cargo. |
+| M5 · The quiet month | 2–3 weeks | A month of unattended trading, a compact ledger, readable notices, compatibility checks and recovery paths. | A normal month stays viable. A disrupted month can recover. Waiting, travel, leaving town and reloading agree with ordinary play for the same decisions. |
+
+**If time slips**, keep the consequences and cut presentation first. Use a hired wagon parked at loading points before tackling drivable carts. A temporary vault behind a plain door is enough to test a robbery. Save excavation, custom interiors and voice acting for proven gameplay.
+
+## Four-day test for a later bank with loans
+
+**Scope.** Use full backing for the early custody experiment. The example below assumes an existing loan book and partial cash reserves. Use it as a separate stress test for a later commercial bank. A physical loss can also impair a fully backed vault. In that case record the loss and the outstanding depositor claims.
+
+## The three runs that decide whether it works
+
+Use the same starting save for every run. The bank has 1,200 septims in cash, 4,800 in outstanding loans and 5,000 in customer deposits. The mine owns 2,000 of those deposits and needs 600 in cash before the first shift. The crew accepts a full payroll only for this test. The bank has 1,000 in equity, so even an 800-septim theft leaves it solvent.
+
+The forge begins with 20 iron. The 600 pays for the remaining shifts in this four-day example. Each paid shift supplies 10 iron before crafting. Each day the forge can turn 10 iron into five swords for a buyer who wants five. Raise the iron bid when closing stock falls below 20. A payment on an existing loan brings 600 coin to the branch before work on day four. The next regular payroll is outside this four-day test. For a closed ledger, fund the borrower, the rescue depositor and the sword buyer at setup. The loan repayment debits the borrower and reduces outstanding principal.
+
+| Run | Cash left before payroll | First paid shift | Forge stock after days 1–4 | Swords made on days 1–4 |
+| --- | --- | --- | --- | --- |
+| Carry away 400 | 800 | Day 1 | 20, 20, 20, 20 | 5, 5, 5, 5 |
+| Carry away 800 | 400 | Day 4 | 10, 0, 0, 0 | 5, 5, 0, 5 |
+| Take 800, then bring in a 200 cash deposit before payroll | 600 | Day 1 | 20, 20, 20, 20 | 5, 5, 5, 5 |
+
+The rescue deposit creates a new 200-septim claim on the bank. It restores liquidity and leaves the theft loss on the books. In the second run, reopening the mine restores current output. The buyer is still five swords short. Give that backlog to a rival supplier in the next release.
+
+**The decisive test** — Remove the robbery entirely and cause the same cash shortage with a legitimate large withdrawal. The downstream production result should match. The bank's equity and the depositor balances should differ. No forge logic should ever ask whether a robbery occurred.
+
+## Engineering rules for the pilot
+
+- Keep the economic calculations independent of Skyrim. A small portable C++ library is a candidate. Validate the game connection before committing to a large framework.
+- Give each shipment, account and payment a stable identity. Cash in a wagon is unavailable to both branches. A deposit is a claim, so do not count it as additional physical coin.
+- Advance events in game time. Loading a location should reveal its current state. A visible wagon and an off-screen shipment must represent the same cargo.
+- Record external sources and sinks, including vanilla rewards, purchases and imports. Reconcile changes to cash, claims, goods and losses. Keep each save's state independent of the latest session.
+- Test overflow from quest rewards and sales. Define explicit rules for followers, horses, fast travel and temporary strength effects. Never silently delete excess money or strand a mandatory quest.
+- Make every economic change observable through an ordinary interaction. Keep detailed event logs available for debugging.
+
+## Expansion order after the pilot
+
+| Release | New choice | Proof that it earns its place |
+| --- | --- | --- |
+| 0.2 · Two markets | Haul iron, speculate or pay a carrier. Add a rival mine and a second market. | A shortage attracts imports only when the price difference covers time, freight and risk. Imports close the gap. |
+| 0.3 · Rival banks | Choose between two banking houses with different fees, local reserves, transfer times, loyalties and vault defenses. Add a third when it offers a distinct strategy. | Moving an account changes what can be bought, where cash is available and which risks the player takes. |
+| 0.4 · Your own bank | Convert a cave or building, hire guards and a clerk, keep books, attract deposits and lend to businesses. | A profitable bank can still miss withdrawals after lending too much. An owner can recover by recalling loans, selling assets or bringing in cash. |
+| 0.5 · Freight and insurance | Own wagons, hire escorts, insure cargo or underwrite other people's shipments. | A lost load affects both markets. A claim transfers the loss to an insurer with finite reserves. Guard costs compete with expected losses. |
+| 0.6 · Timber and expansion | Add logging, mills, construction and wagon repairs. Expand to more holds and introduce wartime demand. | Timber shortages affect freight and mine expansion through actual input requirements. New regions primarily need data and world content. |
+
+Keep free-form building and terrain excavation as separate experiments. Neither should delay opening a player-owned bank at a prepared site.

@@ -20,6 +20,17 @@ Five fictional merchants point to four holdings. Two share A. C uses the same te
 
 The counter follows merchant references and counts each holding ID once. Each template supplies a nonnegative integer coin count or a reference to one fixed list. Missing references are reported per holding. Invalid amounts and duplicate IDs fail the run. The JSON report keeps live holdings and displayed buying power unknown.
 
+## Compare two installed records
+
+For an optional read-only check, pass the directory containing `Skyrim.esm` to the separate comparison tool. For a registered Skyrim Special Edition installation, use PowerShell from the project root.
+
+```powershell
+$game = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim Special Edition').'Installed Path'
+python -B compare_merchants.py "$game\Data"
+```
+
+This checks Arcadia’s vendor gold list and Caravan B’s direct coins across installed plugin versions. It stops if those paths disagree or have an unsupported structure. It leaves other inventory, conditional bonuses and in-game balances unmeasured. See [the evidence and limitations](docs/STATUS.md#installed-records).
+
 ## Project notes
 
 - [Current task and evidence](docs/STATUS.md)

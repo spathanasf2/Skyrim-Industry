@@ -6,7 +6,7 @@ Individual merchants have limited budgets, but repeatable payments and merchant 
 
 ## Ten merchant chest records
 
-Each row links a container to its base coin source. The public record index labels these entries as checked against build 1.7.104.0. We have not measured a live save or inspected the local game files. Each template counts once. Actual trading balances can reflect personal coins, previous trades, perks and which references are active. The sample does not establish relative regional wealth.
+Each row links a container to its base coin source. The public record index labels these entries as checked against build 1.7.104.0. A [local check of two paths](STATUS.md#installed-records) matched Arcadia’s Cauldron and Caravan B. The remaining eight rows are public comparisons only. Each template counts once. Actual trading balances can reflect personal coins, previous trades, perks and which references are active. The sample does not establish relative regional wealth.
 
 | Area | Chest record | Base coin source | Septims |
 | --- | --- | --- | ---: |

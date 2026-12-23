@@ -205,7 +205,27 @@ def _inventory(stream, ids, fields, actor):
     return dict(status="decoded", entries=entries)
 
 
-def inspect_save(stream, order, *, inventory=False):
+def _placed_state(stream, ids, fields):
+    """Read a simple loose object's cell and deletion flag. Never infer from a missing record."""
+    # Only movement, Havok data and an optional form-flags override are supported.
+    if fields & ~7 or not fields & 6:
+        return {"status": "unsupported"}
+    try:
+        cell = _ref(stream, ids)
+        _read(stream, 24)  # Position and orientation
+        if fields & 4:
+            _read(stream, _count(stream))
+        flags = _unpack(stream, "IH")[0] if fields & 1 else None
+        if not cell or stream.read(1):
+            raise ValueError("unexpected placed item data")
+    except ValueError:
+        return {"status": "unsupported"}
+    # The verified static placement has flags zero unless overridden here.
+    return {"status": "decoded", "cell": cell, "form_flags": flags,
+            "deleted": bool((flags or 0) & DELETED)}
+
+
+def inspect_save(stream, order, *, inventory=False, placement=None):
     if _read(stream, 13) != b"TESV_SAVEGAME":
         raise ValueError("expected a Skyrim save")
     size, version, number = _unpack(stream, "III")
@@ -227,6 +247,12 @@ def inspect_save(stream, order, *, inventory=False):
     report.update(number=number, level=level, world=None, xyz=None, quests=quests)
     if inventory:
         report["inventory_changes"] = dict.fromkeys(HOLDINGS.values())
+    placed_id = None
+    if placement is not None:
+        if not report["same_order"]:
+            raise ValueError("placed item check requires matching stock plugin groups")
+        placed_id = int(placement["ref"], 16)
+        report["placed_item"] = {**placement, "state": None}
 
     # Offsets refer to the file with the decompressed body in place of the block.
     ids_at, _, _, _, start, end, _, _, _, count = _unpack(source, "10I")
@@ -250,6 +276,11 @@ def inspect_save(stream, order, *, inventory=False):
             if quests[name] is not None:
                 raise ValueError("duplicate quest record")
             quests[name] = _quest(_payload(_read(source, stored), expanded), fields)
+        elif kind == 0 and form == placed_id:
+            if report["placed_item"]["state"] is not None:
+                raise ValueError("duplicate placed item")
+            data = _payload(_read(source, stored), expanded)
+            report["placed_item"]["state"] = _placed_state(data, ids, fields)
         elif (kind, form) in HOLDINGS and (inventory or form == 0x14):
             name = HOLDINGS[kind, form]
             data = _payload(_read(source, stored), expanded)
@@ -333,6 +364,50 @@ def adjustment_net(differences, item):
     return result
 
 
+def loose_item(order, ref, item):
+    """Require one unmodified, vendor-owned loose item in the selected stock profile."""
+    ref, item = _tracked_item(ref), _tracked_item(item)
+    key = "Skyrim.esm:" + ref
+    winner = None
+    for record in iter_records(order, {b"REFR"}):
+        if record.key == key:
+            winner = record
+    if (not winner or winner.flags or winner.top_group != b"CELL"
+            or set(winner.fields) != {b"NAME", b"XOWN", b"DATA"}
+            or len(winner.fields[b"DATA"]) != 1 or len(winner.fields[b"DATA"][0]) != 24):
+        raise ValueError("expected a simple single placed shop item")
+
+    def link(tag):
+        values = winner.fields[tag]
+        if len(values) != 1 or len(values[0]) != 4:
+            raise ValueError("invalid placed item reference")
+        return winner.ref(int.from_bytes(values[0], "little"))
+
+    owner = link(b"XOWN")
+    if link(b"NAME") != "Skyrim.esm:" + item or owner != "Skyrim.esm:0005A665":
+        raise ValueError("expected the tracked item owned by Riverwood Trader")
+    return {"ref": ref, "item": item, "owner": owner}
+
+
+def compare_placement(before, after):
+    """Compare deletion state separately from the three signed inventory adjustments."""
+    first, last = before["placed_item"], after["placed_item"]
+    if not all(first[k] == last[k] for k in ("ref", "item", "owner")):
+        raise ValueError("different placed items")
+
+    def in_shop(report):
+        state = report["placed_item"]["state"]
+        return (report["same_order"] and report["world"] == 0x133C9 and state is not None
+                and state["status"] == "decoded" and state["cell"] == report["world"])
+
+    change = None
+    if in_shop(before) and in_shop(after):
+        change = int(first["state"]["deleted"]) - int(last["state"]["deleted"])
+    net = after["adjustment_net"][last["item"]]
+    return {"previous_state": first["state"], "nondeleted_change": change,
+            "item_net_including_placement": None if None in (change, net) else net + change}
+
+
 def check_pair(first, second):
     """Require separate slots and the same character token. Keep the token private."""
     if first.samefile(second):
@@ -412,6 +487,7 @@ def main():
                         help="include saved inventory adjustments and the player estimate")
     parser.add_argument("--since", metavar="SLOT", help="compare saved adjustments with this slot")
     parser.add_argument("--item", help="track a Skyrim.esm item by base ID (default 00063B42)")
+    parser.add_argument("--placed-ref", help="also check one loose Riverwood Trader reference")
     args = parser.parse_args()
     include_inventory = args.inventory or bool(args.since) or args.item is not None
     sys.path.insert(0, str(Path(__file__).resolve().parent / ".local/C2/deps"))
@@ -419,16 +495,23 @@ def main():
         tracked = _tracked_item(args.item if args.item is not None else "00063B42")
         path = checkpoint(args.directory, args.slot)
         order = profile(args.data)
+        placement = None
+        if args.placed_ref is not None:
+            if not args.item:
+                raise ValueError("--placed-ref requires --item")
+            placement = loose_item(order, args.placed_ref, tracked)
         with path.open("rb") as stream:
-            report = inspect_save(stream, order, inventory=include_inventory)
+            report = inspect_save(stream, order, inventory=include_inventory, placement=placement)
         if args.since:
             earlier = checkpoint(args.directory, args.since)
             check_pair(earlier, path)
             with earlier.open("rb") as stream:
-                previous = inspect_save(stream, order, inventory=True)
+                previous = inspect_save(stream, order, inventory=True, placement=placement)
             differences = saved_differences(previous, report, tracked)
             report["adjustment_differences"] = differences
             report["adjustment_net"] = adjustment_net(differences, tracked)
+            if placement is not None:
+                report["placed_item"].update(compare_placement(previous, report))
         report["helgen_exit_distance"], report["trader_door_distance"] = distances(report, order)
         if include_inventory:
             records = winning_records(order, ITEMS | {b"NPC_"})

@@ -8,8 +8,8 @@ from pathlib import Path
 from struct import pack
 from unittest.mock import patch
 
-from c2_save import (adjustment_net, check_pair, checkpoint, distances, inspect_save,
-                     player_estimate, saved_differences)
+from c2_save import (adjustment_net, check_pair, checkpoint, compare_placement, distances,
+                     inspect_save, loose_item, player_estimate, saved_differences)
 from records import Record
 
 
@@ -30,7 +30,7 @@ def change(ref, flags, kind, body, compressed=False):
 
 
 def save(stages=(10, 900), compressed=False, player_ref=0x400014, *,
-         player_flags=0, player_tail=b"", extra=(), indexed_form=0x3372B):
+         player_flags=0, player_tail=b"", extra=(), indexed_form=0x3372B, cell=0x3C):
     header = (pack("<II", 12, 47) + text("PrivateHero") + pack("<I", 13)
               + text("HiddenHut") + text("012.03.04") + text("TestRace")
               + pack("<HffQIIH", 0, 2.0, 90.0, 0, 1, 1, 0))
@@ -39,7 +39,7 @@ def save(stages=(10, 900), compressed=False, player_ref=0x400014, *,
     prefix = (b"TESV_SAVEGAME" + pack("<I", len(header)) + header + bytes(4)
               + pack("<BI", 78, len(plugins)) + plugins)
 
-    position = b"\x40\x00\x3c" + pack("<6f", -7.5, 12.0, 0.25, 0, 0, 0)
+    position = (0x400000 | cell).to_bytes(3, "big") + pack("<6f", -7.5, 12.0, 0.25, 0, 0, 0)
     changes = change(player_ref, 2 | player_flags, 1, position + player_tail, compressed)
     changes += b"".join(extra)
     if stages is not None:
@@ -267,6 +267,67 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(changes["purse"], {"status": "unsupported", "entries": None})
         self.assertEqual(changes["chest"]["entries"], [{"id": "0000000F", "delta": -2, "worn": False}])
         self.assertEqual(result["quests"]["MQ101"]["stages"], {10: 1, 900: 1})
+
+
+class PlacedItemTests(unittest.TestCase):
+    placement = {"ref": "00001234", "item": "00005678", "owner": "Skyrim.esm:0005A665"}
+    position = (0x4133C9).to_bytes(3, "big") + bytes(24)
+
+    def snapshot(self, *extra, count=0, cell=0x133C9):
+        purse = change(0x413487, 0x20, 1, bytes(8) + sequence())
+        chest = change(0x478C0B, 0x20, 0, sequence())
+        raw = save(cell=cell, player_flags=0x20, extra=(purse, chest, *extra),
+                   player_tail=bytes(8) + sequence(entry(0x5678, count)))
+        return inspect_save(io.BytesIO(raw), ORDER, inventory=True, placement=self.placement)
+
+    def test_placed_purchase_preserves_three_inventory_result(self):
+        first = change(0x401234, 4, 0, self.position + sequence(b"x"))
+        last = change(0x401234, 5, 0, self.position + sequence() + pack("<IH", 0x23, 0), True)
+        before, after = self.snapshot(first), self.snapshot(last, count=1)
+        item = self.placement["item"]
+        delta = saved_differences(before, after, item)
+        after["adjustment_net"] = adjustment_net(delta, item)
+        result = compare_placement(before, after)
+        self.assertFalse(result["previous_state"]["deleted"])
+        self.assertTrue(after["placed_item"]["state"]["deleted"])
+        self.assertEqual(after["adjustment_net"][item], 1)
+        self.assertEqual(result["nondeleted_change"], -1)
+        self.assertEqual(result["item_net_including_placement"], 0)
+        self.assertEqual(compare_placement(after, after)["nondeleted_change"], 0)
+        after["adjustment_net"][item] = None
+        self.assertIsNone(compare_placement(before, after)["item_net_including_placement"])
+
+    def test_incomplete_or_unrelated_placement_is_unknown(self):
+        normal = change(0x401234, 4, 0, self.position + sequence())
+        before = self.snapshot(normal)
+        for after in (self.snapshot(), self.snapshot(normal, cell=0x3C),
+                      self.snapshot(change(0x401234, 5, 0, self.position + sequence() + bytes(5))),
+                      self.snapshot(change(0x401234, 4, 0, self.position + sequence() + b"x")),
+                      self.snapshot(change(0x401234, 0x84, 0, self.position + sequence()))):
+            after["adjustment_net"] = {"00005678": 1}
+            result = compare_placement(before, after)
+            self.assertIsNone(result["nondeleted_change"])
+            self.assertIsNone(result["item_net_including_placement"])
+        with self.assertRaises(ValueError):
+            self.snapshot(normal, normal)
+        with self.assertRaises(ValueError):
+            inspect_save(io.BytesIO(save()), ORDER[:-1], placement=self.placement)
+
+    def test_check_winning_placement_before_counting_one_unit(self):
+        fields = {b"NAME": [pack("<I", 0x5678)], b"XOWN": [pack("<I", 0x5A665)],
+                  b"DATA": [bytes(24)]}
+
+        def placed(data, flags=0):
+            return Record("Skyrim.esm:00001234", b"REFR", "Skyrim.esm", (), data, flags, b"CELL")
+
+        with patch("c2_save.iter_records", return_value=[placed(fields)]) as records:
+            self.assertEqual(loose_item(ORDER, "00001234", "00005678"), self.placement)
+            for override in (placed(fields, 0x20), placed({**fields, b"XCNT": [pack("<I", 2)]}),
+                             placed({**fields, b"NAME": [pack("<I", 1)]}),
+                             placed({**fields, b"XOWN": [pack("<I", 1)]})):
+                records.return_value = [placed(fields), override]
+                with self.assertRaises(ValueError):
+                    loose_item(ORDER, "00001234", "00005678")
 
 
 class SaveTests(unittest.TestCase):

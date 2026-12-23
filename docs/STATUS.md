@@ -1,14 +1,48 @@
 # Current work | C2 · Observe vanilla play
 
-**Manual Save 4 preserves the sale of one plain Iron Dagger for 3 septims.** Keep Save 3 as the untouched shop control, Save 2 (`C2_Root`) as the common outdoor start and Save 1 as `C2_Exit`.
+**All three immediate Riverwood trials have separate saves.** Preserve manual Save 5 for the purchase, Save 4 for the sale and Save 3 for the untouched control. Save 2 (`C2_Root`) is their common outdoor start. Keep Save 1 as `C2_Exit`.
 
 ## Next action
 
-Reload Save 2 for the [purchase](CURRENCY_AUDIT.md#first-test--the-same-item-three-days-later). Let the opening conversation finish and buy one affordable ordinary item from Lucan. Note the exact item and both displayed balances before and after, close barter and make a separate manual save. Identify this branch's own entry autosave before it rotates. Preserve the improved war axe.
+Start the first [24-hour revisit](C2_PLAYTEST.md#run-the-branches) from Save 5. Leave the store and wait 24 game hours outside. Reenter once and make a new manual save before barter. Check the balances, open barter once without trading, note both displays and whether a plain Iron Dagger is offered, then close and save again in a new slot. Compare Save 5 to the first save and the two new saves to each other. This separates changes during the absence and reentry from changes when barter opens. Reload Save 5 independently for 48 and 72 hours. Keep all three original branches.
+
+## Iron Dagger purchase
+
+**In game, stock 1.7.104.0, level 1.** The player bought one Iron Dagger for **31 septims**, reporting 282 → 251 gold and Lucan's display 790 → 821. Afterward the player counted one dagger on Lucan and zero in the chest. Four of 86 rows now have live readings. The purchase's purse and chest gold counts, earlier dagger counts, exact time, Speech and perks remain unmeasured.
+
+**Saved evidence.** Autosave 1 on this visit followed Save 4 and preceded Save 5. Both purchase checkpoints match the stock plugin groups and shop interior `000133C9`. The chest's saved gold entry rose from 750 to 781, Lucan's stayed at 15 and the player estimate fell from 282 to 251. Lucan's 25 base coins plus 15 in the save suggest a purse of 40, consistent with both displays. That estimate stays out of the live log.
+
+| Holding | Septim change | Iron Dagger change |
+| --- | ---: | ---: |
+| Player | −31 | +1 |
+| Lucan | 0 | 0 |
+| Vendor chest | +31 | 0 |
+| Loose shop dagger | — | −1 |
+| **Net** | **0** | **0** |
+
+**Why the fourth holding matters.** The player estimate rose from two to three daggers. Neither merchant inventory showed a dagger adjustment. The winning placed reference `0005ABE7` points to Iron Dagger `0001397E` and is owned by vendor faction `0005A665`. Its saved [deletion flag](C2_PLAYTEST.md#check-the-loose-shop-dagger) was clear on entry and set in Save 5 (`0x2B`). It stayed clear through both the control and sale. This accounts for the extra dagger across the interval. The saves alone cannot show the precise sequence of events.
+
+**Reproduce.** All 88 synthetic tests passed twice with the [two-run command](#reproduce-c1). Repeating the purchase gave identical output. Test file sizes and write times stayed unchanged. Use the [checkpoint paths](C2_PLAYTEST.md#verify-an-isolated-checkpoint) and only the original entry autosaves. Verify their order before running this comparison because the slots rotate. The logs and saves stay private.
+
+```powershell
+python -B c2_log.py check logs/c2.csv
+function Read-TraderDagger([string]$Slot, [string]$Entry) {
+    $pair = python -B c2_save.py $testDir $Slot $dataDir --since $Entry --item 0001397E --placed-ref 0005ABE7
+    if ($LASTEXITCODE) { throw 'Placed item check failed' }
+    $pair
+}
+$purchase = Read-TraderDagger Save5 Autosave1
+$control = Read-TraderDagger Save3 Autosave2
+$sale = Read-TraderDagger Save4 Autosave3
+if ((Read-TraderDagger Save5 Autosave1) -cne $purchase) { throw 'Purchase result changed' }
+foreach ($pair in @($control, $sale, $purchase)) {
+    $pair | ConvertFrom-Json | Select-Object number, adjustment_net, placed_item | ConvertTo-Json -Depth 5 -Compress
+}
+```
 
 ## Iron Dagger sale
 
-**In game, stock 1.7.104.0, level 1.** The player reported 282 → 285 gold and Lucan's barter display 789 → 786. After closing barter, the player ran the [two merchant counts](C2_PLAYTEST.md#keep-the-merchant-experiment-independent) and reported **39 on Lucan and 747 in the chest**. The display check gives `786 − (39 + 747) = 0`. Two of 86 rows now contain live measurements. The initial split, live dagger counts, exact time, Speech and perks remain unrecorded. The CSV therefore leaves the physical net and item price from live counts unknown.
+**In game, stock 1.7.104.0, level 1.** The player reported 282 → 285 gold and Lucan's barter display 789 → 786. After closing barter, the player ran the [two merchant counts](C2_PLAYTEST.md#keep-the-merchant-experiment-independent) and reported **39 on Lucan and 747 in the chest**. The display check gives `786 − (39 + 747) = 0`. The initial split, live dagger counts, exact time, Speech and perks remain unrecorded. The CSV therefore leaves the physical net and item price from live counts unknown.
 
 **Saved evidence.** Autosave 3 on shop entry and manual Save 4 after the trade match the stock plugin groups and Riverwood Trader interior `000133C9`. These are changes in saved adjustments across that interval.
 

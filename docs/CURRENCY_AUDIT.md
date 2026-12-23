@@ -36,6 +36,12 @@ On the stock 1.7.104.0 profile, the player sold Lucan one plain Iron Dagger for 
 
 The [paired saves](STATUS.md#iron-dagger-sale) show the chest losing three coins and gaining one dagger. Lucan's saved personal entries showed no change in either. The initial purse and chest were not counted live. The untouched visit had a different personal gold entry, so compare each trade with its own entry save. The result covers one sale before any revisit or refresh.
 
+### Riverwood Trader | A purchase from loose stock
+
+On an independent visit from the same outdoor save, the player bought a plain Iron Dagger for **31 septims**. Player gold fell from 282 to 251 and Lucan's display rose from 790 to 821. The chest gained all 31. The player reported one dagger on Lucan and none in the chest after the purchase.
+
+The [purchase comparison](STATUS.md#iron-dagger-purchase) found a fourth holding. A loose, shop-owned dagger in the interior changed to deleted as the player gained a dagger. Counting only the player, Lucan and the linked chest would leave one unexplained gain. The sale and purchase occurred on different visits, so the two prices do not describe a resale of the same object. Whether the loose dagger returns with vendor stock remains open.
+
 ## Ruin urns and loose change
 
 The practical question is whether walking past a row of pots feels like leaving money behind. A template used hundreds of times matters more to that decision than a one-off treasure container.

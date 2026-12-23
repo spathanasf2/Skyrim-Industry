@@ -75,6 +75,12 @@ The second command compares saved adjustments for coins and the selected item ac
 
 See the [actor layout](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormACHR.java#L63-L101), [reference layout](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormRefr.java#L66-L103), [inventory entry](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormInventoryItem.java#L35-L42) and [base counts and adjustments](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/main/src/RE/T/TESObjectREFR.cpp#L308-L355).
 
+### Check the loose shop dagger
+
+For a pair of Riverwood Trader saves, add `--placed-ref 0005ABE7` to the comparison with `--item 0001397E`. Use the reference for the loose object and the base ID for inventory counts. Keep the three-inventory net visible. The separate `placed_item.nondeleted_change` counts the change in references without the deletion flag. The combined result is `placed_item.item_net_including_placement`.
+
+The reader checks the winning base, ownership and simple single-item layout. Both saves must identify the shop and supply a supported reference record there. A missing record leaves the comparison unknown. A supported record with no flags override uses the verified static flags. The [reference layout](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormRefr.java#L50-L74) places [form flags](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormFlags.java#L32-L35) after movement data. The [deletion bit](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/main/include/RE/T/TESForm.h#L46-L70) is `0x20`. This check cannot by itself establish visibility, an engine event or a restock.
+
 ## Keep the merchant experiment independent
 
 Use the Riverwood Trader during normal business hours. Record any initial scripted conversation and keep quest progress, game time, Speech, perks, equipment and difficulty consistent across branches. Use Lucan for all three. Record the character's actual starting coins and inventory. The shortcut may supply gear that an ordinary start would lack.

@@ -11,10 +11,11 @@ from pathlib import Path
 TRIALS = ("untouched", "sale", "purchase")
 BASELINE = ("control", "trading")
 MEASURES = ("player_coins", "purse_coins", "chest_coins", "displayed_buying_power",
-            "player_items", "purse_items", "chest_items")
+            "player_items", "purse_items", "chest_items", "displayed_items")
 HEADER = ("run", "phase", "hours", "source_save", "branch_id", *MEASURES,
           "item", "merchant_ref", "chest_ref", "game_time", "build", "profile",
           "location", "level", "speech", "perks", "notes")
+LEGACY_HEADER = tuple(key for key in HEADER if key != "displayed_items")
 
 
 def _schedule():
@@ -55,7 +56,7 @@ def _identity(text):
 
 def _read(stream):
     reader = csv.DictReader(stream, strict=True)
-    if tuple(reader.fieldnames or ()) != HEADER:
+    if tuple(reader.fieldnames or ()) not in (HEADER, LEGACY_HEADER):
         raise ValueError("expected the C2 template header")
     available = set(_schedule())
     observations, identities, saves = {}, {}, {}
@@ -74,6 +75,7 @@ def _read(stream):
             if None in raw or None in raw.values():
                 raise ValueError("wrong number of columns")
             row = {name: text.strip() for name, text in raw.items()}
+            row.setdefault("displayed_items", "")
             run, phase = row["run"], row["phase"]
             if run == "gem_sale":  # Earlier templates used the example item as the trial name.
                 run = "sale"

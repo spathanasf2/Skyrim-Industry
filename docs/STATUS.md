@@ -1,14 +1,38 @@
 # Current work | C2 · Observe vanilla play
 
-**All three immediate Riverwood trials have separate saves.** Preserve manual Save 5 for the purchase, Save 4 for the sale and Save 3 for the untouched control. Save 2 (`C2_Root`) is their common outdoor start. Keep Save 1 as `C2_Exit`.
+**The 24-hour purchase revisit is complete.** Preserve manual Save 5 for the purchase, Save 4 for the sale and Save 3 for the untouched control. Save 2 (`C2_Root`) is their common outdoor start. Keep Save 1 as `C2_Exit`.
 
 ## Next action
 
-Start the first [24-hour revisit](C2_PLAYTEST.md#run-the-branches) from Save 5. Leave the store and wait 24 game hours outside. Reenter once and make a new manual save before barter. Check the balances, open barter once without trading, note both displays and whether a plain Iron Dagger is offered, then close and save again in a new slot. Compare Save 5 to the first save and the two new saves to each other. This separates changes during the absence and reentry from changes when barter opens. Reload Save 5 independently for 48 and 72 hours. Keep all three original branches.
+Run the [48-hour revisit](C2_PLAYTEST.md#run-the-branches) from Save 5. Wait outside twice for 24 hours without visiting in between. Reenter and open barter once. Record Lucan's displayed gold and plain Iron Dagger quantity. Close without trading and make one new save. Compare the shop entry autosave to Save 5 and the new save to entry before autosaves rotate. Reload Save 5 independently for 72 hours.
+
+## Purchase revisit at 24 hours
+
+**In game.** The player saw 821 septims and one plain Iron Dagger in barter. The displayed budget matched the purchase endpoint. Its earlier offer quantity is unknown. The one dagger previously counted on Lucan was a personal inventory reading. Five of 86 live rows are now populated.
+
+**Saved evidence.** On stock 1.7.104.0, level 1, the reentry autosave followed Save 5 by 24.135 game hours. Manual Save 6 before barter followed Save 5 by 24.164 hours. Save 7 followed Save 6 by 0.054 hours. These intervals include movement and interaction. All four checkpoints were in Riverwood Trader. The player estimate stayed at 251 gold and three daggers, Lucan's saved gold entry at 15 and the chest's at 781. No tracked inventory adjustment changed. The loose dagger remained marked deleted throughout. The menu alone cannot identify the source of the offered dagger.
+
+**Reproduce.** All 91 synthetic tests passed twice with the [two-run command](#reproduce-c1). The pre-barter comparison repeated identically. Save sizes and write times stayed unchanged. Set the [checkpoint paths](C2_PLAYTEST.md#verify-an-isolated-checkpoint) and run the following from the project root. The last two lines apply only to the 24-hour entry Autosave 1 between Saves 5 and 6. All first-visit autosave slots had already rotated by this revisit.
+
+```powershell
+python -B c2_log.py check logs/c2.csv
+function Read-TraderDagger([string]$Slot, [string]$Entry) {
+    $pair = python -B c2_save.py $testDir $Slot $dataDir --since $Entry --item 0001397E --placed-ref 0005ABE7
+    if ($LASTEXITCODE) { throw 'Placed item check failed' }
+    $pair
+}
+$pre = Read-TraderDagger Save6 Save5
+$post = Read-TraderDagger Save7 Save6
+if ((Read-TraderDagger Save6 Save5) -cne $pre) { throw '24 hour comparison changed' }
+$pre
+$post
+Read-TraderDagger Autosave1 Save5
+Read-TraderDagger Save6 Autosave1
+```
 
 ## Iron Dagger purchase
 
-**In game, stock 1.7.104.0, level 1.** The player bought one Iron Dagger for **31 septims**, reporting 282 → 251 gold and Lucan's display 790 → 821. Afterward the player counted one dagger on Lucan and zero in the chest. Four of 86 rows now have live readings. The purchase's purse and chest gold counts, earlier dagger counts, exact time, Speech and perks remain unmeasured.
+**In game, stock 1.7.104.0, level 1.** The player bought one Iron Dagger for **31 septims**, reporting 282 → 251 gold and Lucan's display 790 → 821. Afterward the player counted one dagger on Lucan and zero in the chest. The purchase's purse and chest gold counts, earlier dagger counts, exact time, Speech and perks remain unmeasured.
 
 **Saved evidence.** Autosave 1 on this visit followed Save 4 and preceded Save 5. Both purchase checkpoints match the stock plugin groups and shop interior `000133C9`. The chest's saved gold entry rose from 750 to 781, Lucan's stayed at 15 and the player estimate fell from 282 to 251. Lucan's 25 base coins plus 15 in the save suggest a purse of 40, consistent with both displays. That estimate stays out of the live log.
 

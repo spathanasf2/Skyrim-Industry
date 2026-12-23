@@ -9,7 +9,7 @@ from struct import pack
 from unittest.mock import patch
 
 from c2_save import (adjustment_net, check_pair, checkpoint, compare_placement, distances,
-                     inspect_save, loose_item, player_estimate, saved_differences)
+                     elapsed_hours, inspect_save, loose_item, player_estimate, saved_differences)
 from records import Record
 
 
@@ -30,7 +30,8 @@ def change(ref, flags, kind, body, compressed=False):
 
 
 def save(stages=(10, 900), compressed=False, player_ref=0x400014, *,
-         player_flags=0, player_tail=b"", extra=(), indexed_form=0x3372B, cell=0x3C):
+         player_flags=0, player_tail=b"", extra=(), indexed_form=0x3372B, cell=0x3C,
+         globals_table=None):
     header = (pack("<II", 12, 47) + text("PrivateHero") + pack("<I", 13)
               + text("HiddenHut") + text("012.03.04") + text("TestRace")
               + pack("<HffQIIH", 0, 2.0, 90.0, 0, 1, 1, 0))
@@ -48,12 +49,16 @@ def save(stages=(10, 900), compressed=False, player_ref=0x400014, *,
         quest += b"".join(pack("<HB", stage, stage != 0) for stage in stages)
         changes += change(1, 0x80000002, 8, quest, compressed)
 
-    start = len(prefix) + 100
+    table1 = len(prefix) + 100
+    blocks = b""
+    if globals_table is not None:
+        blocks = pack("<II", 0, 2) + bytes(2) + pack("<II", 3, len(globals_table)) + globals_table
+    start = table1 + len(blocks)
     end = start + len(changes)
     forms = pack("<III", 1, indexed_form, 0)  # One indexed form, no visited worlds.
-    table = pack("<10I60x", end, end + len(forms), start, start, start, end,
-                 0, 0, 0, 1 + len(extra) + (stages is not None))
-    return prefix + table + changes + forms + pack("<I", 0)
+    table = pack("<10I60x", end, end + len(forms), table1, start, start, end,
+                 2 if blocks else 0, 0, 0, 1 + len(extra) + (stages is not None))
+    return prefix + table + blocks + changes + forms + pack("<I", 0)
 
 
 def sequence(*parts):
@@ -331,6 +336,29 @@ class PlacedItemTests(unittest.TestCase):
 
 
 class SaveTests(unittest.TestCase):
+    def test_saved_clock_includes_fractional_days_across_midnight(self):
+        def snapshot(days, hour):
+            clock = sequence(b"\x40\x00\x38" + pack("<f", hour),
+                             b"\x40\x00\x39" + pack("<f", days))
+            return inspect_save(io.BytesIO(save(globals_table=clock)), ORDER)
+
+        before, after = snapshot(1.875, 21), snapshot(4.125, 3)
+        self.assertEqual(elapsed_hours(before, after), 54)
+        self.assertEqual(elapsed_hours(after, after), 0)
+        self.assertIsNone(elapsed_hours(after, before))
+        for bad in (snapshot(1, 6), snapshot(0, 24), snapshot(float("nan"), 0),
+                    snapshot(-1, 0), snapshot(1, float("inf"))):
+            self.assertIsNone(elapsed_hours(before, bad))
+
+    def test_clock_missing_duplicate_or_malformed_leaves_inventory_usable(self):
+        hour = b"\x40\x00\x38" + pack("<f", 12)
+        days = b"\x40\x00\x39" + pack("<f", 0.5)
+        for block in (None, sequence(hour), sequence(days, hour, days), sequence(hour, days)[:-1]):
+            raw = save(globals_table=block, player_flags=0x20, player_tail=bytes(8) + sequence())
+            report = inspect_save(io.BytesIO(raw), ORDER, inventory=True)
+            self.assertIsNone(report["game_days"])
+            self.assertEqual(report["inventory_changes"]["player"]["status"], "decoded")
+
     def test_summary_and_privacy(self):
         raw = save()
         stream = io.BytesIO(raw)
@@ -400,6 +428,10 @@ class SaveTests(unittest.TestCase):
             (isolated / "Save10_test.ess").touch()
             (isolated / "Autosave1_test.ess").touch()
             self.assertEqual(checkpoint(isolated, "Save1"), selected)
+            for slot in ("Quicksave", "Quicksave0"):
+                quick = isolated / (slot + "_test.ess")
+                quick.touch()
+                self.assertEqual(checkpoint(isolated, slot), quick)
             for folder, slot in ((root, "Save1"), (isolated, "Save2"), (isolated, "../Save1")):
                 with self.assertRaises(ValueError):
                     checkpoint(folder, slot)

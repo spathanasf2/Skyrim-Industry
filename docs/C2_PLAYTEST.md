@@ -102,9 +102,14 @@ Confirm the selected reference after each `prid`. Leave unavailable readings bla
 - Reload `C2_Root` for each run. Record `before`, then leave Lucan untouched, sell exactly one unit of the chosen item or buy an item that raises his till. Record `after` and retain a separate post-action save for each run. In the untouched branch, close the equivalent observation interval without opening barter.
 - Record the entry autosave slot for **each** branch before the next reload. Use it as a saved cross-check while it is still available. A separate visit can generate different inventory. Do not subtract the untouched control's balances from a sale and call that the trade price.
 - For the 24, 48 and 72 game-hour revisits, reload the **same post-action save** independently each time. Wait away from the shop. Record elapsed time, then count the holdings before and after the first barter opening. Never use the previous revisit as the next starting save.
+- To reduce manual work, use the shop entry autosave for the pre-barter comparison. Record Lucan's gold and the offered quantity of the tracked item, close without trading and make one new save. Check both slots before the next visit. If the entry autosave is missing, use a manual save before barter or leave that comparison unknown. A quicksave works if its slot is unambiguous and read before reuse.
 - Repeat one branch from the earlier root to check replay. Use a separate log for the repeat. For the 30-day baseline, branch an untouched control and a trading character from the same clean root. Record day zero and days 1–30 at consistent times. Log intervening transfers and visits.
 
 ## Record readings
+
+Keep the scheduled `hours` separate from the reader's `elapsed_game_hours`. The latter includes walking and dialogue. The reader checks the fractional part of `GameDaysPassed` (`00000039`) against `GameHour` (`00000038`) to within one game minute. It reads the [first data table](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/FileLocationTable.java#L38-L48) and [global variables](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/GlobalVariableTable.java#L33-L41). Missing or inconsistent clocks leave elapsed time unknown.
+
+Use `displayed_items` for the quantity the merchant offers in barter. Keep that figure separate from the player, purse and chest counts. Older logs without this column remain readable. Neither menu value contributes to the physical net.
 
 Use one CSV per experiment. The following PowerShell commands create a blank schedule only when the target is absent.
 

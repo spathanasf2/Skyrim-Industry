@@ -120,6 +120,52 @@ def _count(stream):
     return int.from_bytes(first + _read(stream, extra), "little") >> 2
 
 
+def _game_days(source, ids, start, end, blocks):
+    """Read only the two clock globals from global data table 1."""
+    if not blocks or not 0 <= start < end:
+        return None
+    source.seek(start)
+    values = {}
+    try:
+        for _ in range(blocks):
+            kind, size = _unpack(source, "II")
+            if source.tell() + size > end:
+                return None
+            if kind != 3:
+                source.seek(size, 1)
+                continue
+            if values:
+                return None
+            limit = source.tell() + size
+            count = _count(source)
+            if source.tell() + count * 7 != limit:
+                return None
+            for _ in range(count):
+                form = _ref(source, ids)
+                value, = _unpack(source, "f")
+                if form in (0x38, 0x39):
+                    if form in values or not math.isfinite(value):
+                        return None
+                    values[form] = value
+    except ValueError:
+        return None
+    if source.tell() != end or len(values) != 2:
+        return None
+    hour, days = values[0x38], values[0x39]
+    # Days already include fractional hours. Require agreement within a game minute.
+    if days < 0 or not 0 <= hour < 24 or abs(math.remainder(days * 24 - hour, 24)) > 1 / 60:
+        return None
+    return days
+
+
+def elapsed_hours(before, after):
+    """Measure the interval between two checkpoints, including walking and dialogue."""
+    start, end = before["game_days"], after["game_days"]
+    if start is None or end is None or end < start:
+        return None
+    return round((end - start) * 24, 3)
+
+
 def _quest(stream, fields):
     if fields & 1:
         _read(stream, 6)  # Generic form flags
@@ -255,12 +301,16 @@ def inspect_save(stream, order, *, inventory=False, placement=None):
         report["placed_item"] = {**placement, "state": None}
 
     # Offsets refer to the file with the decompressed body in place of the block.
-    ids_at, _, _, _, start, end, _, _, _, count = _unpack(source, "10I")
+    ids_at, _, table1, table2, start, end, blocks, _, _, count = _unpack(source, "10I")
     _read(source, 60)
     if not source.tell() <= start - base <= end - base <= ids_at - base < len(body):
         raise ValueError("invalid save table offsets")
+    clock_supported = (report["same_order"] and 0 in report["core_slots"]
+                       and source.tell() <= table1 - base < table2 - base <= start - base)
     source.seek(ids_at - base)
     ids = _read(source, 4 * _unpack(source, "I")[0])
+    report["game_days"] = (_game_days(source, ids, table1 - base, table2 - base, blocks)
+                           if clock_supported else None)
     source.seek(start - base)
     for _ in range(count):
         form = _ref(source, ids)
@@ -309,7 +359,7 @@ def checkpoint(directory, slot):
     if (directory.name != "SI_C2" or directory.resolve().name != "SI_C2"
             or directory.is_symlink() or not directory.is_dir()):
         raise ValueError("expected the dedicated SI_C2 directory")
-    if not re.fullmatch(r"(?:Auto)?Save[0-9]+", slot, re.I):
+    if not re.fullmatch(r"(?:(?:Auto)?Save[0-9]+|Quicksave[0-9]*)", slot, re.I):
         raise ValueError("expected a slot such as Save1")
     matches = [p for p in directory.glob("*.ess") if p.name.lower().startswith(slot.lower() + "_")]
     if len(matches) != 1 or matches[0].is_symlink() or not matches[0].is_file():
@@ -508,6 +558,7 @@ def main():
             with earlier.open("rb") as stream:
                 previous = inspect_save(stream, order, inventory=True, placement=placement)
             differences = saved_differences(previous, report, tracked)
+            report["elapsed_game_hours"] = elapsed_hours(previous, report)
             report["adjustment_differences"] = differences
             report["adjustment_net"] = adjustment_net(differences, tracked)
             if placement is not None:

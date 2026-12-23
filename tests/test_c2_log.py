@@ -160,6 +160,29 @@ class LogTests(unittest.TestCase):
         self.assertEqual([d["changes"]["chest_coins"] for d in deltas], [1, 5, 4, 2])
         self.assertEqual(deltas[2]["from"], "before_open")
 
+    def test_shop_offer_stays_separate_from_inventory_and_legacy_logs(self):
+        base = sample("purchase", "after", player_coins=20, displayed_buying_power=50,
+                      purse_items=1, chest_items=0)
+        visit = sample("purchase", "after_open", 24, "purchase", "p24",
+                       displayed_buying_power=50, displayed_items=1)
+        result = report(base, visit)
+        self.assertEqual(result["readings"]["displayed_items"], 1)
+        delta = result["deltas"][0]["changes"]
+        self.assertEqual(delta["displayed_buying_power"], 0)
+        self.assertIsNone(delta["displayed_items"])
+        self.assertIsNone(delta["net_items"])
+        base.update(player_items=1, displayed_items=0)
+        visit.update(player_items=1, purse_items=1, chest_items=0)
+        delta = report(base, visit)["deltas"][0]["changes"]
+        self.assertEqual((delta["displayed_items"], delta["net_items"]), (1, 0))
+        stream = io.StringIO()
+        writer = csv.DictWriter(stream, [k for k in HEADER if k != "displayed_items"])
+        writer.writeheader()
+        del base["displayed_items"]
+        writer.writerow(base)
+        stream.seek(0)
+        self.assertEqual(check(stream), report(base))
+
     def test_chained_or_repeated_first_visit_is_invalid(self):
         first = sample("gem_sale", "after_open", 24, "post", "s24", player_items=0)
         for hours, source, branch in ((48, "s24", "s48"), (72, "post", "s24"),

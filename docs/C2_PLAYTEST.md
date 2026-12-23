@@ -105,6 +105,19 @@ Confirm the selected reference after each `prid`. Leave unavailable readings bla
 - To reduce manual work, use the shop entry autosave for the pre-barter comparison. Record Lucan's gold and the offered quantity of the tracked item, close without trading and make one new save. Check both slots before the next visit. If the entry autosave is missing, use a manual save before barter or leave that comparison unknown. A quicksave works if its slot is unambiguous and read before reuse.
 - Repeat one branch from the earlier root to check replay. Use a separate log for the repeat. For the 30-day baseline, branch an untouched control and a trading character from the same clean root. Record day zero and days 1–30 at consistent times. Log intervening transfers and visits.
 
+### Capture entry before the slot rotates
+
+Use [c2_watch.py](../c2_watch.py) only for the isolated Riverwood test. Once the temporary profile is active and before the visit, start the observer with the [checkpoint paths](#verify-an-isolated-checkpoint). Save 5 is the purchase baseline. Use Save 3 for untouched or Save 4 for sale. Keep the output in ignored local logs.
+
+```powershell
+$log = Join-Path logs ("visit-" + [guid]::NewGuid() + ".jsonl")
+python -B c2_watch.py $testDir Save5 $dataDir --watch | Tee-Object -FilePath $log
+```
+
+Check the baseline line before leaving the shop. The observer reads only new or updated isolated slots after two matching polls. It skips outdoor observations and stops when the session override disappears or changes. It sends no game input. Each shop observation is relative to the chosen baseline. Use the save order, elapsed time and player's report to identify the correct pair. A missing, ambiguous or unverified entry leaves the opening effect unknown. The observer cannot prove how the character reached the shop or read the barter menu.
+
+To repeat a comparison without watching, replace `--watch` with `--review Save6 Save7` for the original 24-hour purchase revisit's two manual saves. Keep saved counts separate from the live CSV.
+
 ## Record readings
 
 Keep the scheduled `hours` separate from the reader's `elapsed_game_hours`. The latter includes walking and dialogue. The reader checks the fractional part of `GameDaysPassed` (`00000039`) against `GameHour` (`00000038`) to within one game minute. It reads the [first data table](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/FileLocationTable.java#L38-L48) and [global variables](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/GlobalVariableTable.java#L33-L41). Missing or inconsistent clocks leave elapsed time unknown.

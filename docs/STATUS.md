@@ -6,6 +6,22 @@
 
 Run the [48-hour revisit](C2_PLAYTEST.md#run-the-branches) from Save 5. Wait outside twice for 24 hours without visiting in between. Reenter and open barter once. Record Lucan's displayed gold and plain Iron Dagger quantity. Close without trading and make one new save. Compare the shop entry autosave to Save 5 and the new save to entry before autosaves rotate. Reload Save 5 independently for 72 hours.
 
+## Offline preparation for the 48-hour revisit
+
+The game is closed. The previous temporary save override was removed, the ten isolated slots remained and the ordinary save count, total bytes and latest write time matched the baseline. No 48-hour trial has started. A one-session [borderless window](https://stepmodifications.org/wiki/Guide%3ASkyrim_SE_Display_Settings) is planned because the picture deteriorated when switching applications. A private rehearsal changed only the fullscreen flag on a copy and restored the original bytes. The actual display result and cause of the distortion remain unverified.
+
+The [read-only observer](C2_PLAYTEST.md#capture-entry-before-the-slot-rotates) can preserve a numerical comparison before the entry slot rotates. Offline review of the existing 24-hour files twice gave identical results. The three elapsed intervals from Save 5 were 24.135, 24.164 and 24.218 hours. All three had zero net changes for both tracked IDs and the loose dagger remained marked deleted. File sizes and write times were stable. All 97 synthetic tests passed twice with the [two-run command](#reproduce-c1), including a simulated partial write, slot reuse and session change. Live capture still needs verification.
+
+With the [checkpoint paths](C2_PLAYTEST.md#verify-an-isolated-checkpoint), repeat this only while Autosave 1 is the original 24-hour entry between Save 5 and Save 6. After rotation omit that slot from both commands.
+
+```powershell
+$review = @(python -B c2_watch.py $testDir Save5 $dataDir --review Autosave1 Save6 Save7)
+if ($LASTEXITCODE) { throw 'Review failed' }
+$again = @(python -B c2_watch.py $testDir Save5 $dataDir --review Autosave1 Save6 Save7)
+if ($LASTEXITCODE -or (Compare-Object $review $again -SyncWindow 0)) { throw 'Review changed' }
+$review
+```
+
 ## Purchase revisit at 24 hours
 
 **In game.** The player saw 821 septims and one plain Iron Dagger in barter. The displayed budget matched the purchase endpoint. Its earlier offer quantity is unknown. The one dagger previously counted on Lucan was a personal inventory reading. Five of 86 live rows are now populated.

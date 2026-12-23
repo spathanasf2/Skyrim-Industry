@@ -1,14 +1,34 @@
 # Current work | C2 · Observe vanilla play
 
-**C2 reached the isolated main menu.** The first outdoor save is pending. The [playtest guide](C2_PLAYTEST.md) covers the built-in Helgen shortcut, the first outdoor save and independent first visits. The [measurement log](../c2_log.py) has 86 scheduled rows and zero live observations. The C1 [source map](../map_sources.py) is the static comparison.
+**C2 has a verified outdoor checkpoint.** Keep manual Save 1 as `C2_Exit` on the quick-start branch. The [measurement log](../c2_log.py) still has 86 scheduled rows and zero merchant observations. The C1 [source map](../map_sources.py) is the static comparison.
 
 ## Next action
 
-Enter `set MQQuickStart to 3` manually at the main menu before New. After the outdoor dialogue, check the journal and quest stages and make a new manual save. Confirm it landed in the test directory. Confirm the actual load order and retain a separate pre-shop root. Start with [the untouched merchant, gem sale and purchase](CURRENCY_AUDIT.md#first-test--the-same-gem-three-days-later). Keep the [loot-route experiment](DESIGN.md#loose-change-and-hidden-stashes) separate.
+Preserve Save 1. Record starting inventory and funds, then prepare [a separate pre-shop save](C2_PLAYTEST.md#keep-the-merchant-experiment-independent) before first entering Riverwood Trader. Track the source of one ordinary gem and purchase funds. Start with [the untouched merchant, gem sale and purchase](CURRENCY_AUDIT.md#first-test--the-same-gem-three-days-later). Keep the [loot-route experiment](DESIGN.md#loose-change-and-hidden-stashes) separate.
+
+## C2 outdoor checkpoint
+
+- **Saved evidence.** The isolated directory received one autosave and one manual save. Both show level 1 in Tamriel, 5.04 game units from the exterior teleport target of the Helgen Keep door (`00091608` to `0005EB06`). The ordinary save count, total bytes and most recent write time still matched the pre-launch baseline.
+- **Quest state.** In both files Unbound (`MQ101`) has stage 900 at 0, stage 1000 at 1 and flags `0x0100`, with the completion bit clear. Before the Storm (`MQ102`) progresses from flags `0x0101` to `0x2921` with the active bit set in Save 1. Stage 17 is marked there. Hadvar's `MQ102A` adds stage 20. There is no saved `MQ102B` change record. These are saved fields. Live journal text and console readings remain unobserved. Keep this baseline separate from a full escape.
+- **Profile.** Both saves match all 80 C1 plugin names and the relative order of 15 full and 65 light plugins within their groups. The save does not establish interleaving across groups.
+- **Repeatability.** All 63 synthetic tests passed twice with the [two-run command](#reproduce-c1). The [checkpoint reader](../c2_save.py) gave identical output for Save 1 before and after reading the earlier autosave. Neither test file changed size or write time. The reader does not measure live holdings, displayed buying power or transactions.
+
+Follow [the checkpoint setup](C2_PLAYTEST.md#verify-an-isolated-checkpoint) for the local dependency and paths. Then run in PowerShell.
+
+```powershell
+$first = python -B c2_save.py $testDir Save1 $dataDir
+if ($LASTEXITCODE) { throw 'Manual checkpoint failed' }
+python -B c2_save.py $testDir Autosave1 $dataDir
+if ($LASTEXITCODE) { throw 'Earlier checkpoint failed' }
+$again = python -B c2_save.py $testDir Save1 $dataDir
+if ($LASTEXITCODE -or $first -cne $again) { throw 'Manual checkpoint changed' }
+$first
+python -B c2_log.py check logs/c2.csv
+```
 
 ## C2 startup check
 
-With permission, the test session used a temporary `SkyrimCustom.ini` in a profile where that file was absent. Its `[General]` section set `SLocalSavePath=SI_C2\` for an empty sibling of `Saves`. After launching through Play, the main menu showed New, disabled Load and no Continue. The console did not visibly open under automated input. The shortcut and the destination of a live save still need verification.
+With permission, the test session used a temporary `SkyrimCustom.ini` in a profile where that file was absent. Its `[General]` section set `SLocalSavePath=SI_C2\` for an empty sibling of `Saves`. After launching through Play, the main menu showed New, disabled Load and no Continue. The player handled the shortcut and manual save.
 
 Run this read-only check before launch, after saving and after exit in the interactive account. At the menu the test count was zero. The ordinary count, combined size and latest write time matched the baseline.
 
@@ -30,7 +50,7 @@ The local helper waits for both the launcher and game to exit, then checks again
 
 ## C2 preparation
 
-- **Installed evidence.** In Skyrim SE 1.7.104.0, the `MQQuickstart` global (`0004679E`) has an end-of-escape branch at value 3 in the opening quest. The branch offers character creation and companion selection near the Helgen exit. A live run must confirm that the main-menu command takes effect and the follow-up quest starts. The shortcut is not established as identical to a normal escape.
+- **Installed evidence.** In Skyrim SE 1.7.104.0, the `MQQuickstart` global (`0004679E`) has an end-of-escape branch at value 3 in the opening quest. The branch offers character creation and companion selection near the Helgen exit. Its initial marker is inside Helgen Keep. Use the exit door's destination for exterior comparisons.
 - **Profile check.** The default SE plugin list was visible under the interactive account with zero starred entries. The earlier sandbox check could not see it. This does not establish runtime order. Existing saves make isolation important. No ordinary save contents were opened.
 - **Riverwood Trader.** Lucan's reference `00013487` uses base `0001347A`. Two vendor factions point to the same placed chest `00078C0B`, based on `00078C0C`. Its configured 750 coins remain separate from his purse and the barter display.
 - **Tests.** All 54 tests passed twice. Two blank schedules were byte-identical. The blank log reported zero observations and no deltas. All transaction tests used invented numbers. No actual sale, purchase or refresh has been observed.
@@ -69,7 +89,7 @@ All **46 tests passed twice**. Repeating the text and JSON scans produced byte-i
 
 ### Profile and resolution
 
-The selected static order for Skyrim SE 1.7.104.0 was Skyrim.esm, Update.esm, Dawnguard.esm, HearthFires.esm and Dragonborn.esm, followed by all 75 entries of `Skyrim.ccc` in file order. This covers 80 of 80 installed plugins. A running game's effective order remains unverified. Supply `--order` with a complete ordered file list to reproduce another selection.
+The selected static order for Skyrim SE 1.7.104.0 was Skyrim.esm, Update.esm, Dawnguard.esm, HearthFires.esm and Dragonborn.esm, followed by all 75 entries of `Skyrim.ccc` in file order. This covers 80 of 80 installed plugins. See [the saved plugin groups](#c2-outdoor-checkpoint) for the runtime comparison. Supply `--order` with a complete ordered file list to reproduce another selection.
 
 The reader verifies that dependencies occur earlier in the order. Each reference uses its own file's master table to recover the original plugin and object ID. Later versions replace earlier ones and deleted records are removed. Game settings are matched by editor ID. The vendor reset setting has an unusual high byte in Skyrim.esm, so its reported key preserves the raw ID `0123C00E`.
 

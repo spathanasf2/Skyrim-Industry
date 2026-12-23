@@ -9,7 +9,7 @@ Use a dedicated test character and an isolated save directory. Leave existing ch
 3. Create a distinct character. Choose Hadvar or Ralof and record the choice. If the cart starts, quit the test run and report it. The built-in shortcut targets the end of the escape. If still inside, use the nearby exit.
 4. Once outdoors, let the companion finish talking. Check for **Before the Storm** and record whether **Unbound** is complete. Make a **new manual save** here, before heading down the path, choosing a stone, looting or trading. Call this checkpoint `C2_Exit` in notes. Keep it for restarts.
 
-This is a quick-start test run. The shortcut can leave quest state different from a full escape. Record the journal and these console readings. The cleanup stage 1000 alone cannot establish stage 900 completion.
+This is a quick-start test run. The shortcut can leave quest state different from a full escape. Use [the checkpoint reader](#verify-an-isolated-checkpoint) to check saved flags without further game input. To compare the live journal with those flags, record the journal and these console readings separately. The cleanup stage 1000 alone cannot establish stage 900 completion.
 
 ```text
 GetStageDone MQ101 900
@@ -20,6 +20,26 @@ GetStage MQ102B
 ```
 
 If the follow-up quest is missing, preserve the readings and pause. Do not force quest stages. Verify the loaded content and keep quick-start and ordinary starts in separate logs.
+
+## Verify an isolated checkpoint
+
+Run [c2_save.py](../c2_save.py) from the project root. The first command installs the optional LZ4 reader inside the ignored project directory. Run it once if needed. The regular census and synthetic tests use the standard library.
+
+```powershell
+python -B -m pip install --disable-pip-version-check --no-input --only-binary=:all: --no-deps --no-cache-dir --target .local/C2/deps lz4==4.4.5
+$game = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim Special Edition').'Installed Path'
+$dataDir = Join-Path $game 'Data'
+$testDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Skyrim Special Edition\SI_C2'
+python -B c2_save.py $testDir Save1 $dataDir
+```
+
+Specify the slot explicitly. The reader requires exactly one matching file under `SI_C2`. It skips the character name and thumbnail. Keep JSON output private. It supports small Skyrim SE version 12, form 78 saves with LZ4 or no whole-file compression. It never writes a save.
+
+- `same_plugins` compares membership with the C1 profile. `same_order` checks relative order **within** each of the full and light lists. The two lists cannot establish the order between groups.
+- `helgen_exit_distance` measures game units from the saved player position in Tamriel to the installed teleport destination of the Helgen Keep exit. It stays unknown if the profile comparison fails or the player is outside the Tamriel worldspace.
+- `quests` records the saved flags and the status byte of each listed stage. Missing records remain unknown. A missing record, a zero byte and an absent stage are different observations. These values do not show the journal text or guarantee an ordinary playthrough.
+
+For format details see FallrimTools' [save reader](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ESS.java), [actor position](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormInitialData.java#L52-L70) and [quest fields](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormQust.java#L58-L79), plus the [CommonLibSSE quest flags](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/main/include/RE/T/TESQuest.h#L19-L39).
 
 ## Keep the merchant experiment independent
 

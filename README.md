@@ -4,7 +4,7 @@ What happens at the forge three days after the local bank is robbed?
 
 Skyrim Industry is a planned PC Skyrim economy mod. A mine needs cash for payroll. If the bank cannot supply it, shifts stop, the smith draws down stored iron and a buyer may miss a sword delivery. A player can carry in cash, deliver iron, profit from the shortage or avert it entirely.
 
-**Stage** · The read-only census covers merchant inventories, loot paths, goods, recipes and selected economic settings. Live observations come next.
+**Stage** · The read-only census covers merchant inventories, loot paths, goods, recipes and selected economic settings. The [C2 playtest guide](docs/C2_PLAYTEST.md) explains how to skip the opening sequence on a test character and record the first live merchant observations.
 
 ## Map installed currency sources
 

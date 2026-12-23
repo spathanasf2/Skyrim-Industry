@@ -1,10 +1,32 @@
 # Current work | C2 · Observe vanilla play
 
-**C1 static census complete for the selected scope.** The [source map](../map_sources.py) checks all ten merchant paths, traces placement and faction links, and inventories selected loot, goods, recipes and settings. No game was launched or save inspected.
+**C2 prepared, awaiting the first in-game checkpoint.** The [playtest guide](C2_PLAYTEST.md) covers the built-in Helgen shortcut, the first outdoor save and independent first visits. The [measurement log](../c2_log.py) has 86 scheduled rows and zero live observations. The C1 [source map](../map_sources.py) is the static comparison.
 
 ## Next action
 
-Prepare an isolated clean test profile, confirm its actual load order and retain a clean test save. Start with [the untouched merchant, gem sale and purchase](CURRENCY_AUDIT.md#first-test--the-same-gem-three-days-later). Use independent first revisits at 24, 48 and 72 game hours. Check the purse, linked chest, player inventory and barter display separately. Keep the [loot-route experiment](DESIGN.md#loose-change-and-hidden-stashes) separate from this baseline.
+Verify isolation before New Game. Keep the first outdoor save after dialogue and check the journal and quest stages. Confirm the actual load order and retain a separate pre-shop root. Start with [the untouched merchant, gem sale and purchase](CURRENCY_AUDIT.md#first-test--the-same-gem-three-days-later). Keep the [loot-route experiment](DESIGN.md#loose-change-and-hidden-stashes) separate.
+
+## C2 preparation
+
+- **Installed evidence.** In Skyrim SE 1.7.104.0, the `MQQuickstart` global (`0004679E`) has an end-of-escape branch at value 3 in the opening quest. The branch offers character creation and companion selection near the Helgen exit. A live run must confirm that the main-menu command takes effect and the follow-up quest starts. The shortcut is not established as identical to a normal escape.
+- **Profile check.** The default SE plugin list was visible under the interactive account with zero starred entries. The earlier sandbox check could not see it. This does not establish runtime order. Existing saves make isolation important. No ordinary save contents were opened.
+- **Riverwood Trader.** Lucan's reference `00013487` uses base `0001347A`. Two vendor factions point to the same placed chest `00078C0B`, based on `00078C0C`. Its configured 750 coins remain separate from his purse and the barter display.
+- **Tests.** All 54 tests passed twice. Two blank schedules were byte-identical. The blank log reported zero observations and no deltas. All transaction tests used invented numbers. No actual sale, purchase or refresh has been observed.
+
+Repeat the tests with the two-run command below. Use [the recording commands](C2_PLAYTEST.md#record-readings) to prepare and check the ignored CSV. To reproduce the installed placement check in PowerShell, use the same `$dataDir` as C1.
+
+```powershell
+@'
+from pathlib import Path
+from records import iter_records, placements, profile
+import sys
+paths = profile(Path(sys.argv[1]))
+refs = iter_records(paths, {b'ACHR', b'REFR'})
+targets = {'Skyrim.esm:0001347A', 'Skyrim.esm:00078C0C'}
+for key, (base, ref) in placements(refs, targets).items():
+    print(key, ref.edid, base, ref.source)
+'@ | python -B - $dataDir
+```
 
 ## Reproduce C1
 
@@ -25,7 +47,7 @@ All **46 tests passed twice**. Repeating the text and JSON scans produced byte-i
 
 ### Profile and resolution
 
-The selected static order for Skyrim SE 1.7.104.0 was Skyrim.esm, Update.esm, Dawnguard.esm, HearthFires.esm and Dragonborn.esm, followed by all 75 entries of `Skyrim.ccc` in file order. This covers 80 of 80 installed plugins. The default SE `plugins.txt` was absent. A running game's effective order remains unverified. Supply `--order` with a complete ordered file list to reproduce another selection.
+The selected static order for Skyrim SE 1.7.104.0 was Skyrim.esm, Update.esm, Dawnguard.esm, HearthFires.esm and Dragonborn.esm, followed by all 75 entries of `Skyrim.ccc` in file order. This covers 80 of 80 installed plugins. A running game's effective order remains unverified. Supply `--order` with a complete ordered file list to reproduce another selection.
 
 The reader verifies that dependencies occur earlier in the order. Each reference uses its own file's master table to recover the original plugin and object ID. Later versions replace earlier ones and deleted records are removed. Game settings are matched by editor ID. The vendor reset setting has an unusual high byte in Skyrim.esm, so its reported key preserves the raw ID `0123C00E`.
 
@@ -88,7 +110,7 @@ All three Caravan B versions agree on the selected cash entry. They are versions
 
 An independent local inspection also found Investor and Master Trader list references in both chests. The comparison command follows only the two base paths above. It does not evaluate perk conditions, other inventory entries, placed holdings, merchant purses or the barter display.
 
-The Data directory contained 80 plugin files. All 75 entries in `Skyrim.ccc` were present alongside Skyrim, Update, Dawnguard, HearthFires and Dragonborn. No default SE `plugins.txt` was found. The scan covers the installed directory, and the active profile and winning load order remain unverified.
+The Data directory contained 80 plugin files. All 75 entries in `Skyrim.ccc` were present alongside Skyrim, Update, Dawnguard, HearthFires and Dragonborn. The scan covers the installed directory, and the active profile and winning load order remain unverified.
 
 ```powershell
 $game = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim Special Edition').'Installed Path'

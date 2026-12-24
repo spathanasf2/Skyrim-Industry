@@ -44,7 +44,16 @@ Function OpenCounter()
     If halted || reserve != claim || (claim != 0 && claim != 100) || purse < 0
         halted = True
     Else
+        ObjectReference openedVault = vault
         Int choice = menu.Show(purse, reserve, claim, Utility.GetCurrentGameTime())
+        ; The quest or the vault can change while Show is suspended. Do not
+        ; query a missing reference or move money after losing that context.
+        If !IsRunning() || !vault || vault != openedVault || vault.GetBaseObject() != vaultType || !vault.IsDisabled()
+            halted = True
+            Debug.MessageBox("Counter halted. Quest or vault changed. Reload a known good test save. Claim " + claim)
+            busy = False
+            Return
+        EndIf
         If choice == 0 && claim != 0
             result = "This test account already holds a deposit."
         ElseIf choice == 0 && purse < 100

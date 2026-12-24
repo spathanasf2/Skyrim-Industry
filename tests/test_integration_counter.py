@@ -17,7 +17,11 @@ class CompiledCounterTests(unittest.TestCase):
         self.money = {"player": 251, "chest": 0}
         self.day = 1.25
         self.transfers = []
-        self.ignore_transfer = False
+        self.debit = self.credit = True
+        self.on_menu = None
+        self.notifications = []
+        self.responses = {"GetPlayer": "player", "IsRunning": True, "IsDisabled": True,
+                          "GetBaseObject": "box", "MessageBox": None}
 
     def native(self, target, name, args):
         if name == "GetForm":
@@ -28,7 +32,7 @@ class CompiledCounterTests(unittest.TestCase):
             return {0x801: "box", 0x802: "menu"}[args[0]]
         if name == "PlaceAtMe":
             self.assertEqual(args, ["box", 1, True, True])
-            self.assertFalse(self.fields["vaultCreated"])
+            self.assertIsNone(self.fields["vault"])
             return "chest"
         if name == "GetItemCount":
             self.assertEqual(args, ["gold"])
@@ -36,24 +40,37 @@ class CompiledCounterTests(unittest.TestCase):
         if name == "Show":
             self.assertEqual(target, "menu")
             self.assertEqual(args[:4], [*self.money.values(), self.fields["claim"], self.day])
-            return self.choice
+            choice = self.choice
+            if self.on_menu:
+                callback, self.on_menu = self.on_menu, None
+                callback()
+            return choice
         if name == "RemoveItem":
             self.assertEqual(args[:3], ["gold", 100, True])
             self.transfers.append((target, args[3]))
-            if not self.ignore_transfer:
+            if self.debit:
                 self.money[target] -= 100
+            if self.credit:
                 self.money[args[3]] += 100
             return None
-        return {"GetPlayer": "player", "GetCurrentGameTime": self.day, "IsRunning": True,
-                "IsDisabled": True, "GetBaseObject": "box", "MessageBox": None,
-                "Notification": None}[name]
+        if name == "Notification":
+            self.notifications.append(args[0])
+            return None
+        if name == "GetCurrentGameTime":
+            return self.day
+        if name in ("GetBaseObject", "IsDisabled"):
+            self.assertEqual(target, "chest")
+        return self.responses[name]
 
     def activate(self, choice):
         self.choice = choice
-        registers = dict(self.fields, self="quest")
+        # Nested activations see the same quest fields, but independent locals.
+        registers = {"self": "quest"}
 
         def read(arg):
-            return registers[arg] if isinstance(arg, Identifier) else arg
+            if not isinstance(arg, Identifier):
+                return arg
+            return self.fields[arg] if arg in self.fields else registers[arg]
 
         # CAST only sees valid forms here. Numeric arguments compare by value.
         operations = {1: operator.add, 3: operator.sub, 10: operator.not_, 13: lambda x: x,
@@ -73,11 +90,11 @@ class CompiledCounterTests(unittest.TestCase):
                 target, name = (read(args[1]), args[0]) if op == 23 else args[:2]
                 registers[args[2]] = self.native(target, name, list(map(read, args[3:])))
             elif op not in (21, 22):
-                registers[args[0]] = operations[op](*map(read, args[1:]))
+                dest = self.fields if args[0] in self.fields else registers
+                dest[args[0]] = operations[op](*map(read, args[1:]))
             pc += 1
         else:
             self.fail("OpenCounter did not return")
-        self.fields = {key: registers[key] for key in self.fields}
         return (*self.money.values(), self.fields["claim"], self.fields["postedDay"])
 
     def test_cancel_duplicate_withdrawal_and_earlier_state(self):
@@ -101,7 +118,7 @@ class CompiledCounterTests(unittest.TestCase):
         self.assertEqual(self.activate(0), (99, 0, 0, -1))
         self.assertEqual(self.transfers, [])
         self.money["player"] = 100
-        self.ignore_transfer = True
+        self.debit = self.credit = False
         self.assertEqual(self.activate(0), (100, 0, 0, -1))
         self.assertTrue(self.fields["halted"])
         self.activate(0)
@@ -118,3 +135,68 @@ class CompiledCounterTests(unittest.TestCase):
         self.assertEqual(self.activate(1), (151, 40, 100, 1.25))
         self.assertTrue(self.fields["halted"])
         self.assertEqual(self.transfers, [("player", "chest")])
+
+    def test_inventory_changes_during_menu_cancel_each_direction(self):
+        self.on_menu = lambda: self.money.update(player=250)
+        self.assertEqual(self.activate(0), (250, 0, 0, -1))
+        self.assertEqual(self.transfers, [])
+        self.assertEqual(self.activate(0), (150, 100, 100, 1.25))
+        self.on_menu = lambda: self.money.update(chest=99)
+        self.assertEqual(self.activate(1), (150, 99, 100, 1.25))
+        self.assertEqual(self.transfers, [("player", "chest")])
+
+    def test_withdrawal_at_signed_integer_boundary(self):
+        self.activate(0)
+        maximum = 2**31 - 1
+        self.money["player"] = maximum - 99
+        self.day += 1
+        self.assertEqual(self.activate(1), (maximum - 99, 100, 100, 1.25))
+        self.money["player"] = maximum - 100
+        self.assertEqual(self.activate(1), (maximum, 0, 0, 2.25))
+        self.assertEqual(self.transfers, [("player", "chest"), ("chest", "player")])
+
+    def test_stopped_quest_and_missing_vault_cannot_start_or_replace_custody(self):
+        self.responses["IsRunning"] = False
+        self.assertEqual(self.activate(0), (251, 0, 0, -1))
+        self.assertFalse(self.fields["vaultCreated"])
+        self.responses["IsRunning"] = True
+        self.activate(0)
+        self.fields["vault"] = None
+        self.assertEqual(self.activate(1), (151, 100, 100, 1.25))
+        self.assertIsNone(self.fields["vault"])
+        self.assertTrue(self.fields["halted"])
+        self.assertFalse(self.fields["busy"])
+        self.assertEqual(self.transfers, [("player", "chest")])
+
+    def test_quest_and_vault_must_still_be_valid_when_menu_returns(self):
+        self.activate(0)
+        paid = self.fields.copy(), self.money.copy(), self.responses.copy()
+        for key, changed in (("IsRunning", False), ("IsDisabled", False), ("GetBaseObject", "other"),
+                             ("vault", None), ("vault", "another chest")):
+            with self.subTest(key=key, changed=changed):
+                self.fields, self.money, self.responses = (row.copy() for row in paid)
+                target = self.fields if key == "vault" else self.responses
+                self.on_menu = lambda: target.update({key: changed})
+                self.assertEqual(self.activate(1), (151, 100, 100, 1.25))
+                self.assertFalse(self.fields["busy"])
+                self.assertTrue(self.fields["halted"])
+                self.assertEqual(self.transfers, [("player", "chest")])
+
+    def test_nested_request_sees_busy_and_cannot_post(self):
+        self.on_menu = lambda: self.activate(0)
+        self.assertEqual(self.activate(2), (251, 0, 0, -1))
+        self.assertEqual(len(self.notifications), 1)
+        self.assertEqual(self.transfers, [])
+        self.assertFalse(self.fields["busy"])
+        self.assertEqual(self.activate(0), (151, 100, 100, 1.25))
+
+    def test_one_sided_withdrawal_halts_and_never_retries(self):
+        self.activate(0)
+        self.day += 1
+        self.credit = False  # Simulate a debit with no corresponding delivery.
+        self.assertEqual(self.activate(1), (151, 0, 100, 1.25))
+        self.assertTrue(self.fields["halted"])
+        self.credit = True
+        self.money["chest"] = 100  # Even restored backing must not clear the fault.
+        self.assertEqual(self.activate(1), (151, 100, 100, 1.25))
+        self.assertEqual(self.transfers, [("player", "chest"), ("chest", "player")])

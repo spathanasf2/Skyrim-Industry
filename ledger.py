@@ -8,6 +8,10 @@ from types import MappingProxyType
 from logistics import prepare_shipment
 from postings import amount, check_settlement, name
 
+# Event names are persisted. The original "craft" rows remain the sword recipe.
+RECIPES = MappingProxyType({"craft": ("iron", 2, "sword", 1),
+                            "saw_logs": ("log", 1, "plank", 2)})
+
 
 def _mapping(value):
     if not isinstance(value, dict):
@@ -138,10 +142,12 @@ class Ledger:
         return self._apply(event_id, kind, moves, self._changes(claims), self._changes(loans),
                            note, None)
 
-    def craft(self, event_id, holder, batches, *, note=""):
-        """The pilot's only conversion consumes two iron per sword."""
-        recipe = [self._holder(holder), amount(batches)]
-        return self._apply(event_id, "craft", [], {}, {}, note, recipe)
+    def craft(self, event_id, holder, batches, *, note="", recipe="craft"):
+        """Use an explicit, replayable conversion with integral input and output."""
+        if name(recipe) not in RECIPES:
+            raise ValueError("unknown recipe")
+        order = [self._holder(holder), amount(batches)]
+        return self._apply(event_id, recipe, [], {}, {}, note, order)
 
     def _apply(self, event_id, kind, moves, claims, loans, note, craft):
         if not isinstance(note, str) or not (moves or craft or note.strip() or claims or loans):
@@ -154,7 +160,7 @@ class Ledger:
                 raise ValueError(f"conflicting event {event_id}")
             return False
 
-        if (kind == "craft") != bool(craft):
+        if (kind in RECIPES) != bool(craft):
             raise ValueError("craft requires a recipe")
         check_settlement(self, event)
         shipment = prepare_shipment(self, event)
@@ -164,8 +170,9 @@ class Ledger:
             credits[target, asset] += count
         if craft:
             holder, count = craft
-            debits[holder, "iron"] += 2 * count
-            credits[holder, "sword"] += count
+            raw, inputs, output, yield_per_batch = RECIPES[kind]
+            debits[holder, raw] += inputs * count
+            credits[holder, output] += yield_per_batch * count
 
         if claims or loans:
             self._holder(self._vault)
@@ -204,7 +211,7 @@ class Ledger:
         claims, loans = _mapping(event["claims"]), _mapping(event["loans"])
         recipe = event["craft"]
         if recipe is not None and (not isinstance(recipe, list) or len(recipe) != 2
-                                   or event["kind"] != "craft" or moves or claims or loans):
+                                   or name(event["kind"]) not in RECIPES or moves or claims or loans):
             raise ValueError("malformed recipe")
         earlier = self.hour
         self.advance_to(event["hour"])
@@ -213,7 +220,7 @@ class Ledger:
                 self.post(event["id"], event["kind"], moves, claims=claims, loans=loans,
                           note=event["note"])
             else:
-                self.craft(event["id"], *recipe, note=event["note"])
+                self.craft(event["id"], *recipe, note=event["note"], recipe=event["kind"])
         except ValueError:
             self._hour = earlier
             raise

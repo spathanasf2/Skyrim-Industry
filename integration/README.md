@@ -28,10 +28,14 @@ From the repository root, use Python 3.10+ on Windows with the Skyrim SE Creatio
 ```powershell
 python -B counter_plugin.py --package
 if ($LASTEXITCODE) { throw 'Counter build failed' }
+python -B counter_plugin.py --check-stock
+if ($LASTEXITCODE) { throw 'Stock check failed' }
 python -B -m unittest tests.test_counter_plugin tests.test_integration_build tests.test_integration_counter -v
 ```
 
 The [package builder](../counter_plugin.py) writes `build/counter_game/SICounter-test.zip` containing only `SICounter.esp` and `Scripts/SICounterScript.pex`. It performs no installation, activation or launch. A separate isolated deployment is necessary for the operator trial. Keep the plugin name unchanged. Confirm the active test profile isolates plugin changes, loose scripts, manual saves and autosaves before loading a disposable character. A different save directory alone does not isolate the plugin.
+
+The optional stock check uses the five core masters and the census manifest. It resolves the currency record, checks for editor ID collisions within the selected record types, checks for existing loose counter files and reads the staged ESP last. It does not inspect other profiles or confirm a live load order.
 
 To build just the script, run `python -B integration/build_counter.py` or pass `--game <Skyrim-SE-directory>`. The builder reads the installed path by default. It uses the installed .NET 4 runtime for the compiler subprocess and replaces private compiler metadata in temporary assembly before running the stock assembler. The assembler can order symbols differently across builds. Verify the structure and contents of each build.
 

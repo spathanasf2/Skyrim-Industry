@@ -13,7 +13,7 @@ import tempfile
 import zipfile
 
 from integration.build_counter import build, installed_game, validate_pex
-from records import HEADER, fields
+from records import DELETED, HEADER, fields, iter_records, profile
 
 
 ROOT = Path(__file__).resolve().parent
@@ -131,6 +131,30 @@ def _publish(path, contents):
         staging.replace(path)
 
 
+def check_stock(data, plugin):
+    """Read only the census order and the project artifact. No inference about a live load order."""
+    if (data / PLUGIN).exists() or (data / "Scripts" / (SCRIPT + ".pex")).exists():
+        raise ValueError("existing counter files in the base game profile")
+    verify_plugin(plugin.read_bytes())
+    paths = profile(data)
+    kinds = {*FORMS, b"MISC"}
+    editor_ids = {eid.casefold() for _, eid in FORMS.values()}
+    gold = None
+    attached = {}
+    for row in iter_records([*paths, plugin], kinds):
+        if row.source == PLUGIN:
+            attached[row.kind] = row.edid
+        elif row.edid.casefold() in editor_ids:
+            raise ValueError("counter editor ID collision in selected records")
+        if row.key == "Skyrim.esm:0000000F":
+            gold = row
+    if not gold or gold.kind != b"MISC" or gold.edid != "Gold001" or gold.flags & DELETED:
+        raise ValueError("stock currency missing or changed")
+    if attached != {tag: edid for tag, (_, edid) in FORMS.items()}:
+        raise ValueError("incomplete staged plugin")
+    return len(paths)
+
+
 def package(directory):
     """Package only the plugin and the result of the local compiler, never the build tree."""
     plugin = (directory / "Data" / PLUGIN).read_bytes()
@@ -153,6 +177,8 @@ def package(directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package", action="store_true", help="compile the script and build a local test ZIP")
+    parser.add_argument("--check-stock", action="store_true",
+                        help="compare the staged ESP to selected records in the local census order")
     args = parser.parse_args()
     try:
         plugin = OUT / "Data" / PLUGIN
@@ -167,6 +193,9 @@ def main():
         _publish(plugin, data)
         verify_plugin(plugin.read_bytes())
         print(f"Checked {plugin.relative_to(ROOT)} with 3 new forms and no overrides.")
+        if args.check_stock:
+            count = check_stock(installed_game() / "Data", plugin)
+            print(f"Stock check passed across {count} inputs. Active game order remains unverified.")
         if args.package:
             target = package(OUT)
             print(f"Checked {target.relative_to(ROOT)}. No installation or activation performed.")

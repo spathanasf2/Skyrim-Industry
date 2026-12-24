@@ -8,12 +8,34 @@ from pathlib import Path
 from unittest.mock import patch
 import zipfile
 
-from counter_plugin import OUT, PLUGIN, _publish, package, plugin_bytes, verify_plugin
+from counter_plugin import OUT, PLUGIN, _publish, check_stock, package, plugin_bytes, verify_plugin
 from integration.build_counter import OUTPUT, validate_pex
 from records import fields, HEADER, iter_records
 
 
 class PluginTests(unittest.TestCase):
+    def test_stock_check_detects_changed_gold_conflicts_and_existing_deployment(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            data = root / "Data"
+            data.mkdir()
+            master = data / "Skyrim.esm"
+            plugin = root / PLUGIN
+            plugin.write_bytes(plugin_bytes())
+            header = HEADER.pack(b"TES4", 0, 1, 0)
+            gold = HEADER.pack(b"MISC", 14, 0, 15) + b"EDID\x08\0Gold001\0"
+            conflict = HEADER.pack(b"QUST", 16, 0, 17) + b"EDID\x0a\0SICounter\0"
+            with patch("counter_plugin.profile", return_value=[master]):
+                for rows in (b"", gold.replace(b"Gold001", b"Gold002"), gold + conflict):
+                    master.write_bytes(header + rows)
+                    with self.assertRaises(ValueError):
+                        check_stock(data, plugin)
+                master.write_bytes(header + gold)
+                self.assertEqual(check_stock(data, plugin), 1)
+                (data / PLUGIN).touch()
+                with self.assertRaises(ValueError):
+                    check_stock(data, plugin)
+
     def test_failure_before_atomic_replacement_preserves_good_build(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / PLUGIN

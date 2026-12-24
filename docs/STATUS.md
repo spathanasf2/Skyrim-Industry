@@ -2,6 +2,28 @@
 
 **The 48-hour visit has entry and menu evidence only.** Preserve Save 5 for the purchase, Save 4 for the sale, Save 3 for the untouched shop, Save 2 for the outdoor root and Save 1 for the Helgen exit.
 
+## Freight, timber and the scenario sweep
+
+**Synthetic evidence for 0.5–0.6.** The [combined regional model](CORRIDOR.md) runs independently of Skyrim. All 32 related tests passed twice. The two stress runs produced identical results for 7,012 targeted cases. The selection deliberately emphasizes failures.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest tests.test_corridor tests.test_stress tests.test_ledger tests.test_markets -q
+    if ($LASTEXITCODE) { throw 'Focused tests failed' }
+}
+python -B corridor.py
+$one = python -B stress.py
+if ($LASTEXITCODE) { throw 'First sweep failed' }
+$two = python -B stress.py
+if ($LASTEXITCODE -or ($one -join "`n") -cne ($two -join "`n")) { throw 'Sweep failed or changed' }
+$two
+```
+
+- Removing 0 through 1,200 coins by theft or withdrawal gave 1,201 pairs of identical production timelines. The last day-one draw that allowed payroll was 600. The balance sheet reflected the different causes.
+- All 394 remittance outcomes and 4,088 lending decisions reconciled. The first withdrawal failed in 3,588 deliberately stressed ownership cases. In 1,537 of those, a later intervention funded it.
+- All 128 regional months produced the same journal across a wait and irregular steps with a reload. The runs included 81 attacks, 62 months with backlogs and nine with unpaid insurance claims. A 130 loss left 100 unpaid with a starting reserve of ten and 20 in premiums. Compensation never restored stolen iron.
+- In one five-day closure the buyer received 135 of 150 swords. Building mine supports and repairing the wagon with timber raised that to 150. A military buyer took 20 of the available iron and reduced delivery to 140.
+
 ## Two markets, rival banks and ownership
 
 **Synthetic evidence for 0.2–0.4.** [Iron trade](MARKETS.md) and [banking](BANKING.md) are independent test economies. No save or game adapter uses these rules yet. All 47 related tests passed twice.
@@ -27,13 +49,15 @@ In a separate 1,440-coin trial, a 200 transfer left 198 at the destination after
 ```powershell
 python -B counter_plugin.py --package
 if ($LASTEXITCODE) { throw 'Counter build failed' }
+python -B counter_plugin.py --check-stock
+if ($LASTEXITCODE) { throw 'Stock check failed' }
 1..2 | ForEach-Object {
     python -B -m unittest tests.test_counter_plugin tests.test_integration_build tests.test_integration_counter -q
     if ($LASTEXITCODE) { throw 'Focused tests failed' }
 }
 ```
 
-All ten focused tests passed twice with the local artifacts present. Five optional checks depend on locally compiled output. A simulated inventory and clock exercised the assembled method with a 251 → 151 → 251 purse, cancel, an earlier state, a refused duplicate and failed transfers. The build rejects damaged bytecode and checks archive contents. PEX symbol order can vary. A real save, full exit, post-withdrawal restart and earlier reload are still required to establish persistence. Keep any live trial on a separate disposable profile after the vanilla checks.
+All 11 focused tests passed twice with the local artifacts present. Five optional checks depend on locally compiled output. A simulated inventory and clock exercised the assembled method with a 251 → 151 → 251 purse, cancel, an earlier state, a refused duplicate and failed transfers. The build rejects damaged bytecode and checks archive contents. PEX symbol order can vary. The local census order of 80 inputs passed the currency and selected editor ID checks. Active load order, an actual transaction, a post-withdrawal restart and earlier reload are still required to establish persistence. Keep any live trial on a separate disposable profile after the vanilla checks.
 
 ## Next action
 

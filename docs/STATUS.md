@@ -2,6 +2,21 @@
 
 **The 48-hour visit has entry and menu evidence only.** Preserve Save 5 for the purchase, Save 4 for the sale, Save 3 for the untouched shop, Save 2 for the outdoor root and Save 1 for the Helgen exit.
 
+## M0 test build
+
+**Compiled locally, untested in Skyrim.** The [operator guide](../integration/README.md) covers the manually started counter. The installed Creation Kit tools assembled the Papyrus script with zero errors or warnings. The separate ESP adds three new forms and no overrides. The local ZIP contains the ESP and one PEX. Nothing was installed, activated or launched. Local outputs stay under the ignored `build/counter_game` directory. On this host the assembler required running the build outside the restricted sandbox.
+
+```powershell
+python -B counter_plugin.py --package
+if ($LASTEXITCODE) { throw 'Counter build failed' }
+1..2 | ForEach-Object {
+    python -B -m unittest tests.test_counter_plugin tests.test_integration_build tests.test_integration_counter -q
+    if ($LASTEXITCODE) { throw 'Focused tests failed' }
+}
+```
+
+All ten focused tests passed twice with the local artifacts present. Five optional checks depend on locally compiled output. A simulated inventory and clock exercised the assembled method with a 251 → 151 → 251 purse, cancel, an earlier state, a refused duplicate and failed transfers. The build rejects damaged bytecode and checks archive contents. PEX symbol order can vary. A real save, full exit, post-withdrawal restart and earlier reload are still required to establish persistence. Keep any live trial on a separate disposable profile after the vanilla checks.
+
 ## Next action
 
 For an offline spot check, open the locally generated `build/Payday.html`. The [one-minute trial](PILOT.md#a-one-minute-trial) compares a theft, a withdrawal, iron deliveries and cash recovery. The most useful feedback is whether the bank, mine and forge tell a clear story before opening the detailed journal.
@@ -25,7 +40,7 @@ python -B pilot.py --html build/Payday.html
 if ($LASTEXITCODE -or (Get-FileHash build/Payday.html).Hash -cne $before) { throw 'Report changed' }
 ```
 
-The model proves C3 in isolation and exercises the economic rules for M0–M5. The next implementation step after the live evidence is a minimal game connection for the fully backed counter. First verify that game time and a single account follow the selected save across a quit and reload. Keep the commercial loan book separate.
+The model proves C3 in isolation and exercises the economic rules for M0–M5. The first engine check will verify that game time and a single account follow the selected save across a quit and reload. Keep the commercial loan book separate.
 
 ## Check a replay before repeating the wait
 

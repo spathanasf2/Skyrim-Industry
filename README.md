@@ -11,12 +11,15 @@ Skyrim Industry is a planned PC Skyrim economy mod. A mine needs cash for payrol
 Use Python 3.10 or later with the standard library. The trials use invented holdings and have no game dependency.
 
 ```powershell
+python -B town_trial.py
 python -B workshop.py
 python -B pilot.py
 python -B pilot.py --html build/Payday.html
 ```
 
-Open `build/Industry.html` to try five decisions. As the bank owner, start with the 300-coin loan and choose **Recall the loan**. Try lending 110 and then 111. The other tabs explore transfers, rival suppliers, insurance and timber. The page embeds the results of local simulations and requires no server.
+Open `build/Town.html` for a [side-by-side month](docs/TOWN.md). Start with **The second payday** on day five. Compare the mine's wages, receipts and overdue orders. Try **Cheap iron** and switch between a hired wagon and the local forge. Each report works offline.
+
+Open `build/Industry.html` to try five decisions. As the bank owner, start with the 300-coin loan and choose **Recall the loan**. Try lending 110 and then 111. The other tabs explore transfers, rival suppliers, insurance and timber.
 
 Open the generated `build/Payday.html` locally. Start on day three and try **Sell 20 iron on day 3**. Then delay it until day five. Inspect the buyer’s backlog and the price the smith offers. The [pilot guide](docs/PILOT.md) explains the assumptions and how to reproduce the counter experiment. The text report also supports `--json`.
 

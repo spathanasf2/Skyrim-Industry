@@ -3,10 +3,18 @@
 This is a synthetic 30-day experiment. It puts the [owner's bank](BANKING.md), [mine and forge](PILOT.md), [rival sellers](MARKETS.md) and [freight](CORRIDOR.md) on the same clock. No Skyrim assets, plugins or saves are involved.
 
 ```powershell
+python -B town_trial.py
 python -B town.py
 python -B town.py --json
+python -B town_sweep.py
 python -B -m unittest tests.test_town -q
 ```
+
+Open `build/Town.html` in a browser. Seven decisions each compare two months under four market settings. Change the day to follow the cause through each business. Changing the market preserves the day. Changing the decision picks its most informative day and market. The page contains all 56 forecasts and works offline.
+
+Try **Cheap iron** with a hired wagon. Incoming iron replenishes the smith's stock by the end of day three. The local mine sells ten iron for 150 instead of 200 on day four. At the next payday its claim is only 350. Left alone, it misses the shift and the buyer eventually receives just 40 swords. A 50 advance makes the difference between 40 and 150. Switch to **Local forge only** and both sides deliver 150 without an advance.
+
+The sweep separately checks 432 months. It pairs 18 boundary conditions with six responses and four markets. It compares actual inventory, wage and sales postings with claims, withdrawals, remittances, repayments and buyer orders. A subset compares interrupted reloads with continuous play. The cases deliberately target failures and cannot estimate their frequency in normal play.
 
 ## The missing shift
 

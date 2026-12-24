@@ -1,0 +1,248 @@
+<!doctype html>
+<!-- Skyrim Industry | Town comparison -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Keep the mine open · Skyrim Industry</title>
+<style>
+:root{--pine:#163c36;--sea:#166259;--rust:#943d1e;--gold:#efd19a;--paper:#fffaf0;--line:#d9cdb8;--mute:#525d56}
+*{box-sizing:border-box}
+body{margin:0;color:#1c342e;background:#efe9da;font:16px/1.5 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{width:min(1120px,94%);margin:auto}
+header{background:var(--pine);color:var(--paper);border-bottom:4px solid #bb8751}
+header>div{padding:24px 0 26px;display:flex;align-items:center;justify-content:space-between;gap:22px}
+.eyebrow,small{font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+.eyebrow{color:var(--gold)}
+h1,h2,h3{font-family:Georgia,serif;font-weight:normal;line-height:1.12;margin:0}
+h1{font-size:clamp(2rem,4vw,3.2rem);margin-top:6px}
+h2{font-size:1.55rem}
+h3{font-size:1.32rem}
+header p{max-width:30em;color:#e2e3d6}
+p{margin:0}
+main{padding:20px 0 36px}
+.setup,.grid,.pair,.controls{display:grid;gap:16px;align-items:start}
+.setup{grid-template-columns:1fr 1fr 2fr;align-items:center}
+label{display:block;font-weight:600;color:var(--mute)}
+select,button{padding:9px 11px;background:var(--paper);color:var(--pine);border:1px solid #897d69;border-radius:4px;font:inherit;cursor:pointer}
+select{margin-top:4px;width:100%;font-weight:600}
+:focus-visible{outline:3px solid #b66027;outline-offset:3px}
+button:hover{background:#ede5ce}
+.grid{grid-template-columns:1fr 1.08fr;margin-top:19px}
+.panel{background:var(--paper);padding:22px;border:1px solid var(--line);border-radius:7px;min-width:0}
+.pair{grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.pair>div{border-top:3px solid;padding-top:9px;min-width:0}
+.a{color:var(--rust)}
+.b{color:var(--sea)}
+.big{font:2.35rem/1.18 Georgia,serif}
+.pair p{font-size:.93rem;color:#344b43}
+small{display:block;color:var(--mute);margin-bottom:5px}
+.chart{width:100%;display:block;margin-top:13px}
+.caption,footer{color:var(--mute);font-size:.91rem}
+.controls{grid-template-columns:auto minmax(80px,1fr) auto;align-items:center;margin:13px 0;gap:9px}
+.controls button{padding:5px 10px;font-size:1.1rem}
+input{width:100%;accent-color:var(--pine);cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+#jump{width:100%}
+table{width:100%;border-collapse:collapse;margin-top:10px;table-layout:fixed;font-size:.95rem}
+th,td{text-align:right;border-bottom:1px solid #e3dac9;padding:5px 2px;vertical-align:top;overflow-wrap:anywhere}
+th:first-child{text-align:left;width:45%;font-weight:normal}
+tbody th{color:#3d4b45}
+thead th{font-size:.9rem}
+tbody td{font-weight:600}
+.band th:first-child{font-size:.76rem;font-weight:700;text-transform:uppercase;letter-spacing:.11em;padding:13px 0 5px;color:var(--sea)}
+#head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#head strong{color:var(--rust)}
+.news{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.news p{font-size:.95rem;margin-top:7px}
+details{margin-top:16px;padding:13px 18px;border:1px solid #c7bba5}
+summary{cursor:pointer;font-weight:600}
+details p{margin:9px 0}
+footer{padding-top:13px}
+@media(max-width:900px){.setup{grid-template-columns:1fr 1fr}.setup p{grid-column:1/-1}.grid{grid-template-columns:1fr}header p{max-width:19em}}
+@media(max-width:580px){header>div{display:block;padding:16px 0}header p{margin-top:12px;max-width:none}.setup{display:block}.setup>*{margin-bottom:10px}.panel{padding:14px}h3{font-size:1.1rem}.big{font-size:2rem}th:first-child{width:42%}.pair{gap:9px}}
+</style>
+</head>
+<body>
+<header><div>
+  <div><div class="eyebrow">Skyrim Industry &nbsp; / &nbsp; Offline trial</div><h1>Keep the mine open</h1></div>
+  <p>A mine owes 400 every four days. The smith has two days of iron. The buyer expects five swords a day.</p>
+</div></header>
+<main>
+  <noscript>This local comparison needs JavaScript to display its recorded results.</noscript>
+  <div class="setup">
+    <label for="trial">Decision<select id="trial"></select></label>
+    <label for="route">Market access<select id="route">
+      <option value="local">Local forge only</option>
+      <option value="rival">Rival smith</option>
+      <option value="wagon">Rival + hired wagon</option>
+      <option value="owned">Rival + own wagon</option>
+    </select></label>
+    <p id="question"></p>
+  </div>
+  <div class="grid">
+    <section class="panel">
+      <small>30-day outlook</small>
+      <h2>Swords delivered</h2>
+      <div class="pair" aria-live="polite">
+        <div class="a"><h3 id="labelA"></h3><div class="big" id="scoreA"></div><p id="lateA"></p></div>
+        <div class="b"><h3 id="labelB"></h3><div class="big" id="scoreB"></div><p id="lateB"></p></div>
+      </div>
+      <svg class="chart" viewBox="0 0 422 192" role="img" aria-labelledby="chartTitle chartDesc">
+        <title id="chartTitle">Cumulative swords delivered over 30 days</title>
+        <desc id="chartDesc"></desc>
+        <path d="M38 12H398M38 62H398M38 112H398M38 162H398" stroke="#d7cdb9" fill="none"/>
+        <g fill="#525d56" font-size="12" text-anchor="end">
+          <text x="30" y="16">150</text><text x="30" y="66">100</text>
+          <text x="30" y="116">50</text><text x="30" y="166">0</text>
+        </g>
+        <g fill="#525d56" font-size="12" text-anchor="middle">
+          <text x="50" y="184">Day 1</text><text x="158" y="184">10</text>
+          <text x="278" y="184">20</text><text x="398" y="184">30</text>
+        </g>
+        <g fill="none" stroke-width="3">
+          <polyline id="lineB" stroke="#166259"/>
+          <polyline id="lineA" stroke="#943d1e" stroke-dasharray="5 4"/>
+          <path id="cursor" stroke="#524838" stroke-width="1.5"/>
+        </g>
+        <circle id="dotB" r="5" fill="#166259"/><circle id="dotA" r="3.5" fill="#943d1e"/>
+      </svg>
+      <p class="caption">A is dashed. B is solid. Move the day marker to follow each order book.</p>
+      <div class="controls">
+        <button type="button" id="prev" aria-label="Previous day">−</button>
+        <input type="range" id="day" min="1" max="30" value="5" aria-label="Day to inspect">
+        <button type="button" id="next" aria-label="Next day">+</button>
+      </div>
+      <button type="button" id="jump"></button>
+      <div class="news"><small id="newsDay"></small><p id="newsA" class="a"></p><p id="newsB" class="b"></p></div>
+    </section>
+    <section class="panel">
+      <div id="head"><h2>Business ledger</h2><strong id="dayNumber" aria-live="polite"></strong></div>
+      <table aria-label="Daily observations and end-of-month balances">
+        <thead><tr><th>Amounts in coins or units</th><th class="a" id="colA"></th><th class="b" id="colB"></th></tr></thead>
+        <tbody id="ledger"></tbody>
+      </table>
+    </section>
+  </div>
+  <details><summary>How to read the books</summary>
+    <p>The first three groups describe your chosen day. The final group always shows the full month. A paid shift can use wages paid earlier in its four-day block. A late start still costs the full 400.</p>
+    <p>The cave owes the mine its deposit. The vault must have enough physical coin to pay it out. An advance comes from your purse only if the mine lacks receipts and the bank can honor the rest. It is repaid only from actual sales.</p>
+    <p>Rivals can supply late swords. Wagons also carry iron into town. The forge pays 20 per local iron below 20 units of stock and 15 otherwise. The closing bid applies to the next offer.</p>
+    <p>The branch pays staff 10 every 24 hours. If staff leave, the owner can still honor withdrawals and the mine keeps new receipts on site. Equity equals cash plus outstanding loans less deposits. The month includes the staff payment at hour 720 when affordable.</p>
+  </details>
+  <footer>Synthetic forecasts from one shared ledger. All results are stored in this file. No connection to Skyrim or your saves.</footer>
+</main>
+<script type="application/json" id="data"><!-- DATA --></script>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const trials = JSON.parse(byId("data").textContent).trials;
+const trial = byId("trial"), route = byId("route"), day = byId("day");
+function show(id, value) { byId(id).textContent = value; }
+function cell(row, tag, value) {
+  const item = document.createElement(tag);
+  item.textContent = value;
+  row.append(item);
+  return item;
+}
+function renderDay() {
+  const current = trials[Number(trial.value)];
+  const pair = current.pairs[route.value];
+  const n = Number(day.value);
+  const x = 38 + 12 * n;
+  const days = pair.map(run => run.days[n-1]);
+  show("dayNumber", "Day " + n);
+  show("newsDay", "Local reports · Day " + n);
+  byId("prev").disabled = n === 1;
+  byId("next").disabled = n === 30;
+  byId("cursor").setAttribute("d", "M" + x + " 6V167");
+  for (const [i, key] of ["A", "B"].entries()) {
+    const d = days[i];
+    show("news" + key, key + " · " + d.notice);
+    byId("dot" + key).setAttribute("cx", x);
+    byId("dot" + key).setAttribute("cy", 162 - d.total);
+  }
+  const ledger = byId("ledger");
+  ledger.replaceChildren();
+  function section(label) {
+    const row = document.createElement("tr");
+    row.className = "band";
+    cell(row, "th", label).colSpan = 3;
+    ledger.append(row);
+  }
+  function line(label, field, data = days) {
+    const row = document.createElement("tr");
+    cell(row, "th", label).scope = "row";
+    for (const record of data) {
+      const value = typeof field === "function" ? field(record) : record[field];
+      cell(row, "td", value);
+    }
+    ledger.append(row);
+  }
+  section("08:00 · Before wages");
+  line("Vault cash", "shift_cash");
+  line("Mine deposit", "shift_claim");
+  line("On-site cash", "mine_cash");
+  line("Wages due", "payroll_due");
+  line("Your advance", d => d.advanced || 0);
+  line("Shift", d => d.paid ? "Worked" : "Missed");
+  section("Noon · Local iron");
+  line("Iron delivered", "delivered");
+  line("Sale receipts", "receipts");
+  line("Repaid to you", "refunded");
+  section("18:00 · Closing books");
+  line("Forge iron / bid", d => d.stock + " / " + d.bid);
+  line("Swords to date", "total");
+  line("Overdue", "backlog");
+  line("Branch equity", "closing_equity");
+  line("Fees to date", "fees");
+  section("Month end · Hour 720");
+  line("Shifts worked", "paid", pair);
+  line("Iron imported", "imports", pair);
+  line("Rival swords", "rival", pair);
+  line("Branch equity", "equity", pair);
+  line("Your purse", "purse", pair);
+  line("Still owed to you", "debt", pair);
+}
+function renderPair() {
+  const current = trials[Number(trial.value)];
+  const pair = current.pairs[route.value];
+  show("question", current.question);
+  show("jump", "Inspect day " + current.day);
+  for (const [i, key] of ["A", "B"].entries()) {
+    const title = key + " · " + current.choices[i].label;
+    const run = pair[i];
+    show("label" + key, title);
+    show("col" + key, title);
+    show("score" + key, run.swords + " / 150");
+    show("late" + key, run.late + " overdue");
+    const points = run.days.map(d => (38 + 12 * d.day) + "," + (162 - d.total));
+    byId("line" + key).setAttribute("points", "38,162 " + points.join(" "));
+  }
+  show("chartDesc", pair.map((r,i) => current.choices[i].label + " delivers " + r.swords).join(". "));
+  renderDay();
+}
+function setDay(n) { day.value = String(Math.min(30, Math.max(1, n))); renderDay(); }
+function selectTrial() {
+  const current = trials[Number(trial.value)];
+  day.value = String(current.day);
+  route.value = current.route;
+  renderPair();
+}
+trials.forEach((item,i) => {
+  const option = document.createElement("option");
+  option.value = String(i);
+  option.textContent = item.title;
+  trial.append(option);
+});
+trial.value = "0";
+trial.onchange = selectTrial;
+route.onchange = renderPair;
+day.oninput = renderDay;
+byId("prev").onclick = () => setDay(Number(day.value) - 1);
+byId("next").onclick = () => setDay(Number(day.value) + 1);
+byId("jump").onclick = () => setDay(trials[Number(trial.value)].day);
+selectTrial();
+</script>
+</body>
+</html>

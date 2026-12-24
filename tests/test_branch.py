@@ -434,6 +434,27 @@ class OpenEndedTests(unittest.TestCase):
             self.assertEqual(town.payable, payable, day)
         self.assertEqual(column(town, "paid").count(False), 1)
 
+    def test_town_comes_back_from_random_players_unless_more_than_7000_coins_are_gone(self):
+        lost = []
+        for seed in range(150):
+            rng, town = random.Random(seed), Branch()
+            greed = rng.random()
+            for hour in sorted(rng.sample(range(24 * 120), rng.choice((5, 20, 60)))):
+                town.advance_to(hour)
+                if rng.random() < greed:
+                    holding = rng.choice(("vault", "vault", "mine", "forge_iron", "forge_sword"))
+                    town.outside(holding, -getattr(town, holding))
+                else:
+                    act = rng.choice(("deposit", "withdraw", "sell_iron", "deliver_swords"))
+                    getattr(town, act)(rng.choice((5, 40, 200, 600, 2000)))
+            gone = -town.coin_in
+            town.advance_to(420 * 24)
+            back = all(column(town, "paid")[-40:]) and not town.backlog and sum(column(town, "made")[-40:]) == 200
+            lost.append((gone, back))
+        self.assertEqual([gone for gone, back in lost if not back and gone <= 7000], [])
+        self.assertGreater(sum(not back for _, back in lost), 5)  # The limit is a real one
+        self.assertGreater(sum(back for _, back in lost), 75)
+
     def test_ruined_town_works_again_once_the_loot_is_back(self):
         for hour, box in ((7, "vault"), (13, "mine")):
             for account in (True, False):

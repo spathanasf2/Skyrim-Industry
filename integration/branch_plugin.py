@@ -411,7 +411,7 @@ def main():
     args = parser.parse_args()
     try:
         zips = package(args.game or installed_game(), args.output, args.coin_weight)
-    except ValueError as error:
+    except (OSError, ValueError) as error:
         parser.error(str(error))
     for target, files in zips.items():
         print(target)

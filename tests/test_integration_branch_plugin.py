@@ -3,13 +3,17 @@
 import copy
 import json
 import math
+from pathlib import Path
 import re
 import struct
+import tempfile
 import textwrap
 import unittest
+from unittest.mock import patch
+import zipfile
 
 import branch
-from integration import esp, test_plugins, tour
+from integration import branch_plugin, esp, test_plugins, tour
 from integration.branch_plugin import BORROWED, COPIED, IDS, NAME, SCRIPTS, TEXTS, build, heavy_coin, named
 from integration.branch_plugin import SITE as REAL
 from records import Record
@@ -240,6 +244,28 @@ class SiteTests(unittest.TestCase):
     def test_doors_arrive_close_to_themselves(self):
         for name in ("StreetDoor", "ExitDoor"):
             self.assertLess(math.dist(self.rows[name]["at"], self.rows[name]["arrive"][0]), 250)
+
+
+class PackageTests(unittest.TestCase):
+    def test_scripts_come_from_the_chosen_game(self):
+        """Another copy of Skyrim may be registered on the PC, or none."""
+        with tempfile.TemporaryDirectory() as folder:
+            root, asked = Path(folder), []
+            (root / "site.json").write_text(json.dumps(SITE))
+
+            def compiled(names, output, *, game):
+                asked.append(game)
+                output.mkdir(parents=True)
+                for name in names:
+                    (output / f"{name}.pex").write_bytes(b"")
+                return COMPILED
+
+            with patch.multiple(branch_plugin, SITE=root / "site.json", build_scripts=compiled,
+                                stock=lambda data, site: dict(invented(), Gold=GOLD)):
+                branch_plugin.package(root / "game", root / "out", 0.1)
+            self.assertEqual(asked, [root / "game"])
+            with zipfile.ZipFile(root / "out" / "SkyrimIndustry.zip") as made:
+                self.assertEqual({name.split("/")[0] for name in made.namelist()}, {NAME, "SEQ", "Scripts", "Source"})
 
 
 class HeavyCoinTests(unittest.TestCase):

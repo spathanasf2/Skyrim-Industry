@@ -797,6 +797,27 @@ class VisitTests(unittest.TestCase):
         town.branch["busy"] = False
         self.assertEqual(len(town.use("AccountBook", 7)[0]), 1)
 
+    def test_a_branch_that_gets_busy_while_a_page_is_open_moves_nothing(self):
+        town = self.town.copy()
+        town.game.play(3)
+        town.carry("iron", -99, "ForgeBox")
+        town.game.play(7)  # Late swords, a smith without iron and an account, so that every button has work to do
+        town.use("AccountBook", 1, 7)
+
+        def busy(game):
+            game.instance(game.find("SIBranchQuest"), "SIBranch")["busy"] = True
+
+        for name, buttons, notice in (("OrderBook", range(6), "The smith is busy. Try again in a moment."),
+                                      ("AccountBook", range(6), "The clerk is busy. Try again in a moment.")):
+            for button in buttons:
+                later = town.copy()
+                before = later.totals(), later.held("gold"), later.held("iron"), later.held("sword")
+                _, notices = later.use(name, (button, busy))
+                self.assertEqual(notices, [notice] * 2, (name, button))  # For the button, then for the next page
+                later.branch["busy"] = False
+                self.assertEqual((later.totals(), later.held("gold"), later.held("iron"), later.held("sword")), before)
+                self.assertEqual(later.faults(), [])
+
     def test_a_lost_conversation_ends_when_the_place_loads_again(self):
         town = self.town.copy()
         for name, script, leave in (("AccountBook", "SITeller", 7), ("OrderBook", "SIForgeBook", 7),

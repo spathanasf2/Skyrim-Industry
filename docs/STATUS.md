@@ -4,9 +4,11 @@
 
 ## Reverse Riverwood test
 
-**Staged, awaiting the in-game revisit.** In [the original sale](#iron-dagger-sale), Lucan paid the player three coins. Does the control chest refill to 750 while the experimental chest stays at 747? The [operator guide](../integration/RIVERWOOD.md#reverse-test-after-lucan-pays-the-player) uses one stock wait and two replays. The older 48-hour entry belongs to the purchase.
+**Stock revisit verified.** In [the original sale](#iron-dagger-sale), Lucan paid the player three coins. Does the control chest refill to 750 while the experimental chest stays at 747? The [operator guide](../integration/RIVERWOOD.md#reverse-test-after-lucan-pays-the-player) uses one stock wait and two replays. The older 48-hour entry belongs to the purchase.
 
-**Local evidence.** The stock Save 4 matched the shop, level, active stock groups, 747 chest gold, one added dagger, unchanged loose dagger and the expected player and purse adjustments. The private copy and sole save staged in `SI_RiverwoodSaleEntry` matched the original byte for byte. Staging left display settings and the plugin list unchanged. All three isolated profile rehearsals restored their temporary settings using copies of Save 4 in scratch folders. The actual Control and Hold runs still need a verified shop entry.
+**Local evidence.** The stock Save 4 matched the shop, level, active stock groups, 747 chest gold, one added dagger, unchanged loose dagger and the expected player and purse adjustments. The private copy and sole save staged in `SI_RiverwoodSaleEntry` matched the original byte for byte. Staging left display settings and the plugin list unchanged. All three isolated profile rehearsals restored their temporary settings using copies of Save 4 in scratch folders.
+
+**In game and extracted.** The player waited 48 hours outside, reentered and quit after the autosave. Only Autosave 2 was inside the shop, 48.104 game hours after Save 4. All 43 chest, seven purse and 29 player rows matched Save 4. The chest still showed 747 gold and one added Iron Dagger. The loose dagger remained present. No new barter display was measured. The entry passed two checks and was copied privately for both replays.
 
 **Verification.** All 25 focused tests and all 314 local tests passed twice. Both test packages verified against 80 installed stock inputs. Two more reads of the [purchase trial](#live-riverwood-comparison) matched its prior outcome. Synthetic reverse cases distinguish a three-coin refill from no refill, the wrong change, a second refill in Hold and incomplete evidence.
 
@@ -47,7 +49,7 @@ foreach ($arm in 'Entry','Control','Hold') {
 & .\.local\RiverwoodSale\Start-Sale.ps1 -Arm Entry -StageOnly
 ```
 
-After the first exit, set `$slot` to the verified shop entry slot in the isolated visit. The local command `& .\.local\RiverwoodSale\Confirm-Visit.ps1 -Slot $slot` runs the [entry check](../integration/RIVERWOOD.md#reverse-test-after-lucan-pays-the-player) twice and pins the file hash for both launches. It refuses another slot once the entry has been chosen.
+After the first exit, `& .\.local\RiverwoodSale\Confirm-Visit.ps1 -Slot Autosave2` ran the [entry check](../integration/RIVERWOOD.md#reverse-test-after-lucan-pays-the-player) twice and pinned the file hash for both launches. It refuses another slot once the entry has been chosen.
 
 ## Live Riverwood comparison
 
@@ -388,7 +390,7 @@ The Town comparison needs a clearer explanation before another feedback session.
 
 The next vanilla control can use the preserved entry. Remain inside for about five game minutes without speaking to Lucan, opening barter or handling goods. Make a fresh manual save. Compare it with entry and Save 8, keeping the two paths separate. A change without barter would show that opening the menu was unnecessary on that path. A stable control would still leave dialogue and timing as possible causes. The independent 72-hour visit starts from Save 5. Other controls, sale revisits and the 30-day baseline remain open.
 
-For the [reverse test](../integration/RIVERWOOD.md#reverse-test-after-lucan-pays-the-player), capture the 48-hour stock entry from the isolated Save 4 copy before speaking to Lucan. Preserve that entry and verify it against the sale before starting either plugin. Keep the original purchase trial intact.
+For the [reverse test](../integration/RIVERWOOD.md#reverse-test-after-lucan-pays-the-player), use separate copies of the verified sale Autosave 2 for Control and Hold. Record Lucan's budget and plain dagger count, then make a manual save without trading in each run. Keep the original purchase trial intact.
 
 ## Earlier Payday checkpoint
 

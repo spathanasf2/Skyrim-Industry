@@ -13,6 +13,26 @@ Both runs loaded separate copies of the same 48-hour entry save and opened barte
 
 The displayed budget includes gold outside the chest. Do not add these readings together. The [saved evidence](../docs/STATUS.md#live-riverwood-comparison) covers one visit per setting. Whether a shop that paid out coins also keeps its lower balance remains open.
 
+## Reverse test after Lucan pays the player
+
+The [original sale](../docs/STATUS.md#iron-dagger-sale) left Lucan with 786 displayed gold and 747 in the chest. The chest gained one Iron Dagger. The loose shop dagger was still present. This test asks whether the three coins Lucan paid stay gone when merchandise changes.
+
+1. Use the [verified copy of Save 4](../docs/STATUS.md#reverse-riverwood-test) alone in `SI_RiverwoodSaleEntry` with both test ESPs off. Load it, step outside the shop, wait 24 hours twice and go straight back inside. Let the entry autosave finish. Quit to desktop without talking to Lucan or handling anything. If there is no autosave, make a new manual save inside before quitting.
+2. Verify the actual shop entry against Save 4. Stop if the balances, inventory, loose dagger, plugin groups, location or elapsed time fail validation. Keep this visit separate from the old purchase profiles.
+3. Start `SI_RiverwoodSaleControl` with the Control archive and a fresh copy of just the verified entry. Open barter once, read Lucan's gold and plain Iron Dagger count, close without trading, make a new manual save and quit. Repeat in `SI_RiverwoodSaleHold` with the Hold archive and its own identical copy. No further waits.
+
+Use the paths in [the setup commands](../docs/STATUS.md#reverse-riverwood-test). Substitute the actual entry slot and two manual slots for these examples.
+
+```powershell
+$slot = 'Autosave2'
+python -B riverwood_sale.py $c2dir $dataDir --visit $waitDir $slot
+if ($LASTEXITCODE) { throw 'Review the sale visit before either replay' }
+# After the two replays
+python -B riverwood_results.py $dataDir $seedDir $slot $saleControl Save1 $saleHold Save1 --sale --since Save4
+```
+
+Only a Control increase of exactly three and a Hold change of zero yield `control_refilled_hold_stable`. A flat Control cannot establish that Hold prevented a refill. Check the displayed budgets independently. The report includes gold in the full chest comparison and tracks the sold dagger separately from the loose one.
+
 ## What changes
 
 | Disposable profile | Enable exactly one archive | Chest setting |

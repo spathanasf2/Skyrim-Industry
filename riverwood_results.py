@@ -1,13 +1,16 @@
 """Read-only comparison of a shared 48-hour Riverwood entry and two manual endpoints.
 
 Run privately after both sessions have exited, from the project root in PowerShell.
-Use the actual manual slots from your notes. The directory arguments must end in
-SI_C2, SI_RiverwoodControl and SI_RiverwoodHold respectively.
+Use the actual slots from your notes. For a purchase use SI_C2,
+SI_RiverwoodControl and SI_RiverwoodHold respectively.
 
 python -B riverwood_results.py $dataDir $entryDir Autosave2 $controlDir Save8 $holdDir Save9 --since Save5
 
---since adds a stock purchase checkpoint in SI_C2 to check the entry's age.
-Without it the 48-hour age is operator supplied. Each endpoint must follow the
+For the sale use SI_RiverwoodSaleEntry, SI_RiverwoodSaleControl and
+SI_RiverwoodSaleHold with --sale --since Save4. The sale entry can be
+Autosave1 through Autosave3 or a fresh manual save.
+
+Only purchases can omit --since and supply the age by hand. Each endpoint must follow the
 entry by less than one game hour. Exit 0 means a complete comparison, 1 means
 incomplete or confounded evidence, and 2 means invalid inputs. Keep results private.
 """
@@ -29,10 +32,12 @@ from riverwood_plugin import PLUGINS
 
 GOLD = "0000000F"
 DIRECTORIES = {"entry": "SI_C2", "control": "SI_RiverwoodControl", "hold": "SI_RiverwoodHold"}
+SALE_DIRECTORIES = {"entry": "SI_RiverwoodSaleEntry", "control": "SI_RiverwoodSaleControl",
+                    "hold": "SI_RiverwoodSaleHold"}
 
 
-def _select(directory, slot, role):
-    expected = DIRECTORIES[role]
+def _select(directory, slot, role, *, sale=False):
+    expected = (SALE_DIRECTORIES if sale else DIRECTORIES)[role]
     if (directory.name != expected or directory.resolve() != directory.absolute()
             or not directory.is_dir() or directory.is_symlink()):
         raise ValueError(f"expected the dedicated {expected} directory")
@@ -62,7 +67,47 @@ def _stable(entries):
     return not any(entries[key] for key in ("only_before", "only_after", "changed"))
 
 
-def _branch(entry, last, plugin):
+def _validate_interval(start, entry, trade):
+    if (start["plugin_groups"] != entry["plugin_groups"] or start["level"] != entry["level"]
+            or not 48 <= (entry["game_days"] - start["game_days"]) * 24 < 49):
+        raise ValueError(f"expected the {trade} and entry on the same stock profile, 48 to 49 hours apart")
+    if not all(_stable(row) for row in compare_entries(start, entry).values()):
+        raise ValueError(f"expected unchanged shop inventories between {trade} and entry")
+
+
+def validate_sale_slot(slot):
+    if (not re.fullmatch(r"Autosave[123]|Save[1-9][0-9]*", slot, re.I) or slot.casefold() == "save4"):
+        raise ValueError("expected a sale entry autosave or a new manual slot")
+
+
+def validate_sale_start(start):
+    """Require the level-one post-sale signature in a stock _read report."""
+    state = start["placed_item"]["state"]
+    if (not start["same_order"] or start["world"] != SHOP or start["level"] != 1
+            or start["game_days"] is None or not state or state["status"] != "decoded"
+            or state["cell"] != SHOP or state["deleted"]):
+        raise ValueError("expected the level 1 stock shop with the loose dagger still present")
+    # The player has an explicit zero adjustment. Lucan has no dagger row.
+    for name, coins, leveled, daggers in (("chest", 747, True, 1), ("purse", 14, True, None),
+                                          ("player", 145, False, 0)):
+        items = _adjustments(start["inventory_changes"][name])
+        if items is None:
+            raise ValueError(f"expected an unambiguous decoded {name} inventory")
+        gold = items.get(GOLD)
+        dagger = items.get(DAGGER, {})
+        if (not gold or gold["delta"] != coins or gold["worn"] or gold.get("leveled", False) != leveled
+                or dagger.get("delta") != daggers or dagger.get("leveled") or dagger.get("worn")):
+            raise ValueError(f"expected Save4 sale adjustments in the {name} inventory")
+
+
+def validate_sale_entry(start, entry):
+    """Require the original sale state through the shared pre-barter entry."""
+    validate_sale_start(start)
+    validate_sale_start(entry)
+    _validate_interval(start, entry, "sale")
+
+
+def _branch(entry, last, plugin, *, sale=False):
     full, light = entry["plugin_groups"]
     if last["plugin_groups"] != ((*full, plugin.casefold()), light):
         raise ValueError("expected the branch ESP appended to the stock full group only")
@@ -91,7 +136,9 @@ def _branch(entry, last, plugin):
     placed = compare_placement(entry, dict(last, adjustment_net=net))
     if placed["nondeleted_change"] is None:
         issues.append("loose_dagger_unknown")
-    elif placed["nondeleted_change"] or not placed["previous_state"]["deleted"]:
+    elif sale and (placed["nondeleted_change"] or placed["previous_state"]["deleted"]):
+        issues.append("expected_loose_dagger_to_remain_present")
+    elif not sale and (placed["nondeleted_change"] or not placed["previous_state"]["deleted"]):
         issues.append("expected_loose_dagger_to_remain_deleted")
     gold_change = (changes["chest"] or {}).get(GOLD)
     return dict(elapsed_game_hours=elapsed_hours(entry, last), entry_comparison=entries,
@@ -102,19 +149,34 @@ def _branch(entry, last, plugin):
                 chest_stock_stable=_stable(entries["chest"]), issues=issues)
 
 
-def compare(data, entry_dir, entry_slot, control_dir, control_slot, hold_dir, hold_slot, *, since=None):
-    if entry_slot.lower() != "autosave2":
+def _sale_gold(control, hold):
+    if control == 0:
+        return "no_control_refill"
+    if control != 3:
+        return "unexpected_control_change"
+    if hold == 0:
+        return "control_refilled_hold_stable"
+    return "hold_refilled" if hold == 3 else "unexpected_hold_change"
+
+
+def compare(data, entry_dir, entry_slot, control_dir, control_slot, hold_dir, hold_slot, *,
+            since=None, sale=False):
+    if sale:
+        if not since or since.casefold() != "save4":
+            raise ValueError("the sale trial requires --since Save4")
+        validate_sale_slot(entry_slot)
+    elif entry_slot.lower() != "autosave2":
         raise ValueError("expected the preserved Autosave2 entry")
     manual = [control_slot, hold_slot] + ([since] if since is not None else [])
     if not all(re.fullmatch(r"Save[0-9]+", slot, re.I) for slot in manual):
-        raise ValueError("use manual slots for endpoints and the optional purchase checkpoint")
+        raise ValueError("use manual slots for endpoints and the trade checkpoint")
 
     def selection():
-        result = {"entry": _select(entry_dir, entry_slot, "entry"),
-                  "control": _select(control_dir, control_slot, "control"),
-                  "hold": _select(hold_dir, hold_slot, "hold")}
+        result = {"entry": _select(entry_dir, entry_slot, "entry", sale=sale),
+                  "control": _select(control_dir, control_slot, "control", sale=sale),
+                  "hold": _select(hold_dir, hold_slot, "hold", sale=sale)}
         if since is not None:
-            result["purchase"] = _select(entry_dir, since, "entry")
+            result["start"] = _select(entry_dir, since, "entry", sale=sale)
         return result
 
     selected = selection()
@@ -130,19 +192,18 @@ def compare(data, entry_dir, entry_slot, control_dir, control_slot, hold_dir, ho
     entry = _read(selected["entry"][0], order, placement)
     age = None
     if since is not None:
-        purchase = _read(selected["purchase"][0], order, placement)
-        age = elapsed_hours(purchase, entry)
-        if (purchase["plugin_groups"] != entry["plugin_groups"] or purchase["level"] != entry["level"]
-                or not 48 <= (entry["game_days"] - purchase["game_days"]) * 24 < 49):
-            raise ValueError("expected the purchase and entry on the same stock profile, 48 to 49 hours apart")
-        if not all(_stable(row) for row in compare_entries(purchase, entry).values()):
-            raise ValueError("expected unchanged shop inventories between purchase and entry")
+        start = _read(selected["start"][0], order, placement)
+        if sale:
+            validate_sale_entry(start, entry)
+        else:
+            _validate_interval(start, entry, "purchase")
+        age = elapsed_hours(start, entry)
     branches = {}
     for role in ("control", "hold"):
         # The extra filename is an expectation for the ESS table. No ESP is loaded here.
         plugin = PLUGINS[role]
         last = _read(selected[role][0], [*order, Path(plugin)], placement)
-        branches[role] = _branch(entry, last, plugin)
+        branches[role] = _branch(entry, last, plugin, sale=sale)
     if selected != selection():
         raise ValueError("a selected checkpoint changed during review")
 
@@ -160,13 +221,16 @@ def compare(data, entry_dir, entry_slot, control_dir, control_slot, hold_dir, ho
     hold = (branches["hold"]["adjustment_differences"]["chest"] or {}).get(GOLD)
     if result == "incomplete":
         gold = "incomplete"
+    elif sale:
+        gold = _sale_gold(control, hold)
     elif control >= 0:
         gold = "no_control_loss"
     elif hold == 0:
         gold = "control_lost_gold_hold_stable"
     else:
         gold = "hold_lost_gold" if hold < 0 else "hold_gained_gold"
-    return dict(result=result, gold_result=gold, entry_hours_since_purchase=age, **branches,
+    age_key = "entry_hours_since_sale" if sale else "entry_hours_since_purchase"
+    return dict(result=result, gold_result=gold, **{age_key: age}, **branches,
                 scope="Chest stability compares decoded saved rows. Matching names do not verify "
                       "plugin activation, effects, shared ancestry or barter. The tracked adjustments "
                       "cannot establish conservation across all holdings.")
@@ -176,9 +240,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("data", type=Path, help="stock Data directory")
     for role in DIRECTORIES:
-        parser.add_argument(role + "_dir", type=Path, help=DIRECTORIES[role])
+        parser.add_argument(role + "_dir", type=Path, help=f"{DIRECTORIES[role]} or {SALE_DIRECTORIES[role]}")
         parser.add_argument(role + "_slot")
-    parser.add_argument("--since", metavar="SLOT", help="optional SI_C2 purchase slot")
+    parser.add_argument("--sale", action="store_true", help="compare the three-coin sale trial")
+    parser.add_argument("--since", metavar="SLOT", help="optional purchase slot or required sale Save4")
     args = parser.parse_args()
     sys.path.insert(0, str(Path(__file__).resolve().parent / ".local/C2/deps"))
     try:

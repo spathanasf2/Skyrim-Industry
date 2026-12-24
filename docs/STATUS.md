@@ -2,6 +2,53 @@
 
 **Lucan kept the 31 septims with Respawns off in one paired replay.** Merchandise still changed in both runs. Preserve the vanilla C2 slots separately. Save 8 is the replay endpoint, Saves 6 and 7 cover the 24-hour visit, Save 5 the purchase, Save 4 the sale, Save 3 the untouched shop, Save 2 the outdoor root and Save 1 the Helgen exit.
 
+## Reverse Riverwood test
+
+**Staged, awaiting the in-game revisit.** In [the original sale](#iron-dagger-sale), Lucan paid the player three coins. Does the control chest refill to 750 while the experimental chest stays at 747? The [operator guide](../integration/RIVERWOOD.md#reverse-test-after-lucan-pays-the-player) uses one stock wait and two replays. The older 48-hour entry belongs to the purchase.
+
+**Local evidence.** The stock Save 4 matched the shop, level, active stock groups, 747 chest gold, one added dagger, unchanged loose dagger and the expected player and purse adjustments. The private copy and sole save staged in `SI_RiverwoodSaleEntry` matched the original byte for byte. Staging left display settings and the plugin list unchanged. All three isolated profile rehearsals restored their temporary settings using copies of Save 4 in scratch folders. The actual Control and Hold runs still need a verified shop entry.
+
+**Verification.** All 25 focused tests and all 314 local tests passed twice. Both test packages verified against 80 installed stock inputs. Two more reads of the [purchase trial](#live-riverwood-comparison) matched its prior outcome. Synthetic reverse cases distinguish a three-coin refill from no refill, the wrong change, a second refill in Hold and incomplete evidence.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest tests.test_riverwood_plugin tests.test_riverwood_results -q
+    if ($LASTEXITCODE) { throw 'Focused tests failed' }
+}
+1..2 | ForEach-Object {
+    python -B -m unittest discover -s tests -q
+    if ($LASTEXITCODE) { throw 'Test suite failed' }
+}
+python -B riverwood_plugin.py --verify-only
+if ($LASTEXITCODE) { throw 'Package check failed' }
+$game=(Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim Special Edition').'Installed Path'
+$dataDir=Join-Path $game 'Data'
+$root=Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Skyrim Special Edition'
+$c2dir=Join-Path $root 'SI_C2'
+$saleBase=Join-Path $PWD '.local/RiverwoodSale'
+$seedDir=Join-Path $saleBase 'SI_RiverwoodSaleEntry'
+$waitDir=Join-Path $root 'SI_RiverwoodSaleEntry'
+$saleControl=Join-Path $root 'SI_RiverwoodSaleControl'
+$saleHold=Join-Path $root 'SI_RiverwoodSaleHold'
+1..2 | ForEach-Object {
+    python -B riverwood_sale.py $c2dir $dataDir
+    if ($LASTEXITCODE) { throw 'Check the isolated sale baseline' }
+}
+```
+
+The commands above write only the private copy for the trial. This host's ignored helper rehearses against scratch folders and stages a separate starting copy with the game closed. Run the last line only before the visit.
+
+```powershell
+$ErrorActionPreference='Stop'
+foreach ($arm in 'Entry','Control','Hold') {
+    & .\.local\RiverwoodSale\Start-Sale.ps1 -Arm $arm -Rehearse
+    if ((Get-Content -LiteralPath ".local/RiverwoodSale/rehearsal-$arm.log" -Raw) -ne "restored $arm") {throw 'Profile rehearsal failed'}
+}
+& .\.local\RiverwoodSale\Start-Sale.ps1 -Arm Entry -StageOnly
+```
+
+After the first exit, set `$slot` to the verified shop entry slot in the isolated visit. The local command `& .\.local\RiverwoodSale\Confirm-Visit.ps1 -Slot $slot` runs the [entry check](../integration/RIVERWOOD.md#reverse-test-after-lucan-pays-the-player) twice and pins the file hash for both launches. It refuses another slot once the entry has been chosen.
+
 ## Live Riverwood comparison
 
 **In game.** Both [disposable profiles](../integration/RIVERWOOD.md) loaded byte-identical copies of the preserved Autosave 2 from 48.173 game hours after the purchase. The player opened barter once per run and saw one plain Iron Dagger in both. Lucan displayed **790 gold in Control** and **821 in Hold**. Each profile has its own manual Save 1. Preserve both alongside the private entry copies. After exit, both temporary ESPs were absent and the original plugin list and display preferences matched their backups byte for byte.
@@ -146,7 +193,7 @@ $after.placed_item.state.deleted
 
 ## Latest verification
 
-All 307 local tests passed twice. In a clean source copy the suite passed twice with 12 optional checks skipped (compiled counter, package and LZ4). All three standalone reports regenerated identically there. Use the discovery and report commands below. Browser layout and live M0 counter behavior remain unverified.
+The [reverse test](#reverse-riverwood-test) brings the local suite to 314 tests, all passing twice. At the earlier 307-test checkpoint, a clean source copy passed twice with 12 optional checks skipped (compiled counter, package and LZ4). All three standalone reports regenerated identically there. Use the discovery and report commands below. Browser layout and live M0 counter behavior remain unverified.
 
 ### Earlier standalone report verification
 
@@ -341,7 +388,7 @@ The Town comparison needs a clearer explanation before another feedback session.
 
 The next vanilla control can use the preserved entry. Remain inside for about five game minutes without speaking to Lucan, opening barter or handling goods. Make a fresh manual save. Compare it with entry and Save 8, keeping the two paths separate. A change without barter would show that opening the menu was unnecessary on that path. A stable control would still leave dialogue and timing as possible causes. The independent 72-hour visit starts from Save 5. Other controls, sale revisits and the 30-day baseline remain open.
 
-For the [respawn experiment](../integration/RIVERWOOD.md), prepare the reverse case from a copy of Save 4. Lucan paid the player three septims for a dagger. His displayed budget fell from 789 to 786 and the chest held 747. Adapt the purchase-specific checks for this sale before another paired visit. Check whether Control refills those three coins and whether Hold keeps the lower balance. Keep the original purchase trial intact.
+For the [reverse test](../integration/RIVERWOOD.md#reverse-test-after-lucan-pays-the-player), capture the 48-hour stock entry from the isolated Save 4 copy before speaking to Lucan. Preserve that entry and verify it against the sale before starting either plugin. Keep the original purchase trial intact.
 
 ## Earlier Payday checkpoint
 

@@ -134,6 +134,12 @@ python -B c2_pair.py $pair --branch Save5 --hours 48 --captured $entry
 
 If the slot rotated or the observer cannot verify a checkpoint, leave the comparison unknown. For a different visit use its own branch, hours and slots. Omit `--captured` when there was no separate watch capture. The result reports signed changes for the selected pair only. A positive or negative net can have causes outside the tracked holdings. Keep the replay’s menu observations separate from the original incomplete trial.
 
+### Look for a corresponding coin movement
+
+After selecting two verified shop checkpoints, run `python -B c2_gold.py $testDir Save8 $dataDir --since Autosave2` with the actual slots. This optional report counts gold increases and decreases in decodable fixed holdings across the save. It keeps identities and plugin lists private. Inspect the exclusion counts and the selected chest change alongside the net. Even an exact positive match is only a possible counterpart.
+
+The actor reader handles [extra-data tags 29, 45 and 91](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormExtraDataData.java) in the actor prefix. It accepts [inline NPC changes](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormNPC.java#L55-L114) only when their flags are zero. It leaves other layouts unknown. Two independently rounded times relative to a baseline can differ by 0.001 hours from the direct interval.
+
 ## Record readings
 
 Keep the scheduled `hours` separate from the reader's `elapsed_game_hours`. The latter includes walking and dialogue. The reader checks the fractional part of `GameDaysPassed` (`00000039`) against `GameHour` (`00000038`) to within one game minute. It reads the [first data table](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/FileLocationTable.java#L38-L48) and [global variables](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/GlobalVariableTable.java#L33-L41). Missing or inconsistent clocks leave elapsed time unknown.

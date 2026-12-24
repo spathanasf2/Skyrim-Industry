@@ -54,6 +54,20 @@ The [48-hour replay](STATUS.md#purchase-replay-at-48-hours) narrowed the change 
 
 The evidence is consistent with a vendor stock refresh. Loading, elapsed time, dialogue and barter are still possible triggers. The net loss of 31 from the tracked gold adjustments has no observed recipient. Do not treat it as a confirmed transfer or proof of destruction.
 
+### Looking for the other side of the 31
+
+The [wider audit](../c2_gold.py) compared signed gold adjustments by the same stable reference ID and plugin groups across each pair. An absent gold row in a decoded inventory means zero saved adjustment. An absent inventory list leaves the holding unknown. The reader excludes generated references because their identities can be reused.
+
+| Comparison | Fixed holdings compared | Increases | Decreases | Net change in comparable rows |
+| --- | ---: | ---: | ---: | ---: |
+| Save 6 to Save 7, 24-hour barter | 612 | 0 | 0 | 0 |
+| Save 5 to Autosave 2, 48-hour entry | 610 | 0 | 0 | 0 |
+| Autosave 2 to Save 8, replay | 616 | 0 | 1 | −31 |
+
+The only decrease in the replay occurred in the shop chest. None of the other 615 comparable inventories gained even one coin. Of 10,684 actor and object change records, 10,030 lacked inventory fields at both endpoints. Another 27 could not be decoded on either side, one only decoded after the visit, and ten decoded pairs used generated IDs. The audit cannot rule out unobserved holdings, offsetting transactions within one holding or a reset that replaced a stack.
+
+The [synthetic shop](../merchant_trade.py) demonstrates the intended accounting. A player buys the last loose dagger. Even after 30 days the chest still holds the proceeds. A supplier must own a replacement and receive payment before another dagger appears. The budget displayed at the counter sums the chest and purse without creating another place to spend the same money.
+
 ## Ruin urns and loose change
 
 The practical question is whether walking past a row of pots feels like leaving money behind. A template used hundreds of times matters more to that decision than a one-off treasure container.

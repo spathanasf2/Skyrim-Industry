@@ -17,6 +17,7 @@ from records import CORE, DELETED, iter_records, profile, winning_records
 QUESTS = {0x3372B: "MQ101", 0x4E50D: "MQ102", 0x2BF9C: "MQ102A", 0x2610A: "MQ102B"}
 HOLDINGS = {(1, 0x14): "player", (1, 0x13487): "purse", (0, 0x78C0B): "chest"}
 POSITION_FIELDS = 0x0200000E  # Move, Havok move, cell change or promotion
+INVENTORY_FIELDS = 0x08000020  # Normal or leveled inventory
 MAX_BYTES = 64 * 1024 * 1024  # Small early-game test saves only.
 
 
@@ -61,7 +62,7 @@ def _body(stream, method):
     return raw
 
 
-def _plugins(stream, order):
+def _plugins(stream, order, *, include_groups=False):
     def names(fmt):
         return [_read(stream, _unpack(stream, "H")[0]).decode("utf-8").casefold()
                 for _ in range(_unpack(stream, fmt)[0])]
@@ -85,8 +86,11 @@ def _plugins(stream, order):
     # An ESS stores separate full and light indices. Their interleaving is lost.
     rank = {name: i for i, name in enumerate(expected)}
     ordered = same and all(group == sorted(group, key=rank.__getitem__) for group in (full, light))
-    return dict(full=len(full), light=len(light), same_plugins=same, same_order=ordered,
-                core_slots=core_slots)
+    result = dict(full=len(full), light=len(light), same_plugins=same, same_order=ordered,
+                  core_slots=core_slots)
+    if include_groups:
+        result["plugin_groups"] = (tuple(full), tuple(light))
+    return result
 
 
 def _ref(stream, ids):
@@ -185,7 +189,7 @@ def _quest(stream, fields):
     return dict(flags=flags, stages=stages)
 
 
-def _extras(stream):
+def _extras(stream, *, actor_ids=None):
     """Consume one supported extra-data list and retain worn and leveled markers."""
     # Sizes exclude the tag. Unsupported fields have no general length prefix.
     sizes = {22: 0, 23: 0, 24: 19, 25: 13, 28: 3, 33: 3, 36: 2, 37: 4,
@@ -194,7 +198,22 @@ def _extras(stream):
     worn = leveled = False
     for _ in range(_count(stream)):
         tag, = _unpack(stream, "B")
-        if tag == 136:  # Quest alias instances
+        # Actor prefix only. See cases 29, 45 and 91 and FactionChange in
+        # https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormExtraDataData.java
+        if actor_ids is not None and tag == 29:  # No payload
+            continue
+        elif actor_ids is not None and tag == 45:
+            _ref(stream, actor_ids)
+            _ref(stream, actor_ids)
+            # Only zero flags guarantee an empty inline NPC in this subset.
+            # https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/ChangeFormNPC.java#L55-L114
+            if _unpack(stream, "I")[0]:
+                raise ValueError("unsupported inline NPC changes")
+        elif actor_ids is not None and tag == 91:
+            for _ in range(_count(stream) + 1):  # Counted faction ranks plus one trailing pair
+                _ref(stream, actor_ids)
+                _read(stream, 1)
+        elif tag == 136:  # Quest alias instances
             _read(stream, 7 * _count(stream))
         elif tag == 140:  # Promoted references
             _read(stream, 3 * _count(stream))
@@ -213,7 +232,7 @@ def _extras(stream):
 
 def _inventory(stream, ids, fields, actor):
     """Only decode the prefix through inventory. Later actor data is out of scope."""
-    if not fields & 0x08000020:  # Normal or leveled inventory
+    if not fields & INVENTORY_FIELDS:
         return dict(status="no_inventory", entries=None)
     try:
         if fields & POSITION_FIELDS:
@@ -232,7 +251,7 @@ def _inventory(stream, ids, fields, actor):
         extra_fields = (6, 9, 11, 17, 18, 25, 26, 29, 30, 31) if actor else (
             6, 10, 11, 12, 17, 25, 26, 29, 31)
         if any(fields & (1 << bit) for bit in extra_fields):
-            _extras(stream)
+            _extras(stream, actor_ids=ids if actor else None)
 
         entries = []
         for _ in range(_count(stream)):
@@ -275,7 +294,9 @@ def _placed_state(stream, ids, fields):
             "deleted": bool((flags or 0) & DELETED)}
 
 
-def inspect_save(stream, order, *, inventory=False, placement=None):
+def inspect_save(stream, order, *, inventory=False, placement=None, visit_inventory=None,
+                 include_groups=False):
+    """Optionally visit all REFR/ACHR inventories or retain private groups for slot checks."""
     if _read(stream, 13) != b"TESV_SAVEGAME":
         raise ValueError("expected a Skyrim save")
     size, version, number = _unpack(stream, "III")
@@ -292,7 +313,7 @@ def inspect_save(stream, order, *, inventory=False, placement=None):
     base = stream.seek(width * height * 4, 1)  # Skip thumbnail
     body = _body(stream, method)
     source = io.BytesIO(body)
-    report = _plugins(source, order)
+    report = _plugins(source, order, include_groups=include_groups)
     quests = dict.fromkeys(QUESTS.values())
     report.update(number=number, level=level, world=None, xyz=None, quests=quests)
     if inventory:
@@ -325,6 +346,11 @@ def inspect_save(stream, order, *, inventory=False, placement=None):
         stored, expanded = _unpack(source, "BHI"[width] * 2)
         if source.tell() + stored > end - base:
             raise ValueError("change record exceeds table")
+        if visit_inventory is not None and kind in (0, 1):
+            offset = source.tell()
+            data = _payload(_read(source, stored), expanded) if fields & INVENTORY_FIELDS else None
+            visit_inventory(kind, form, _inventory(data, ids, fields, kind == 1))
+            source.seek(offset)
         if kind == 8 and form in QUESTS:
             name = QUESTS[form]
             if quests[name] is not None:

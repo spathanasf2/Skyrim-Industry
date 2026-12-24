@@ -2,6 +2,36 @@
 
 **The 48-hour replay captured a merchant stock change.** Preserve Save 8 as the replay endpoint, Saves 6 and 7 for the 24-hour visit, Save 5 for the purchase, Save 4 for the sale, Save 3 for the untouched shop, Save 2 for the outdoor root and Save 1 for the Helgen exit.
 
+## Wider gold comparison
+
+**Locally extracted.** The [wider comparison](CURRENCY_AUDIT.md#looking-for-the-other-side-of-the-31) used the same isolated level 1 Riverwood checkpoints on stock 1.7.104.0. Two audits matched. Of 616 comparable fixed inventories (452 actors and 164 object references), only the shop chest changed its saved gold adjustment, by −31. No matching increase appeared. Coverage excludes ten generated pairs, 28 pairs with incomplete decoding and 10,030 without inventory fields. No conclusion about destruction follows from this sample. The direct interval is 0.077 game hours. Subtracting the rounded times from Save 5 gives 0.078.
+
+**Synthetic.** All 63 focused checks passed twice. In the shop example 31 coins remain in the till as revenue through a 30-day wait and reload. A supplier then receives 19, a buyback spends the final 19, and another order fails. Total physical supply stays at 69 coins and three daggers.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest tests.test_c2_gold tests.test_c2_save tests.test_c2_watch tests.test_c2_pair tests.test_counter_saves tests.test_merchant_trade -q
+    if ($LASTEXITCODE) { throw 'Focused tests failed' }
+}
+python -B merchant_trade.py
+$ErrorActionPreference = 'Stop'
+$game = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim Special Edition').'Installed Path'
+$dataDir = Join-Path $game 'Data'
+$testDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Skyrim Special Edition\SI_C2'
+function Read-GoldScope([string]$BeforeSlot, [string]$AfterSlot) {
+    $report = python -B c2_gold.py $testDir $AfterSlot $dataDir --since $BeforeSlot
+    if ($LASTEXITCODE) { throw 'Gold audit failed' }
+    $report -join "`n"
+}
+$dayOne = Read-GoldScope Save6 Save7
+$toEntry = Read-GoldScope Save5 Autosave2
+$replay = Read-GoldScope Autosave2 Save8
+if ($replay -cne (Read-GoldScope Autosave2 Save8)) { throw 'Replay changed' }
+$dayOne, $toEntry, $replay | ForEach-Object { $_ | ConvertFrom-Json } |
+    Select-Object elapsed_game_hours,compared,increases,decreases,known_net
+$replay
+```
+
 ## Purchase replay at 48 hours
 
 **In game.** The player saw 790 gold and one Iron Dagger, made a new manual save and quit to desktop. Those two readings match the original visit. The replay started from the existing Riverwood Trader entry autosave. It is a second observation of that branch, not an independent wait. The original six of 86 scheduled observations are unchanged. The replay has its own private log. No new player balance or console count was reported.

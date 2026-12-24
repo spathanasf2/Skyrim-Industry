@@ -187,8 +187,9 @@ def build_scripts(names, output, *, sources=SOURCES, game=None):
     no folder, and leaves earlier output untouched.
     """
     try:
-        return _build(list({name.lower(): name for name in names}.values()), Path(output).resolve(),
-                      Path(sources).resolve(), Path(game or installed_game()).resolve())
+        # Not resolve(). While another process creates a folder, it can return a \\?\ path, which the compiler refuses
+        output, sources, game = (Path(os.path.abspath(path)) for path in (output, sources, game or installed_game()))
+        return _build(list({name.lower(): name for name in names}.values()), output, sources, game)
     except OSError as error:
         raise ValueError(FOLDER.sub("", str(error))) from error
 

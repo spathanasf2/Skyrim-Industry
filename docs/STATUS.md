@@ -1,4 +1,73 @@
-# Current work | Riverwood, the test counter and regional trade
+# Current work | The first playable town
+
+**A robbed bank in Whiterun now leaves the guard short of swords a few days later.** The rules, the game scripts and the plugin are written and agree in a simulated game. Nothing has run in Skyrim yet. [The guide](BRANCH.md) shows what a player can do.
+
+**Skyrim can test itself.** One command starts the game, plays a list of checks, saves, quits, loads that save and judges the result. Nobody has to open the game, take one action and close it again. [How it works](../integration/README.md#let-skyrim-test-itself).
+
+## Next action
+
+The PC has to be free, and Steam signed in to the account that owns Skyrim. Ask before the first run, because the game window opens and takes the keyboard for a moment. The commands refuse to start if another game is running or the account is a different one.
+
+1. Ask the engine what only it can answer. If an answer fails, change the design before going on.
+
+   ```powershell
+   python -B -m integration.live probe
+   ```
+
+2. Play eight branches side by side and compare every figure with the reference.
+
+   ```powershell
+   python -B -m integration.live battery
+   ```
+
+3. Walk through the bank's doors, visit every object and look at the pictures.
+
+   ```powershell
+   python -B -m integration.live tour
+   ```
+
+4. Then somebody plays. Rob the strongbox before a payday, wait a week and ask at the smithy what happened. Is the cause clear without reading the code?
+
+## Evidence for the branch
+
+| Claim | Kind | Evidence |
+| --- | --- | --- |
+| The rules survive robbery, trade and neglect | Simulated | 2,800 random players over 120 days each. Every town came back unless more than 7,000 of its 10,200 coins were gone. Five quiet years stay steady. With its `PAYDAY` rules the same model still matches [the original month](../payday.py) day by day. |
+| The compiled scripts follow the rules | Simulated, stock compiler | Eight branches for twelve days each, before and after loading a save, in several script orders. More than 1,500 random customers who press buttons, steal and wait. No figure differed. |
+| Nothing is lost when scripts interrupt each other | Simulated | Thirteen disturbances at every switching point of nine kinds of business, and a save at each of them. Coin and iron always add up. |
+| The plugin is well formed | Locally extracted | The build refuses missing or wrong links. The same writer reproduces the earlier plugins byte for byte and reads 79 of 80 official files back unchanged. |
+| The bank and the smithy fit into Whiterun | Measured and drawn offline from the installed models | Everything added rests on something and can be reached with the crosshair. A visitor can walk from the street door to the counter, the gate and the strongbox. The pictures show game assets, so they stay in the ignored `.local` folder. |
+| The live tests leave the PC as they found it | Rehearsed with a stand-in program | The runner was killed at every step of its journal and at hundreds of random moments. Every byte came back. |
+| It works in Skyrim | Open | The three commands above |
+
+The runs with 2,800 random players, with 1,500 random customers, with all 80 official files and with hundreds of random interruptions were made once, on 24 December 2026, with tools outside this repository. The tests repeat each of them in a smaller form. Repeat what needs no game with these commands. The second one needs the Creation Kit, the first one skips those parts without it.
+
+```powershell
+python -B -m unittest discover -s tests -q
+if ($LASTEXITCODE) { throw 'Tests failed' }
+python -B -m integration.rehearse battery
+if ($LASTEXITCODE) { throw 'The compiled scripts differ from the reference' }
+python -B branch.py --days 12
+```
+
+**What the simulated game cannot show.** Whether Skyrim accepts the plugin, whether unvisited boxes keep their coin, how the bank looks, and whether the boxes of text are pleasant to read. The probe, the battery and the tour ask exactly that.
+
+## What reading the game's own files changed
+
+- **Riverwood is explained without another wait.** Opening the barter menu runs the engine's restock of the merchant chest. [The mechanism](../integration/RIVERWOOD.md#what-the-game-does-when-barter-opens) fits all recorded saves, so the remaining replays are optional.
+- **Game-time timers count in thousandths of a day.** A timer set for noon can ring almost three minutes early. The branch now sets it a little later. The probe checks this in the game.
+- **Most calls to the engine wait for the next frame.** At 60 frames a second the battery's customers would have run out of time, and it would have reported faults that do not exist. It now waits for them, and rehearsals repeat it with slow calls.
+- **Message boxes put all buttons in one row and shrink long texts.** Eight long labels would have run off the screen. A test now keeps every page within the limits.
+- **Only one message box is on the screen at a time.** The next one appears when somebody answers. The tour therefore photographs a single open page.
+- **Survival Mode asks a question as soon as a new player stands outdoors.** An unattended test would have waited for an answer for ever. The test plugins mark the question as asked.
+
+## Older parts
+
+The [test counter](../integration/README.md#m0--one-account-at-the-test-counter) still brings its own compiler call and its own small interpreter. `compile.py` and `fake_game.py` could replace both.
+
+A review found that outside code could move the clock of the month-long trials and silently lose a day's work. The clock now belongs to the running simulation, a failed action stops the month, and a cash receipt can no longer come out of the bank's own vault. All published figures are unchanged. Two questions stay open: whether a bank may buy goods with vault coin in `trade.py`, and whether outside events may use names that begin with `payday:`.
+
+# Earlier work | Riverwood, the test counter and regional trade
 
 **Lucan kept the 31 septims with Respawns off in one paired replay.** Merchandise still changed in both runs. Preserve the vanilla C2 slots separately. Save 8 is the replay endpoint, Saves 6 and 7 cover the 24-hour visit, Save 5 the purchase, Save 4 the sale, Save 3 the untouched shop, Save 2 the outdoor root and Save 1 the Helgen exit.
 
@@ -384,7 +453,9 @@ if ($LASTEXITCODE) { throw 'Stock check failed' }
 
 All 11 focused tests passed twice with the local artifacts present. Five optional checks depend on locally compiled output. A simulated inventory and clock exercised the assembled method with a 251 → 151 → 251 purse, cancel, an earlier state, a refused duplicate and failed transfers. The build rejects damaged bytecode and checks archive contents. PEX symbol order can vary. The local census order of 80 inputs passed the currency and selected editor ID checks. Active load order, an actual transaction, a post-withdrawal restart and earlier reload are still required to establish persistence. Keep any live trial on a separate disposable profile after the vanilla checks.
 
-## Next action
+## Open merchant trials
+
+None of these is needed for the branch.
 
 The Town comparison needs a clearer explanation before another feedback session. The player could not tell what 40/150 measured, what the choices meant or which transactions changed the vault balance. Label the delivered swords and orders explicitly and explain each movement in coins before requesting another review.
 

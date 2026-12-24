@@ -1,3 +1,62 @@
+# The Skyrim side
+
+- [The Whiterun branch](#the-whiterun-branch) is the first playable part of the mod. [Its guide](../docs/BRANCH.md) explains what a player can do there.
+- [Rehearse without Skyrim](#rehearse-without-skyrim) plays the compiled scripts in a simulated game.
+- [Let Skyrim test itself](#let-skyrim-test-itself) replaces most manual trials with one command.
+- [One account at the test counter](#m0--one-account-at-the-test-counter) is the older M0 prototype. The battery now covers its round trip.
+- [The Riverwood chest](RIVERWOOD.md) compares merchant stock with and without the respawn flag.
+
+## The Whiterun branch
+
+| File | Purpose |
+| --- | --- |
+| [scripts/SIBranch.psc](scripts/SIBranch.psc) | The town's books and its daily schedule. Repeats [branch.py](../branch.py) with the same names in the same order. |
+| [SITeller](scripts/SITeller.psc), [SIForgeBook](scripts/SIForgeBook.psc), [SINotice](scripts/SINotice.psc) | The account book, the smith's order book and the mine's notice |
+| [SIShelf](scripts/SIShelf.psc), [SIGate](scripts/SIGate.psc), [SIPlayer](scripts/SIPlayer.psc) | The visible stock at the smithy, the strongroom that locks itself after a visit, and the signal that a save was loaded |
+| [site.json](site.json) | Where everything stands: the pieces of the building by number, and each object of our own |
+| [branch_plugin.py](branch_plugin.py) | Builds the plugin with every text and place. Refuses to build if a script property is missing or points at the wrong kind of record. |
+| [esp.py](esp.py), [pex.py](pex.py), [compile.py](compile.py) | Write and check plugins, read compiled scripts, and compile without opening windows |
+
+Build a zip for a mod manager. This installs nothing. It needs Skyrim Special Edition and its Creation Kit, with `Data\Scripts.zip` unpacked into the Data folder.
+
+```powershell
+python -B -m integration.branch_plugin
+```
+
+## Rehearse without Skyrim
+
+```powershell
+python -B -m integration.rehearse probe
+python -B -m integration.rehearse battery
+python -B -m integration.rehearse tour
+```
+
+The plugins and the compiled scripts run in a small simulated game, in seconds. [vm.py](vm.py) executes the compiled instructions and switches between scripts where Skyrim may do so. [fake_game.py](fake_game.py) supplies boxes, clocks, menus and saves. [rehearse.py](rehearse.py) reads the world back from the plugin itself, so a wrong link shows up too. [Its tests](../tests/test_integration_rehearse.py) let thieves, customers, saves and long waits interrupt every step of the branch. They need the Creation Kit's compiler and are skipped without it. In Skyrim most calls to the engine wait for the next frame. Add `--pace 1/60` to let time pass in every call here too.
+
+The simulated game knows only what we have learned about the engine. It finds mistakes in the scripts. It cannot prove that Skyrim behaves as assumed.
+
+## Let Skyrim test itself
+
+```powershell
+python -B -m integration.live probe
+python -B -m integration.live battery
+python -B -m integration.live tour
+```
+
+Probe and battery play two sessions each. The first starts a new game, runs its checks, saves and quits. The second loads that save and goes on. Nobody has to touch the keyboard. Add `--build` to compile and build without starting the game.
+
+- **Probe** asks the engine what its files could not settle: whether boxes in unvisited rooms can be counted, whether they keep their coin for thirty-five days, whether a jump in time reaches the timers, and whether a waiting script survives a save.
+- **Battery** plays eight branches side by side on one clock. They differ only in what happens to them. Each writes a journal, which [journal.py](journal.py) repeats in the reference. It also compares boxes, purse and books, sends four threads at one branch at once, and withdraws 100 coins after loading a save.
+- **Tour** walks through both doors of the bank, checks that every object stands where the plan puts it, and takes a picture at each stop. [tour.py](tour.py) does the comparing. Somebody still has to look at the pictures. The last one shows the open account book. Add `--read OrderBook` or `--read MineNotice` for another page. The game shows only one page until somebody answers it. The tour also puts a townsman behind the counter and sends another from the smithy to the bank. This tells whether a later release can use a clerk and a courier. Neither belongs to the mod.
+
+[session.py](session.py) keeps the player's setup safe. Before its first change it writes the original bytes of every file to `.local/sessions`. It refuses to start while Skyrim or another Steam game is running. Saves go to a new folder, so ordinary saves are never opened. If the PC loses power, this command puts everything back:
+
+```powershell
+python -B -m integration.session recover
+```
+
+A session takes two to five minutes. Start it where nothing cuts long commands short. `python -B -m integration.session status` tells whether one may start now. `recover --stop` first closes a game that a session left open. If something else changed a file in the meantime, `recover --keep` accepts that and keeps the original in the session's folder.
+
 # M0 · One account at the test counter
 
 This local prototype tests whether a single account and two real inventories follow the selected Skyrim SE save. The counter opens from the developer console. The [offline counter](../counter.py) remains the reference for the economic rules. **The game session and deployment still need verification.**

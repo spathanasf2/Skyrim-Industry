@@ -4,7 +4,9 @@ What happens at the forge three days after the local bank is robbed?
 
 Skyrim Industry is a planned PC Skyrim economy mod. A mine needs cash for payroll. If the bank cannot supply it, shifts stop, the smith draws down stored iron and a buyer may miss a sword delivery. A player can carry in cash, deliver iron, profit from the shortage or avert it entirely.
 
-**Stage** · The isolated gem test passes. The first [Skyrim SE test counter](integration/README.md) has compiled locally and awaits its first disposable-profile trial. The broader economy runs offline. The [C2 playtest guide](docs/C2_PLAYTEST.md) covers ongoing live merchant observations. Keep the unmodified merchant trials separate from counter testing.
+**Stage** · The first playable town is built. A bank branch, a mine and a smith in Whiterun share one supply of coin, and a player can use, help or rob them. [See what you can do there](docs/BRANCH.md). It works in a simulated game and has not run in Skyrim yet. [The next step](docs/STATUS.md#next-action) is one that Skyrim takes [by itself](integration/README.md#let-skyrim-test-itself).
+
+**Earlier trials** · The economy also runs offline in several experiments, listed below. The [C2 playtest guide](docs/C2_PLAYTEST.md) covers observations of unmodified merchants. Keep them separate from tests of the mod.
 
 **Riverwood experiment** · In a [paired 48-hour replay](integration/RIVERWOOD.md), Lucan kept the 31 septims from a dagger purchase when his shop chest's Respawns flag was off. His budget showed 821 with the flag off and 790 with it on. Merchandise changed in both runs. These plugins are for disposable profiles only.
 
@@ -13,11 +15,14 @@ Skyrim Industry is a planned PC Skyrim economy mod. A mine needs cash for payrol
 Use Python 3.10 or later with the standard library. The trials use invented holdings and have no game dependency.
 
 ```powershell
+python -B branch.py --days 12
 python -B town_trial.py
 python -B workshop.py
 python -B pilot.py
 python -B pilot.py --html build/Payday.html
 ```
+
+`branch.py` shows twelve days of the playable town for a quiet week, several robberies and a rescue. The Skyrim scripts follow the same rules.
 
 Open `build/Town.html` for a [side-by-side month](docs/TOWN.md). Start with **The second payday** on day five. Compare the mine's wages, receipts and overdue orders. Try **Cheap iron** and switch between a hired wagon and the local forge. Each report works offline.
 
@@ -80,6 +85,8 @@ This earlier tool checks Arcadia’s vendor gold list and Caravan B’s direct c
 ## Project notes
 
 - [Current task and evidence](docs/STATUS.md)
+- [The Whiterun branch](docs/BRANCH.md)
+- [The Skyrim side: plugin, rehearsal and live tests](integration/README.md)
 - [Design and open questions](docs/DESIGN.md)
 - [Vanilla currency audit](docs/CURRENCY_AUDIT.md)
 - [Roadmap and playtests](docs/ROADMAP.md)

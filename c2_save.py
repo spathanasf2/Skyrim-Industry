@@ -386,6 +386,25 @@ def _tracked_item(value):
     return item
 
 
+def compare_entries(before, after):
+    """Count rows by ID in any order. A quantity change counts as one changed row."""
+    if not before["same_order"] or not after["same_order"]:
+        raise ValueError("both checkpoints must match the stock plugin groups")
+    result = {}
+    for name in HOLDINGS.values():
+        left = _adjustments(before["inventory_changes"][name])
+        right = _adjustments(after["inventory_changes"][name])
+        if left is None or right is None:
+            result[name] = None
+            continue
+        shared = left.keys() & right.keys()
+        changed = sum(left[key] != right[key] for key in shared)
+        result[name] = dict(before=len(left), after=len(right),
+                            only_before=len(left) - len(shared), only_after=len(right) - len(shared),
+                            changed=changed, unchanged=len(shared) - changed)
+    return result
+
+
 def saved_differences(before, after, item):
     """Differences of saved adjustments only. Base counts and barter are excluded."""
     if not before["same_order"] or not after["same_order"]:
@@ -563,6 +582,7 @@ def main():
                 previous = inspect_save(stream, order, inventory=True, placement=placement)
             differences = saved_differences(previous, report, tracked)
             report["elapsed_game_hours"] = elapsed_hours(previous, report)
+            report["entry_comparison"] = compare_entries(previous, report)
             report["adjustment_differences"] = differences
             report["adjustment_net"] = adjustment_net(differences, tracked)
             if placement is not None:

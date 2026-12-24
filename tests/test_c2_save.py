@@ -8,7 +8,7 @@ from pathlib import Path
 from struct import pack
 from unittest.mock import patch
 
-from c2_save import (adjustment_net, check_pair, checkpoint, compare_placement, distances,
+from c2_save import (adjustment_net, check_pair, checkpoint, compare_entries, compare_placement, distances,
                      elapsed_hours, inspect_save, loose_item, player_estimate, saved_differences)
 from records import Record
 
@@ -151,6 +151,23 @@ class InventoryTests(unittest.TestCase):
         raw = save(player_flags=0x20, player_tail=bytes(8) + items)
         result = inspect_save(io.BytesIO(raw), ORDER, inventory=True)
         self.assertEqual(result["inventory_changes"]["player"], {"status": "unsupported", "entries": None})
+
+    def test_compare_decoded_rows_by_id_without_counting_units(self):
+        def snapshot(*items):
+            raw = save(extra=(change(0x478C0B, 0x20, 0, sequence(*items)),))
+            return inspect_save(io.BytesIO(raw), ORDER, inventory=True)
+
+        before = snapshot(entry(15, 105), entry(17, 9), entry(18, 4))
+        after = snapshot(entry(18, 4), entry(15, 100), entry(19, 2), entry(20, 3))
+        result = compare_entries(before, after)
+        self.assertEqual(result["chest"], dict(before=3, after=4, only_before=1, only_after=2,
+                                               changed=1, unchanged=1))
+        self.assertIsNone(result["purse"])
+        self.assertEqual(compare_entries(before, before)["chest"]["unchanged"], 3)
+        duplicate = snapshot(entry(15, 98), entry(15, 2))
+        self.assertIsNone(compare_entries(before, duplicate)["chest"])
+        with self.assertRaises(ValueError):
+            compare_entries(before, dict(after, same_order=False))
 
     def test_compare_adjustments_without_inventing_a_payer(self):
         def snapshot(items, stock):

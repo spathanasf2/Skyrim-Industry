@@ -1,8 +1,59 @@
 # Current work | Riverwood, the test counter and regional trade
 
-**The 48-hour visit has entry and menu evidence only.** Preserve Save 5 for the purchase, Save 4 for the sale, Save 3 for the untouched shop, Save 2 for the outdoor root and Save 1 for the Helgen exit.
+**The 48-hour replay captured a merchant stock change.** Preserve Save 8 as the replay endpoint, Saves 6 and 7 for the 24-hour visit, Save 5 for the purchase, Save 4 for the sale, Save 3 for the untouched shop, Save 2 for the outdoor root and Save 1 for the Helgen exit.
+
+## Purchase replay at 48 hours
+
+**In game.** The player saw 790 gold and one Iron Dagger, made a new manual save and quit to desktop. Those two readings match the original visit. The replay started from the existing Riverwood Trader entry autosave. It is a second observation of that branch, not an independent wait. The original six of 86 scheduled observations are unchanged. The replay has its own private log. No new player balance or console count was reported.
+
+**Locally extracted.** On stock 1.7.104.0, level 1, Autosave 2 still matched the original entry observations at 48.173 game hours after Save 5. The observer recorded Save 8 at 48.251 hours, and the reviewed row matched the recording. Within those 0.078 hours the linked chest's saved gold entry fell from 781 to 750. The player and Lucan's personal gold adjustments did not change. The 31 drop matches the earlier purchase price and the decline in displayed budget from 821 to 790. None of the tracked dagger adjustments changed. The loose shop dagger remained marked deleted.
+
+The chest went from 43 decoded inventory entries to 40. Of the original 43 IDs, 24 disappeared from the saved list, 12 had changed fields and seven matched. There were 21 new IDs. All 29 player and eight purse entries matched. By contrast, the chest's 43 entries were identical between Saves 6 and 7 and between Save 5 and the 48-hour entry. A broader stock refresh is consistent with the replay. The data cannot isolate the trigger or establish where the 31 coins went. These are saved adjustments, not complete counts of spendable coin.
+
+**Session cleanup.** The helper logged removal of the override and restoration of the fullscreen flag. Direct checks confirmed the override was absent and the original fullscreen setting and 2560 × 1440 resolution were in place. The five checkpoint sizes and modification times stayed unchanged during inspection.
+
+**Reproduce before Autosave 2 rotates.** Use the original single-entry capture for the entry check. The first visit still lacks its own post-barter save. All 69 focused synthetic checks passed twice. The direct Save 8 comparison repeated identically.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest tests.test_c2_save tests.test_c2_watch tests.test_c2_pair tests.test_c2_report tests.test_c2_log tests.test_counter_saves -q
+    if ($LASTEXITCODE) { throw 'Focused tests failed' }
+}
+python -B c2_log.py check logs/c2.csv
+python -B c2_log.py check logs/c2-replay48.csv
+$ErrorActionPreference = 'Stop'
+$game = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim Special Edition').'Installed Path'
+$dataDir = Join-Path $game 'Data'
+$testDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Skyrim Special Edition\SI_C2'
+$session = (Get-Content .local/C2/visit48.json -Raw | ConvertFrom-Json).Session
+$entry = "logs/visit-$session.jsonl"
+$pair = Join-Path logs ("replay-" + [guid]::NewGuid() + ".jsonl")
+python -B c2_watch.py $testDir Save5 $dataDir --review Autosave2 Save8 | Set-Content -LiteralPath $pair -Encoding UTF8
+if ($LASTEXITCODE) { throw 'Review failed' }
+python -B c2_pair.py $pair --branch Save5 --hours 48 --captured $entry
+if ($LASTEXITCODE) { throw 'Pair failed' }
+function Read-ShopComparison([string]$BeforeSlot, [string]$AfterSlot) {
+    $raw = python -B c2_save.py $testDir $AfterSlot $dataDir --since $BeforeSlot --item 0001397E --placed-ref 0005ABE7
+    if ($LASTEXITCODE) { throw 'Cannot compare inventory entries' }
+    $raw | ConvertFrom-Json
+}
+$dayOne = Read-ShopComparison Save6 Save7
+$entryCheck = Read-ShopComparison Save5 Autosave2
+$after = Read-ShopComparison Autosave2 Save8
+$again = Read-ShopComparison Autosave2 Save8
+if (($after | ConvertTo-Json -Depth 24) -cne ($again | ConvertTo-Json -Depth 24)) { throw 'Review changed' }
+$dayOne.entry_comparison.chest
+$entryCheck.entry_comparison.chest
+$after.entry_comparison | ConvertTo-Json
+$after.adjustment_differences | ConvertTo-Json
+$after.placed_item.state.deleted
+```
 
 ## Latest verification
+
+All 274 local tests passed twice after adding the saved inventory comparison. Use the full discovery command below. The clean-source report checks refer to the preceding 273-test baseline.
+
+### Earlier standalone report verification
 
 **Local and synthetic checks.** The full suite passed twice with 273 tests and zero skips. A clean copy of the source passed twice with 12 optional checks skipped (compiled script, local package and LZ4). All three offline HTML reports from the clean copy were byte-identical to the local builds. Node.js exercised their scripts with simulated documents. Visual layout, live counter behavior and the full economy in Skyrim remain unverified.
 
@@ -191,9 +242,9 @@ All 11 focused tests passed twice with the local artifacts present. Five optiona
 
 ## Next action
 
-For an offline spot check, open the locally generated `build/Town.html`. On day five compare the two payrolls. Under **Cheap iron**, try a hired wagon and then the local forge. The most useful feedback is whether the first signs of trouble make the risk clear enough to act in time.
+The Town comparison needs a clearer explanation before another feedback session. The player could not tell what 40/150 measured, what the choices meant or which transactions changed the vault balance. Label the delivered swords and orders explicitly and explain each movement in coins before requesting another review.
 
-The shortest useful live check is a post-barter save. **Autosave 2 matched the captured 48.173-hour entry** at the last check. Recheck before launching the isolated session. If it still matches, load it, open Lucan's barter once, note his gold and the plain Iron Dagger quantity, close without trading and make one new manual save. Label this a replay from entry. Otherwise repeat from Save 5. Preserve the original trial as incomplete. The independent 72-hour visit, remaining controls, sale revisits and 30-day game baseline are still open.
+The shortest useful control is a separate reload of the verified 48-hour Autosave 2 before it rotates. Remain inside for about five game minutes without speaking to Lucan, opening barter or handling goods. Make a fresh manual save. Compare it with entry and Save 8, keeping the two paths separate. A change without barter would show that opening the menu was unnecessary on that path. A stable control would still leave dialogue and timing as possible causes. The independent 72-hour visit starts from Save 5. Other controls, sale revisits and the 30-day baseline remain open.
 
 ## Earlier Payday checkpoint
 
@@ -216,7 +267,7 @@ The model proves C3 in isolation and exercises the economic rules for M0–M5. T
 
 ## Check a replay before repeating the wait
 
-**Locally extracted evidence.** The observer's recorded slot, elapsed time, signed gold and dagger changes and comparable placement counts matched a fresh read of the 48-hour entry. This does not establish byte identity or give us a post-barter record. Separately, comparing Save 6 at 24.164 hours with Save 7 at 24.218 hours returned zero for the six tracked changes and zero change in the loose dagger. No game input was used. [Compare the replay](C2_PLAYTEST.md#compare-a-single-opening) only after its new save exists.
+**Earlier preflight.** The observer's recorded slot, elapsed time, signed gold and dagger changes and comparable placement counts matched a fresh read of the 48-hour entry. This does not establish byte identity. Separately, comparing Save 6 at 24.164 hours with Save 7 at 24.218 hours returned zero for the six tracked changes and zero change in the loose dagger. No game input was used in that check. The [completed replay](#purchase-replay-at-48-hours) is recorded separately.
 
 All 15 focused synthetic tests passed twice. The local commands below require the existing test profile, optional reader dependency and private capture. They apply only while the listed slots still correspond to the visits. Stop on a mismatch.
 

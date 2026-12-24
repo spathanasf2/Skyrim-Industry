@@ -47,9 +47,12 @@ The [purchase comparison](STATUS.md#iron-dagger-purchase) found a fourth holding
 | Interval from Save 5 | Saved change in chest and purse gold by reentry | Display when opened | Offered daggers | Saved change across opening |
 | --- | ---: | ---: | ---: | --- |
 | 24 hours | 0 | 821 | 1 | 0 in the tracked gold and dagger adjustments |
-| 48 hours | 0 | 790 | 1 | Unknown |
+| 48 hours, original visit | 0 | 790 | 1 | No post-barter save |
+| 48 hours, replay from the same entry | 0 | 790 | 1 | Chest −31, purse and player unchanged |
 
-The loose shop dagger remained marked deleted at both entries. The 31-septim decline in buying power is visible in the menu. Without a later save, the [48-hour visit](STATUS.md#purchase-revisit-at-48-hours) cannot explain whether or when physical coin changed.
+The [48-hour replay](STATUS.md#purchase-replay-at-48-hours) narrowed the change to the interval between loading the entry save and saving after barter. The chest's saved gold entry dropped from 781 to 750, matching the 31-septim decline in displayed buying power. Just seven chest entries remained identical, compared with all 43 across the 24-hour opening. The loose shop dagger stayed marked deleted. The one offered dagger does not establish that the loose one returned.
+
+The evidence is consistent with a vendor stock refresh. Loading, elapsed time, dialogue and barter are still possible triggers. The net loss of 31 from the tracked gold adjustments has no observed recipient. Do not treat it as a confirmed transfer or proof of destruction.
 
 ## Ruin urns and loose change
 

@@ -56,6 +56,12 @@ class Record:
     fields: dict[bytes, list[bytes]]
     flags: int = 0
     top_group: bytes = b""
+    world_id: int = 0
+
+    @property
+    def world(self):
+        """Resolve an enclosing world-children group in this file's master order."""
+        return self.ref(self.world_id)
 
     @property
     def edid(self):
@@ -96,7 +102,7 @@ def _payload(data, start, end, flags):
     return fields(raw)
 
 
-def _walk(data, pos, end, kinds, depth=0, top_group=b""):
+def _walk(data, pos, end, kinds, depth=0, top_group=b"", world_id=0):
     """Skip unrelated top-level groups. Placed references nest below CELL and WRLD."""
     if depth > 32:
         raise ValueError("excessive group nesting")
@@ -111,13 +117,18 @@ def _walk(data, pos, end, kinds, depth=0, top_group=b""):
                 raise ValueError("invalid group size")
             group = data[pos + 8:pos + 12]
             if depth or group in kinds or (b"REFR" in kinds and group in (b"CELL", b"WRLD")):
-                yield from _walk(data, body, limit, kinds, depth + 1, top_group or group)
+                # In a GRUP header these two slots are the label and group type.
+                # Only a direct world-children group identifies a worldspace.
+                child_world = world_id
+                if form == 1:
+                    child_world = flags if depth == 1 and top_group == b"WRLD" else 0
+                yield from _walk(data, body, limit, kinds, depth + 1, top_group or group, child_world)
         else:
             limit = body + size
             if limit > end:
                 raise ValueError("truncated record")
             if kind in kinds:
-                yield kind, form, flags, _payload(data, body, limit, flags), top_group
+                yield kind, form, flags, _payload(data, body, limit, flags), top_group, world_id
         pos = limit
 
 
@@ -140,7 +151,7 @@ def iter_records(paths, kinds):
                 masters = tuple(loaded[name] for name in names)
                 source = "Skyrim.esm" if path.name.lower() == "skyrim.esm" else path.name
                 loaded[source.lower()] = source
-                for kind, raw, flags, content, scope in _walk(data, start, len(data), kinds):
+                for kind, raw, flags, content, scope, world_id in _walk(data, start, len(data), kinds):
                     key = _key(source, masters, raw)
                     # One stock game setting has an out-of-range slot. GMSTs are
                     # matched by editor ID below. Keep the full raw ID for evidence.
@@ -148,7 +159,7 @@ def iter_records(paths, kinds):
                         key = f"{source}:{raw:08X}"
                     if not key:
                         raise ValueError(f"unresolved {kind!r} record ID {raw:08X}")
-                    yield Record(key, kind, source, masters, content, flags, scope)
+                    yield Record(key, kind, source, masters, content, flags, scope, world_id)
         except (ValueError, struct.error, zlib.error) as error:
             raise ValueError(f"{path.name}: {error}") from error
 

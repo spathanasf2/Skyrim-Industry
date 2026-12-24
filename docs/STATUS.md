@@ -2,6 +2,46 @@
 
 **The 48-hour visit has entry and menu evidence only.** Preserve Save 5 for the purchase, Save 4 for the sale, Save 3 for the untouched shop, Save 2 for the outdoor root and Save 1 for the Helgen exit.
 
+## Latest verification
+
+**Local and synthetic checks.** The full suite passed twice with 273 tests and zero skips. A clean copy of the source passed twice with 12 optional checks skipped (compiled script, local package and LZ4). All three offline HTML reports from the clean copy were byte-identical to the local builds. Node.js exercised their scripts with simulated documents. Visual layout, live counter behavior and the full economy in Skyrim remain unverified.
+
+Run from the repository root with Python 3.10+ and Node.js. To reproduce the clean check use a fresh source checkout without local artifacts. The [counter build](#counter-menu-checks) and the optional [save dependency](C2_PLAYTEST.md#verify-an-isolated-checkpoint) enable the other tests locally.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest discover -s tests -q
+    if ($LASTEXITCODE) { throw 'Tests failed' }
+}
+python -B town_trial.py
+python -B workshop.py
+python -B pilot.py --html build/Payday.html
+```
+
+## Roadside references
+
+**Locally extracted, static only.** Two identical scans on Skyrim SE 1.7.104.0 used the 80 inputs in the [C1 selection](#reproduce-c1). The [distance screen](CURRENCY_AUDIT.md#proximity-to-roads-in-tamriel) found nine ruin urn references within 2,048 units of a road piece, all with conditional gold. Seven shared the nearest named marker at Labyrinthian. This cannot establish ordinary roadside loot, access, a live roll or the safety of changing any urn. The earlier totals for 1,323 ruin urns and 135 worldspace placements were unchanged. All 57 related synthetic tests passed twice.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest tests.test_roadside tests.test_map_sources tests.test_loot tests.test_merchants tests.test_c2_save -q
+    if ($LASTEXITCODE) { throw 'Focused tests failed' }
+}
+$game = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim Special Edition').'Installed Path'
+$dataDir = Join-Path $game 'Data'
+$one = python -B roadside.py $dataDir --json
+if ($LASTEXITCODE) { throw 'First placement scan failed' }
+$two = python -B roadside.py $dataDir --json
+if ($LASTEXITCODE -or ($one -join "`n") -cne ($two -join "`n")) { throw 'Placement scan changed' }
+$report = $two | ConvertFrom-Json
+$report.bands | Format-Table
+$report.counts
+$report | Select-Object templates,placements,road_templates,road_pieces,named_markers
+$report.candidates | Group-Object { $_.nearest_named_marker.editor_id } | Select-Object Name,Count
+```
+
+Keep individual references and local output private. Check a candidate's context in a later vanilla session before considering any loot edits. The [Riverwood replay](#next-action) remains the next live step.
+
 ## Counter menu checks
 
 **Compiled script with simulated game calls.** The previous counter accepted a deposit if the quest stopped, the vault became enabled or its type changed during the menu. The revised script rechecks the quest, vault identity, base and disabled state before posting. All 17 package, build and compiled checks passed twice, including ten tests of the compiled script. Nested requests, balance changes, missing or replaced references, integer overflow and one-sided transfers are covered. A partial transfer halts the counter and still needs a good earlier save.

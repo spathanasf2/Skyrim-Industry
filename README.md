@@ -40,9 +40,12 @@ Use Python 3.10 or later and the standard library. For a registered Skyrim Speci
 ```powershell
 $game = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim Special Edition').'Installed Path'
 python -B map_sources.py "$game\Data"
+python -B roadside.py "$game\Data"
 ```
 
 The report compares ten base merchant amounts, follows shared inventories, checks for possible gold in containers and NPC templates, and summarizes item and recipe coverage. It separates ordinary ruin urns from broader jar and urn name or model matches. See [the findings](docs/CURRENCY_AUDIT.md#ruin-urns-and-loose-change) and [the proposed stash experiment](docs/DESIGN.md#loose-change-and-hidden-stashes).
+
+The second command [screens possible roadside placements](docs/CURRENCY_AUDIT.md#proximity-to-roads-in-tamriel). It checks distances between placed objects. It cannot determine what the player can reach, what a container holds in a save or whether it belongs to a grave.
 
 The default analysis order uses the five core masters followed by the entries in `Skyrim.ccc`. To choose another profile, pass `--order` with a UTF-8 file listing all selected plugin filenames in load order, one per line starting with `Skyrim.esm`. Put the file in the ignored `.local/` directory. Add `--json` for detailed local evidence. Keep that output private. The scanner reads the directory you specify and cannot verify a running game's active order.
 

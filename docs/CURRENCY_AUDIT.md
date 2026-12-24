@@ -71,6 +71,22 @@ The broader name and model search found 42 jar or urn candidates, ten with possi
 
 For the [stash experiment](DESIGN.md#loose-change-and-hidden-stashes), first observe an actual route. Log how many objects a player opens, how many pay out and the largest share of coin found in a single place. Record perks and repeat visits separately. Leave vanilla loot untouched during the census.
 
+### Proximity to roads in Tamriel
+
+The [read-only screen](../roadside.py) used the same 80-file selection on Skyrim SE 1.7.104.0. It found 1,601 distinct winning references across the broader 42 jar and urn templates. Of these, 1,422 belonged to CELL groups, 102 to other worldspaces and 77 to Tamriel. All 77 had usable coordinates and passed the initial enable checks.
+
+| Maximum distance to a road piece in game units | References | Conditional gold only | Fixed gold entry |
+| ---: | ---: | ---: | ---: |
+| 512 | 0 | 0 | 0 |
+| 1,024 | 1 | 1 | 0 |
+| 2,048 | 9 | 9 | 0 |
+
+These are cumulative thresholds chosen for screening. Distances use three-dimensional placement origins. A road piece can extend well beyond its origin. The screen does not measure distance to a traversable path or account for walls, ownership, quests, terrain, perks or accessibility. All nine hits use ruin urn templates. Seven share Labyrinthian as the nearest named map marker in the selection. A ruin beside a road may contain graves that the stash experiment should leave alone. There is no evidence here for a guaranteed 20-coin payout in an ordinary roadside pot.
+
+The reader resolves the world-children group through the source file's master order. Only winning Tamriel placements count. It compares 5,258 usable road pieces from 142 static templates named for chunks, straight sections, curves, transitions or three-way junctions. It excludes 242 potential road pieces that start disabled, have an enable parent or lack a valid location. Signs and generic markers cannot substitute for road pieces. Only 144 usable map markers had editor IDs. Another 191 lacked names and 48 failed the initial filters, so a closer landmark may exist.
+
+For a future spot check, first establish whether the nearest candidate is an ordinary searchable container on a walking route. Skip it for redistribution if it belongs to a grave, a quest, a shop or an existing holding. Keep the vanilla test separate from the synthetic [courier experiment](../stash.py). No objects or loot tables have been changed.
+
 ## Where to look for changes
 
 | Mechanism | Evidence from vanilla gameplay or records | What to check in the game |

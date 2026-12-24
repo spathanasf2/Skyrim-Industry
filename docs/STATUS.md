@@ -2,6 +2,24 @@
 
 **The 48-hour visit has entry and menu evidence only.** Preserve Save 5 for the purchase, Save 4 for the sale, Save 3 for the untouched shop, Save 2 for the outdoor root and Save 1 for the Helgen exit.
 
+## Two markets, rival banks and ownership
+
+**Synthetic evidence for 0.2–0.4.** [Iron trade](MARKETS.md) and [banking](BANKING.md) are independent test economies. No save or game adapter uses these rules yet. All 47 related tests passed twice.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest tests.test_payday tests.test_month tests.test_markets tests.test_speculation tests.test_banking -q
+    if ($LASTEXITCODE) { throw 'Focused tests failed' }
+}
+python -B markets.py
+python -B speculation.py
+python -B banking.py
+```
+
+An 800 theft left five orders overdue without assistance. A rival supplied the five. A hired wagon imported 30 iron, returned 150 more coins than the player started with and brought the bid from 20 to 15. Losing its first shipment left the player down 50. The settlement order matters. An early prototype let imports displace the local mine's receipts and stall the next payroll. The noon market now buys local output before delivering previously funded imports. The separate spot trade gained 45 if the shortage lasted or lost five when a competing courier arrived first.
+
+In a separate 1,440-coin trial, a 200 transfer left 198 at the destination after the Bridge fee. Losing four en route prevented a 195 purchase. The player's bank earned ten yet held only 210 against a 400 withdrawal after lending 300. Loan recall or 190 in fresh capital paid the mine. A full write-off instead left equity at −190. Customer books and the emergency withdrawal assumption are documented in the banking trial.
+
 ## M0 test build
 
 **Compiled locally, untested in Skyrim.** The [operator guide](../integration/README.md) covers the manually started counter. The installed Creation Kit tools assembled the Papyrus script with zero errors or warnings. The separate ESP adds three new forms and no overrides. The local ZIP contains the ESP and one PEX. Nothing was installed, activated or launched. Local outputs stay under the ignored `build/counter_game` directory. On this host the assembler required running the build outside the restricted sandbox.

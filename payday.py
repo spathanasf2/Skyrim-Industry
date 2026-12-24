@@ -35,7 +35,7 @@ class Payday:
     """External transfers share the vault. The schedule reserves the 'payday:' ID prefix."""
 
     def __init__(self, *, theft=0, withdrawal=0, rescue=0, halt_days=(),
-                 replacement_day=None, extra_holders=()):
+                 replacement_day=None, extra_holders=(), extra_stock=None):
         holdings = {
             "vault": {"coin": 1200}, "borrower": {"coin": 600}, "depositor": {},
             "thief": {}, "rescue": {"coin": 200}, "crew": {}, "mine": {},
@@ -54,6 +54,11 @@ class Payday:
                           rescue=amount(rescue, 0), extra_holders=sorted(extras),
                           halt_days=sorted({_day(d) for d in halt_days}),
                           replacement_day=None if replacement_day is None else _day(replacement_day))
+        if extra_stock is not None:
+            if not isinstance(extra_stock, dict) or holdings.keys() & extra_stock.keys():
+                raise ValueError("additional stock needs separate holdings")
+            self._plan["extra_stock"] = deepcopy(extra_stock)
+            holdings.update(extra_stock)
         self._daily = []
         self._shift_opening = None
         self._cash_before_payroll = None
@@ -129,9 +134,18 @@ class Payday:
                           [(seller, "forge", "iron", quantity),
                            ("forge", seller, "coin", bid * quantity)])
 
+    def _fill_backlog(self, day, backlog):
+        """Optional outside suppliers can fill earlier orders before today's production."""
+        return 0
+
     def _close(self, day):
         book = self.ledger
         backlog = self._daily[-1]["backlog"] if self._daily else 0
+        held = book.balance("buyer", "sword")
+        rival_sold = amount(self._fill_backlog(day, backlog), 0)
+        if rival_sold > backlog or book.balance("buyer", "sword") - held != rival_sold:
+            raise ValueError("outside sales must match actual deliveries against the backlog")
+        backlog -= rival_sold
         funded = book.balance("buyer") // PRICE
         ordered = min(SWORDS, max(0, funded - backlog))
         due = backlog + ordered
@@ -153,6 +167,8 @@ class Payday:
         notice = shift["note"]
         if day in self._plan["halt_days"]:
             notice += " Mine deliveries suspended."
+        if rival_sold:
+            notice += f" Rival supplied {rival_sold} overdue swords."
         notice += f" Forge has {stock} iron and bids {_bid(stock)}. {due - sold} swords overdue."
         book.post(f"payday:close:{day}", "notice", [], note=notice)
         self._daily.append(dict(day=day, **self._shift_opening,
@@ -160,6 +176,8 @@ class Payday:
                                 delivered=received("mine"), replacement=received("courier"),
                                 stock=stock, bid=_bid(stock), made=made, sold=sold,
                                 backlog=due - sold, notice=notice))
+        if rival_sold:
+            self._daily[-1]["rival_sold"] = rival_sold
 
     def advance_to(self, hour):
         """Process every due action once, including freight arriving at the same hour."""

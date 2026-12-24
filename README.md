@@ -4,11 +4,20 @@ What happens at the forge three days after the local bank is robbed?
 
 Skyrim Industry is a planned PC Skyrim economy mod. A mine needs cash for payroll. If the bank cannot supply it, shifts stop, the smith draws down stored iron and a buyer may miss a sword delivery. A player can carry in cash, deliver iron, profit from the shortage or avert it entirely.
 
-**Stage** · The read-only census covers merchant inventories, loot paths, goods, recipes and selected economic settings. The [C2 playtest guide](docs/C2_PLAYTEST.md) explains how to skip the opening sequence on a test character and record the first live merchant observations.
+**Stage** · The isolated gem test passes and a 30-day economy model is ready to try. Skyrim integration is still ahead. The read-only census covers merchant inventories, loot paths, goods, recipes and selected economic settings. The [C2 playtest guide](docs/C2_PLAYTEST.md) covers the ongoing live merchant observations.
 
 ## Try the economy offline
 
-Use Python 3.10 or later with the standard library. Run `python -B trade.py` to watch one gem and 770 septims through a sale, wait, reload and resale. The [custody experiment](docs/STATUS.md#c3-and-the-custody-counter) also tests deposits, withdrawals, bank purchases, carrying limits and freight. These trials use invented holdings and have no game dependency.
+Use Python 3.10 or later with the standard library. The trials use invented holdings and have no game dependency.
+
+```powershell
+python -B pilot.py
+python -B pilot.py --html build/Payday.html
+```
+
+Open the generated `build/Payday.html` locally. Start on day three and try **Sell 20 iron on day 3**. Then delay it until day five. Inspect the buyer’s backlog and the price the smith offers. The [pilot guide](docs/PILOT.md) explains the assumptions and how to reproduce the counter experiment. The text report also supports `--json`.
+
+Run `python -B trade.py` to follow one gem and 770 septims through a sale, wait, reload and resale. The [custody experiment](docs/STATUS.md#c3-and-the-custody-counter) tests deposits, withdrawals, bank purchases, carrying limits and freight.
 
 ## Map installed currency sources
 

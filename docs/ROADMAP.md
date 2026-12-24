@@ -13,6 +13,8 @@ The current task is in [STATUS.md](STATUS.md). The first release plan below foll
 
 ## First playable release · Payday in Whiterun
 
+The [offline trial](PILOT.md) now exercises the economic rules behind M0–M5. It is a reference for the game adapter. The live C2 baseline and playable milestones remain open.
+
 **The bet** — A theft in one building can change the price and availability of swords across town. A player who understands the connection can avert the shortage, exploit it, or earn a living fixing it.
 
 **Project direction** — Wealth has weight and a location. Banks hold physical reserves. People and businesses have obligations. What happens to one business can affect its workers, suppliers, customers and competitors. Eventually the player can own and operate any link in the chain.

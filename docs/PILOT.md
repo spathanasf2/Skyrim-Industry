@@ -2,6 +2,16 @@
 
 These are synthetic experiments with a shared clock and ledger. No plugin, installation, ordinary save, game asset or network access is required. All quantities and timings are provisional. The [live census](STATUS.md#purchase-revisit-at-48-hours) remains a separate investigation.
 
+## A one-minute trial
+
+Run `python -B pilot.py --html build/Payday.html` and open the resulting local file. The report starts on day three after two trips to the vault. Each choice selects a complete simulation, including the first two days. Click any bar to view that day’s opening cash, deliveries, bid, backlog and transfers.
+
+1. Pick **Withdraw 800 legally**. Compare day three’s output and bank equity with the theft.
+2. Reset and pick **Sell 20 iron on day 3**. Look at the order and the mine’s pay status. Try the same delivery on day five.
+3. Compare the three cash returns after the two-trip theft. One arrives at the deadline, one loses a coin and one arrives at 09:00. Expand the transfers to see the exact movements.
+
+The command `python -B pilot.py` prints the headline comparisons. Use `--json` for all 27 combinations and the roadside trial. The interactive report embeds the Python results. It needs no server and writes no saves.
+
 ## The trading month
 
 The bank opens with 1,200 in cash and 4,800 in loans. It owes depositors 5,000, including 2,000 to the mine. Equity starts at 1,000. The borrower holds 600, the rescue depositor 200, the smith 400 and the guard buyer 8,000. The closed system holds **10,400 physical coins**. Counting deposits again would overstate that total.

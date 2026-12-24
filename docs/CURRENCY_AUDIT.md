@@ -42,6 +42,15 @@ On an independent visit from the same outdoor save, the player bought a plain Ir
 
 The [purchase comparison](STATUS.md#iron-dagger-purchase) found a fourth holding. A loose, shop-owned dagger in the interior changed to deleted as the player gained a dagger. Counting only the player, Lucan and the linked chest would leave one unexplained gain. The sale and purchase occurred on different visits, so the two prices do not describe a resale of the same object. Whether the loose dagger returns with vendor stock remains open.
 
+### Riverwood Trader | Purchase revisits
+
+| Interval from Save 5 | Saved change in chest and purse gold by reentry | Display when opened | Offered daggers | Saved change across opening |
+| --- | ---: | ---: | ---: | --- |
+| 24 hours | 0 | 821 | 1 | 0 in the tracked gold and dagger adjustments |
+| 48 hours | 0 | 790 | 1 | Unknown |
+
+The loose shop dagger remained marked deleted at both entries. The 31-septim decline in buying power is visible in the menu. Without a later save, the [48-hour visit](STATUS.md#purchase-revisit-at-48-hours) cannot explain whether or when physical coin changed.
+
 ## Ruin urns and loose change
 
 The practical question is whether walking past a row of pots feels like leaving money behind. A template used hundreds of times matters more to that decision than a one-off treasure container.

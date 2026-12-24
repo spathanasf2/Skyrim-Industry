@@ -9,6 +9,7 @@ from pathlib import Path
 
 
 TRIALS = ("untouched", "sale", "purchase")
+REVISITS = (24, 48, 72)
 BASELINE = ("control", "trading")
 MEASURES = ("player_coins", "purse_coins", "chest_coins", "displayed_buying_power",
             "player_items", "purse_items", "chest_items", "displayed_items")
@@ -22,7 +23,7 @@ def _schedule():
     for run in TRIALS:
         yield run, "before", 0
         yield run, "after", 0
-        for hours in (24, 48, 72):
+        for hours in REVISITS:
             yield run, "before_open", hours
             yield run, "after_open", hours
     for run in BASELINE:
@@ -146,7 +147,11 @@ def _check_action(run, changes):
 
 def check(stream):
     """Compare observed pairs only. A null delta means that a reading was unavailable."""
-    rows, identities = _read(stream)
+    return check_rows(*_read(stream))
+
+
+def check_rows(rows, identities):
+    """Compare parsed C2 observations while allowing callers to retain the endpoints."""
     deltas, baseline = [], []
     display_checks = []
     for run, phase, hours in _schedule():
@@ -185,7 +190,7 @@ def check(stream):
 
     for run in TRIALS:
         compare(run, ("before", 0), ("after", 0))
-        for hours in (24, 48, 72):
+        for hours in REVISITS:
             for phase in ("before_open", "after_open"):
                 compare(run, ("after", 0), (phase, hours))
             compare(run, ("before_open", hours), ("after_open", hours))

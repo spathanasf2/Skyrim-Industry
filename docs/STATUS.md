@@ -1,16 +1,38 @@
-# Current work | C2 · Observe vanilla play
+# Current work | Riverwood census and offline trials
 
-**The 24-hour purchase revisit is complete.** Preserve manual Save 5 for the purchase, Save 4 for the sale and Save 3 for the untouched control. Save 2 (`C2_Root`) is their common outdoor start. Keep Save 1 as `C2_Exit`.
+**The 48-hour visit has entry and menu evidence only.** Preserve Save 5 for the purchase, Save 4 for the sale, Save 3 for the untouched shop, Save 2 for the outdoor root and Save 1 for the Helgen exit.
 
 ## Next action
 
-Run the [48-hour revisit](C2_PLAYTEST.md#run-the-branches) from Save 5. Wait outside twice for 24 hours without visiting in between. Reenter and open barter once. Record Lucan's displayed gold and plain Iron Dagger quantity. Close without trading and make one new save. Compare the shop entry autosave to Save 5 and the new save to entry before autosaves rotate. Reload Save 5 independently for 72 hours.
+The shortest useful live check is a post-barter save. If the original purchase revisit's **Autosave 2** is still the matching 48.173-hour shop entry, load it, open Lucan's barter once, note the budget, close without trading and make one new manual save. Label this a replay from entry. Otherwise repeat from Save 5. Preserve the original trial as incomplete. The independent 72-hour visit, remaining controls, sale revisits and 30-day game baseline are still open.
+
+## Purchase revisit at 48 hours
+
+**Observed in game.** From Save 5 the operator waited outside twice for 24 hours and opened barter once without trading. Lucan displayed 790, down 31 from 821 after purchase and at 24 hours. The player had 251. One plain Iron Dagger was offered at 31. The character was famished and weary and briefly walked behind the counter. The display stayed stable. Sensitive controls prevented the post-barter save. The session logs later reported removal of the temporary override and restoration of the fullscreen flag.
+
+**Saved evidence.** The observer captured one shop entry at 48.173 hours, Autosave 2, before opening barter. Repeating the direct read matched the capture. Across the matching level 1 stock checkpoints on 1.7.104.0, the player, purse and chest had 29, 8 and 43 decoded entries respectively, all unchanged. The chest's gold entry was 781 and Lucan's was 15. The loose dagger remained marked deleted. The menu change and the saved comparison end at different moments. Neither the trigger for a refresh nor any physical loss of 31 is established.
+
+**Reproduce from private observations.** The report has 6 of 86 live rows. All 21 relevant synthetic tests passed twice. Repeated JSON reports matched. The optional entry must be the single verified shop entry for that trial, supplied by the operator. No saves or game installation are needed for this report.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest tests.test_c2_log tests.test_c2_report -q
+    if ($LASTEXITCODE) { throw 'C2 report tests failed' }
+}
+$session = (Get-Content .local/C2/visit48.json -Raw | ConvertFrom-Json).Session
+$entry = "logs/visit-$session.jsonl"
+$first = python -B c2_report.py logs/c2.csv --entry purchase 48 $entry --json
+if ($LASTEXITCODE) { throw 'Initial report failed' }
+$second = python -B c2_report.py logs/c2.csv --entry purchase 48 $entry --json
+if ($LASTEXITCODE -or ($first -join "\n") -cne ($second -join "\n")) { throw 'Report changed' }
+python -B c2_report.py logs/c2.csv --entry purchase 48 $entry
+```
 
 ## Offline preparation for the 48-hour revisit
 
-The game is closed. The previous temporary save override was removed, the ten isolated slots remained and the ordinary save count, total bytes and latest write time matched the baseline. No 48-hour trial has started. A one-session [borderless window](https://stepmodifications.org/wiki/Guide%3ASkyrim_SE_Display_Settings) is planned because the picture deteriorated when switching applications. A private rehearsal changed only the fullscreen flag on a copy and restored the original bytes. The actual display result and cause of the distortion remain unverified.
+Before the visit, the previous temporary save override was removed, the ten isolated slots remained and the ordinary save count, total bytes and latest write time matched the baseline. A one-session [borderless window](https://stepmodifications.org/wiki/Guide%3ASkyrim_SE_Display_Settings) was selected because the picture deteriorated when switching applications. A private rehearsal changed only the fullscreen flag on a copy and restored the original bytes. The cause of the distortion remains unverified.
 
-The [read-only observer](C2_PLAYTEST.md#capture-entry-before-the-slot-rotates) can preserve a numerical comparison before the entry slot rotates. Offline review of the existing 24-hour files twice gave identical results. The three elapsed intervals from Save 5 were 24.135, 24.164 and 24.218 hours. All three had zero net changes for both tracked IDs and the loose dagger remained marked deleted. File sizes and write times were stable. All 97 synthetic tests passed twice with the [two-run command](#reproduce-c1), including a simulated partial write, slot reuse and session change. Live capture still needs verification.
+The [read-only observer](C2_PLAYTEST.md#capture-entry-before-the-slot-rotates) can preserve a numerical comparison before the entry slot rotates. Offline review of the existing 24-hour files twice gave identical results. The three elapsed intervals from Save 5 were 24.135, 24.164 and 24.218 hours. All three had zero net changes for both tracked IDs and the loose dagger remained marked deleted. File sizes and write times were stable. All 97 synthetic tests passed twice with the [two-run command](#reproduce-c1), including a simulated partial write, slot reuse and session change.
 
 With the [checkpoint paths](C2_PLAYTEST.md#verify-an-isolated-checkpoint), repeat this only while Autosave 1 is the original 24-hour entry between Save 5 and Save 6. After rotation omit that slot from both commands.
 

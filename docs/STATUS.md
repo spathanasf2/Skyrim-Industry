@@ -4,7 +4,35 @@
 
 ## Next action
 
-The shortest useful live check is a post-barter save. If the original purchase revisit's **Autosave 2** is still the matching 48.173-hour shop entry, load it, open Lucan's barter once, note the budget, close without trading and make one new manual save. Label this a replay from entry. Otherwise repeat from Save 5. Preserve the original trial as incomplete. The independent 72-hour visit, remaining controls, sale revisits and 30-day game baseline are still open.
+The shortest useful live check is a post-barter save. **Autosave 2 matched the captured 48.173-hour entry** at the last check. Recheck before launching the isolated session. If it still matches, load it, open Lucan's barter once, note his gold and the plain Iron Dagger quantity, close without trading and make one new manual save. Label this a replay from entry. Otherwise repeat from Save 5. Preserve the original trial as incomplete. The independent 72-hour visit, remaining controls, sale revisits and 30-day game baseline are still open.
+
+## Check a replay before repeating the wait
+
+**Locally extracted evidence.** The observer's recorded slot, elapsed time, signed gold and dagger changes and comparable placement counts matched a fresh read of the 48-hour entry. This does not establish byte identity or give us a post-barter record. Separately, comparing Save 6 at 24.164 hours with Save 7 at 24.218 hours returned zero for the six tracked changes and zero change in the loose dagger. No game input was used. [Compare the replay](C2_PLAYTEST.md#compare-a-single-opening) only after its new save exists.
+
+All 15 focused synthetic tests passed twice. The local commands below require the existing test profile, optional reader dependency and private capture. They apply only while the listed slots still correspond to the visits. Stop on a mismatch.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest tests.test_c2_pair tests.test_c2_watch tests.test_c2_report -q
+    if ($LASTEXITCODE) { throw 'Observer test failed' }
+}
+$game = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim Special Edition').'Installed Path'
+$dataDir = Join-Path $game 'Data'
+$testDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Skyrim Special Edition\SI_C2'
+$session = (Get-Content .local/C2/visit48.json -Raw | ConvertFrom-Json).Session
+$entry = "logs/visit-$session.jsonl"
+$review = Join-Path logs ("review-" + [guid]::NewGuid() + ".jsonl")
+$pair = Join-Path logs ("pair-" + [guid]::NewGuid() + ".jsonl")
+python -B c2_watch.py $testDir Save5 $dataDir --review Autosave2 | Set-Content -LiteralPath $review -Encoding UTF8
+if ($LASTEXITCODE) { throw 'Cannot review entry' }
+python -B c2_pair.py $review --branch Save5 --hours 48 --captured $entry --check-entry
+if ($LASTEXITCODE) { throw 'Cannot confirm recorded entry' }
+python -B c2_watch.py $testDir Save5 $dataDir --review Save6 Save7 | Set-Content -LiteralPath $pair -Encoding UTF8
+if ($LASTEXITCODE) { throw 'Cannot review 24h saves' }
+python -B c2_pair.py $pair --branch Save5 --hours 24
+if ($LASTEXITCODE) { throw 'Cannot compare 24h saves' }
+```
 
 ## Payroll, freight and the trading month
 

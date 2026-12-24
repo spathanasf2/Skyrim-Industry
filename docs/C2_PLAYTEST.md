@@ -118,6 +118,21 @@ Check the baseline line before leaving the shop. The observer reads only new or 
 
 To repeat a comparison without watching, replace `--watch` with `--review Save6 Save7` for the original 24-hour purchase revisit's two manual saves. Keep saved counts separate from the live CSV.
 
+### Compare a single opening
+
+Use [c2_pair.py](../c2_pair.py) to subtract the entry adjustments from the adjustments after barter. Supply exactly the two reviewed shop observations from one visit in chronological order. Confirm which slots those are from the playtest notes. A recorded slot can be reused. The [entry check](STATUS.md#check-a-replay-before-repeating-the-wait) can flag a change in the observed data before a replay.
+
+For the **48-hour purchase replay only**, use the [checkpoint paths](#verify-an-isolated-checkpoint) and set `$entry` to the original single-entry observer log. Set `$newSlot` to the actual fresh manual slot. Keep both files under the ignored logs directory.
+
+```powershell
+$pair = Join-Path logs ("replay-" + [guid]::NewGuid() + ".jsonl")
+python -B c2_watch.py $testDir Save5 $dataDir --review Autosave2 $newSlot | Set-Content -LiteralPath $pair -Encoding UTF8
+if ($LASTEXITCODE) { throw 'Review failed' }
+python -B c2_pair.py $pair --branch Save5 --hours 48 --captured $entry
+```
+
+If the slot rotated or the observer cannot verify a checkpoint, leave the comparison unknown. For a different visit use its own branch, hours and slots. Omit `--captured` when there was no separate watch capture. The result reports signed changes for the selected pair only. A positive or negative net can have causes outside the tracked holdings. Keep the replay’s menu observations separate from the original incomplete trial.
+
 ## Record readings
 
 Keep the scheduled `hours` separate from the reader's `elapsed_game_hours`. The latter includes walking and dialogue. The reader checks the fractional part of `GameDaysPassed` (`00000039`) against `GameHour` (`00000038`) to within one game minute. It reads the [first data table](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/FileLocationTable.java#L38-L48) and [global variables](https://github.com/mdfairch/FallrimTools/blob/main/src/main/java/resaver/ess/GlobalVariableTable.java#L33-L41). Missing or inconsistent clocks leave elapsed time unknown.

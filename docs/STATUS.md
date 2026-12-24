@@ -2,6 +2,41 @@
 
 **The 48-hour replay captured a merchant stock change.** Preserve Save 8 as the replay endpoint, Saves 6 and 7 for the 24-hour visit, Save 5 for the purchase, Save 4 for the sale, Save 3 for the untouched shop, Save 2 for the outdoor root and Save 1 for the Helgen exit.
 
+## Riverwood respawn test
+
+**Local build, no game deployment.** The [paired trial](../integration/RIVERWOOD.md) produced two verified archives under `build/riverwood_test`. Each contains one ESP that overrides only Riverwood Trader's shared merchant chest. One keeps the stock setting, the other clears the Respawns flag. The ESP payloads differ by one bit. Both keep the two-day vendor setting and all 26 Update.esm inventory entries. Each uses the same plain label for the chest because the original name is localized. Disposable profiles separate from M0 and C2 still need setup. Neither ESP has been installed, activated or tested in Skyrim.
+
+**Installed inputs and private evidence.** On Skyrim SE 1.7.104.0 the 80-file selection resolved one placement and two vendor faction links. Both packages rebuilt byte for byte, then passed a separate readback. The entry helper matched the original watch capture and preserved Save 5 and Autosave 2 in `.local/Riverwood/SI_C2` before slot rotation. A second run verified both private copies against their originals. Keep the private directory out of builds and version control. Use the last command only with the original input slots and private capture still available.
+
+```powershell
+python -B riverwood_plugin.py
+if ($LASTEXITCODE) { throw 'Initial trial build failed' }
+$first = Get-FileHash build/riverwood_test/*.zip
+python -B riverwood_plugin.py
+if ($LASTEXITCODE) { throw 'Trial package build failed' }
+$second = Get-FileHash build/riverwood_test/*.zip
+if ($first.Count -ne 2 -or (Compare-Object $first $second -Property Path,Hash)) { throw 'Package changed' }
+python -B riverwood_plugin.py --verify-only
+if ($LASTEXITCODE) { throw 'Package check failed' }
+$ErrorActionPreference = 'Stop'
+$game = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim Special Edition').'Installed Path'
+$dataDir = Join-Path $game 'Data'
+$testDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Skyrim Special Edition\SI_C2'
+$session = (Get-Content .local/C2/visit48.json -Raw | ConvertFrom-Json).Session
+$entry = "logs/visit-$session.jsonl"
+python -B riverwood_seed.py $testDir $dataDir $entry
+if ($LASTEXITCODE) { throw 'Private copy failed' }
+```
+
+**Synthetic evidence.** All 36 targeted tests passed twice. The result checker tests chest gold and all decoded stock separately. It rejects a changed purchase baseline, missing gold, ambiguous slots, mismatched plugin groups and invalid timings. One profile can retain the money while other inventory entries change. No live outcomes have been supplied for this comparison.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest tests.test_riverwood_plugin tests.test_riverwood_results tests.test_counter_plugin tests.test_merchants tests.test_merchant_trade -q
+    if ($LASTEXITCODE) { throw 'Focused tests failed' }
+}
+```
+
 ## Wider gold comparison
 
 **Locally extracted.** The [wider comparison](CURRENCY_AUDIT.md#looking-for-the-other-side-of-the-31) used the same isolated level 1 Riverwood checkpoints on stock 1.7.104.0. Two audits matched. Of 616 comparable fixed inventories (452 actors and 164 object references), only the shop chest changed its saved gold adjustment, by −31. No matching increase appeared. Coverage excludes ten generated pairs, 28 pairs with incomplete decoding and 10,030 without inventory fields. No conclusion about destruction follows from this sample. The direct interval is 0.077 game hours. Subtracting the rounded times from Save 5 gives 0.078.
@@ -81,7 +116,7 @@ $after.placed_item.state.deleted
 
 ## Latest verification
 
-All 274 local tests passed twice after adding the saved inventory comparison. Use the full discovery command below. The clean-source report checks refer to the preceding 273-test baseline.
+All 307 local tests passed twice. In a clean source copy the suite passed twice with 12 optional checks skipped (compiled counter, package and LZ4). All three standalone reports regenerated identically there. Use the discovery and report commands below. Browser layout and live plugin behavior remain unverified.
 
 ### Earlier standalone report verification
 
@@ -274,7 +309,9 @@ All 11 focused tests passed twice with the local artifacts present. Five optiona
 
 The Town comparison needs a clearer explanation before another feedback session. The player could not tell what 40/150 measured, what the choices meant or which transactions changed the vault balance. Label the delivered swords and orders explicitly and explain each movement in coins before requesting another review.
 
-The shortest useful control is a separate reload of the verified 48-hour Autosave 2 before it rotates. Remain inside for about five game minutes without speaking to Lucan, opening barter or handling goods. Make a fresh manual save. Compare it with entry and Save 8, keeping the two paths separate. A change without barter would show that opening the menu was unnecessary on that path. A stable control would still leave dialogue and timing as possible causes. The independent 72-hour visit starts from Save 5. Other controls, sale revisits and the 30-day baseline remain open.
+The next vanilla control can use the preserved entry. Remain inside for about five game minutes without speaking to Lucan, opening barter or handling goods. Make a fresh manual save. Compare it with entry and Save 8, keeping the two paths separate. A change without barter would show that opening the menu was unnecessary on that path. A stable control would still leave dialogue and timing as possible causes. The independent 72-hour visit starts from Save 5. Other controls, sale revisits and the 30-day baseline remain open.
+
+For the [respawn experiment](../integration/RIVERWOOD.md), verify isolation of plugin activation, saves and autosaves first. Each branch loads a separate copy of the same entry and requires one barter opening and one new manual save. Do not repeat the wait. Compare the two endpoints with `riverwood_results.py`. A stable control cannot demonstrate that the other plugin preserved the proceeds.
 
 ## Earlier Payday checkpoint
 

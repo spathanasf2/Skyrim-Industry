@@ -36,8 +36,8 @@ def _field(tag, payload):
     return struct.pack("<4sH", tag, len(payload)) + payload
 
 
-def _record(kind, form_id, payload):
-    return struct.pack("<4sIIIIHH", kind, len(payload), 0, form_id, 0, 44, 0) + payload
+def _record(kind, form_id, payload, *, flags=0):
+    return struct.pack("<4sIIIIHH", kind, len(payload), flags, form_id, 0, 44, 0) + payload
 
 
 def _group(kind, payload):

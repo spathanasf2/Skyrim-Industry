@@ -56,6 +56,7 @@ class Ledger:
         self._events = {}
         self._shipments = {}
         self._hour = 0
+        self._clock_limit = None
 
     def _holder(self, holder):
         if name(holder) not in self._stock:
@@ -80,8 +81,19 @@ class Ledger:
         """Read-only schedule derived from this timeline's posted events."""
         return MappingProxyType(self._shipments)
 
+    def limit_clock(self, hour):
+        """Stop the clock at this hour, so no outside call can step over work a simulation has scheduled."""
+        self._clock_limit = amount(hour, self._hour)
+
+    def check_hour(self, hour):
+        """Return an hour the clock can move to. Refuse the past and anything beyond the limit."""
+        amount(hour, self._hour)
+        if self._clock_limit is not None and hour > self._clock_limit:
+            raise ValueError("a schedule holds this clock. Call advance_to on the simulation")
+        return hour
+
     def advance_to(self, hour):
-        self._hour = amount(hour, self._hour)
+        self._hour = self.check_hour(hour)
 
     @property
     def events(self):

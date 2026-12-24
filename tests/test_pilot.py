@@ -6,8 +6,18 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
+from logistics import dispatch
+from payday import Payday
 from pilot import CASES, comparison, month, prepare, render, summary, write_page
+
+
+def vault_change(row):
+    """Net coin that the day's listed transfers moved into the vault."""
+    moves = [move for _, _, transfers, _ in row.get("journal", []) for move in transfers]
+    return (sum(n for _, target, asset, n in moves if (target, asset) == ("vault", "coin"))
+            - sum(n for source, _, asset, n in moves if (source, asset) == ("vault", "coin")))
 
 
 class PilotTests(unittest.TestCase):
@@ -24,7 +34,7 @@ class PilotTests(unittest.TestCase):
             for reply, days in choices.items():
                 with self.subTest(case=case, response=reply):
                     self.assertEqual(len(days), 30)
-                    inventory, ordered, delivered = 20, 0, 0
+                    inventory, ordered, delivered, cash = 20, 0, 0, 1200
                     for i, row in enumerate(days, start=1):
                         self.assertEqual(row["day"], i)
                         self.assertEqual(row["physical_coin"], 10400)
@@ -37,6 +47,22 @@ class PilotTests(unittest.TestCase):
                         delivered += row["sold"]
                         self.assertEqual(row["backlog"], ordered - delivered)
                         self.assertEqual(row["received"], delivered)
+                        cash += vault_change(row)
+                        self.assertEqual(row["cash"], cash)
+
+    def test_midnight_freight_is_listed_on_the_day_whose_closing_cash_includes_it(self):
+        for arrival, day in ((1, 1), (24, 1), (25, 2), (48, 2), (719, 30), (720, 30)):
+            run = Payday(theft=800, extra_holders=("wagon",))
+            dispatch(run.ledger, "relief", "thief", "wagon", "vault", "coin", 200, 200, arrival)
+            with self.subTest(arrival=arrival), patch("pilot.prepare", return_value=run):
+                rows = month("two", "none")
+                self.assertEqual([(row["day"], hour) for row in rows
+                                  for hour, kind, _, _ in row.get("journal", [])
+                                  if kind == "shipment_arrival"], [(day, arrival - 24 * (day - 1))])
+                cash = 1200
+                for row in rows:
+                    cash += vault_change(row)
+                    self.assertEqual(row["cash"], cash)
 
     def test_responses_share_the_same_shortage_and_have_distinct_costs(self):
         cases = self.runs["two"]

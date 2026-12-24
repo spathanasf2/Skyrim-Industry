@@ -3,6 +3,7 @@
 import json
 import unittest
 
+from logistics import dispatch
 from speculation import Speculation, speculation_report
 
 
@@ -112,6 +113,17 @@ class SpeculationTests(unittest.TestCase):
         safe = Speculation.from_json(early)
         safe.advance_to(48)
         self.assertEqual(safe.report()["player_profit"], 45)
+
+    def test_no_day_passes_after_a_sale_that_failed(self):
+        """Otherwise the month goes on with the cargo sold and its coin stranded at the stall."""
+        run = Speculation()
+        run.advance_to(24)
+        dispatch(run.ledger, "spot-return", "buyer", "return_cart", "mine", "coin", 1, 200, 1)  # The name is taken
+        with self.assertRaises(ValueError):
+            run.advance_to(48)
+        for hour in (42, 48, 720):
+            with self.assertRaisesRegex(ValueError, "work due at hour 42 failed"):
+                run.advance_to(hour)
 
     def test_no_early_sales_or_unfunded_purchases(self):
         for options in (dict(sale_hour=13), dict(sale_hour=True), dict(sale_hour=715),

@@ -29,7 +29,10 @@ def _distinct(ledger, *holders):
 
 
 def receive_cash(ledger, event_id, source, holder, amount, limit, stash):
-    """Route overflow to the owner's stash, leaving any existing excess in place."""
+    """Route overflow to the owner's stash, leaving any existing excess in place.
+
+    The vault cannot take part. Its cash moves only with a matching bank transaction.
+    """
     _external_id(event_id)
     count(amount)
     count(limit, 0)
@@ -168,7 +171,7 @@ def deliver(ledger, shipment_id):
 
 def advance_shipments(ledger, hour):
     """Process all arrivals by due hour and stable ID before returning control."""
-    count(hour, ledger.hour)
+    ledger.check_hour(hour)
     trips = ledger.shipments
     for key, trip in sorted(trips.items(), key=lambda pair: (pair[1].due, pair[0])):
         if not trip.arrived and trip.due <= hour:

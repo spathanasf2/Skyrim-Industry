@@ -71,6 +71,8 @@ def check_settlement(book, event):
         if (not isinstance(terms, list) or len(terms) != 5 or claims or loans
                 or cash_moves(book, *terms) != moves):
             raise ValueError("cash receipt differs from agreed split")
+        if book.vault in terms[:2]:
+            raise ValueError("vault cash needs a bank transaction that updates an account")
     if kind not in ("deposit", "withdrawal", "bank_purchase", "repayment", "payroll"):
         return
     if len(moves) != (2 if kind == "bank_purchase" else 1):
@@ -83,7 +85,7 @@ def check_settlement(book, event):
         valid = not claims and loans == {source: -coins}
     elif kind == "payroll":
         # The account owner pays a separate crew.
-        valid = not loans and list(claims.values()) == [-coins]
+        valid = not loans and list(claims.values()) == [-coins] and target not in claims
     elif kind == "bank_purchase":
         seller, customer, good, _ = moves[1]
         valid = (not loans and seller == target and good != "coin"

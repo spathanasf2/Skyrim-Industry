@@ -3,7 +3,7 @@
 This is a separate loan book from the fully backed custody experiment. The
 crew requires one payment for the remaining shifts in each four-day block.
 The mine banks the previous block's receipts before requesting the next pay.
-Daily events run in game hours. Use Payday.advance_to to process scheduled actions.
+Daily events run in game hours. Only Payday.advance_to moves the clock, so none is skipped.
 """
 
 from copy import deepcopy
@@ -64,6 +64,8 @@ class Payday:
         self._cash_before_payroll = None
         self._first_paid_shift = None
         self.ledger = self._open_book(holdings)
+        self.ledger.limit_clock(0)
+        self._finished = 0  # Every action due by this hour has run
         if theft:
             self.ledger.post("payday:theft", "theft", [("vault", "thief", "coin", theft)])
         if withdrawal:
@@ -188,10 +190,20 @@ class Payday:
     def _advance_clock(self, hour):
         advance_shipments(self.ledger, hour)
 
+    def _wait_until(self, hour):
+        """Let time run to this hour, then hold the clock there or wherever something on the way failed."""
+        self.ledger.limit_clock(hour)
+        try:
+            self._advance_clock(hour)
+        finally:
+            self.ledger.limit_clock(self.ledger.hour)
+
     def advance_to(self, hour):
         """Process every due action once, including freight arriving at the same hour."""
         if amount(hour, self.ledger.hour) > DAYS * 24:
             raise ValueError("outside the test month")
+        if self.ledger.hour != self._finished:
+            raise ValueError(f"work due at hour {self.ledger.hour} failed. Continue from an earlier save")
         for day in range(self.ledger.hour // 24 + 1, min(DAYS, hour // 24 + 1) + 1):
             schedule = [(8, self._shift), (12, self._deliver), (18, self._close)]
             if day == 4:
@@ -199,9 +211,10 @@ class Payday:
             for clock, action in schedule:
                 due = (day - 1) * 24 + clock
                 if self.ledger.hour < due <= hour:
-                    self._advance_clock(due)
+                    self._wait_until(due)
                     action(day)
-        self._advance_clock(hour)
+        self._wait_until(hour)
+        self._finished = hour
 
     def _bank_report(self):
         book = self.ledger

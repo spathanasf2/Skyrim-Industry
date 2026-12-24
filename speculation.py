@@ -56,7 +56,9 @@ class Speculation(TwoMarkets):
         due = self._plan["sale_hour"]
         if self.ledger.hour < due <= hour:
             super().advance_to(due)
+            self._finished = due - 1  # Not finished before the sale is. A failure stops the month here
             self._offer()
+            self._finished = due
         super().advance_to(hour)
 
     def report(self):

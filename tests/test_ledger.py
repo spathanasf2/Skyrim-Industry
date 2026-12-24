@@ -92,6 +92,41 @@ class LedgerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.book.advance_to(bad)
 
+    def test_reserved_hours_cannot_be_reached_by_waiting_or_replaying(self):
+        book = self.book
+        book.limit_clock(10)
+        book.advance_to(10)
+        book.post("pay", "wages", [("a", "b", "coin", 1)])
+        before = book.to_json()
+        later = dict(book.event("pay"), id="later", hour=11)
+        for step in (lambda: book.advance_to(11), lambda: book.replay(later)):
+            with self.assertRaisesRegex(ValueError, "schedule"):
+                step()
+            self.assertEqual(book.to_json(), before)
+        for bad in (9, True, 10.5, None):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                book.limit_clock(bad)
+        # A detached copy has no schedule to protect.
+        copy = Ledger.from_json(before)
+        copy.advance_to(11)
+        book.limit_clock(11)
+        book.replay(later)
+        self.assertEqual((copy.hour, book.hour, book.balance("b")), (11, 11, 2))
+
+    def test_payroll_pays_a_crew_and_never_the_account_owner(self):
+        book = Ledger({"vault": {"coin": 600}, "mine": {}, "crew": {}}, claims={"mine": 600})
+        before = book.to_json()
+        with self.assertRaisesRegex(ValueError, "accounts disagree"):
+            book.post("pay", "payroll", [("vault", "mine", "coin", 600)], claims={"mine": -600})
+        self.assertEqual(book.to_json(), before)
+        self.assertTrue(book.post("pay", "payroll", [("vault", "crew", "coin", 600)],
+                                  claims={"mine": -600}))
+        self.assertEqual((book.balance("crew"), book.claim("mine")), (600, 0))
+        saved = json.loads(book.to_json())
+        saved["events"][0]["transfers"][0][1] = "mine"
+        with self.assertRaisesRegex(ValueError, "accounts disagree"):
+            Ledger.from_json(json.dumps(saved))
+
     def test_seeded_transfers_across_repeated_reloads(self):
         rng = random.Random(812)
         book = self.book

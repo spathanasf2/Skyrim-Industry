@@ -7,9 +7,9 @@ from ledger import Ledger
 from logistics import advance_shipments, coin_limit, deliver, dispatch, intercept, receive_cash
 
 
-def setup_ledger():
+def setup_ledger(**extra):
     return Ledger({"vault": {"coin": 1200}, "wagon": {}, "cart": {}, "stash": {},
-                   "purse": {"coin": 50}, "thief": {}, "mine": {"iron": 20}, "forge": {}},
+                   "purse": {"coin": 50}, "thief": {}, "mine": {"iron": 20}, "forge": {}, **extra},
                   claims={"mine": 1200})
 
 
@@ -23,30 +23,46 @@ class CapacityTests(unittest.TestCase):
                 coin_limit(*args)
 
     def test_strength_expiry_and_reward_overflow(self):
-        book = setup_ledger()
-        reward = ("reward", "vault", "purse", 500, coin_limit(100, 60), "stash")
+        book = setup_ledger(employer={"coin": 600})
+        reward = ("reward", "employer", "purse", 500, coin_limit(100, 60), "stash")
         self.assertTrue(receive_cash(book, *reward))
         self.assertEqual((book.balance("purse"), book.balance("stash")), (400, 150))
         # Strength expires. The purse stays overburdened and the next payment
         # goes entirely to its owner's stash.
         limit = coin_limit(80, 60)
         self.assertGreater(book.balance("purse"), limit)
-        receive_cash(book, "bonus", "vault", "purse", 90, limit, "stash")
+        receive_cash(book, "bonus", "employer", "purse", 90, limit, "stash")
         book.post("spend", "payment", [("purse", "forge", "coin", 10)])
         book = Ledger.from_json(book.to_json())
         self.assertFalse(receive_cash(book, *reward))
         self.assertEqual((book.balance("purse"), book.balance("stash")), (390, 240))
-        self.assertEqual(book.total(), 1250)
+        self.assertEqual((book.total(), book.equity), (1850, 0))
         with self.assertRaises(ValueError):
-            receive_cash(book, "bonus", "vault", "purse", 90, 400, "stash")
+            receive_cash(book, "bonus", "employer", "purse", 90, 400, "stash")
 
     def test_unfunded_or_aliased_reward_is_atomic(self):
-        book = setup_ledger()
+        book = setup_ledger(employer={"coin": 600})
         before = book.to_json()
-        for amount, stash in [(1201, "stash"), (100, "purse"), (1, "missing"), (True, "stash")]:
+        for amount, stash in [(601, "stash"), (100, "purse"), (1, "missing"), (True, "stash")]:
             with self.subTest(amount=amount, stash=stash), self.assertRaises(ValueError):
-                receive_cash(book, "reward", "vault", "purse", amount, 100, stash)
+                receive_cash(book, "reward", "employer", "purse", amount, 100, stash)
             self.assertEqual(book.to_json(), before)
+
+    def test_receipt_cannot_move_vault_cash_without_an_account_entry(self):
+        book = setup_ledger(employer={"coin": 600})
+        before = book.to_json()
+        for source, holder, stash, reason in (("vault", "purse", "stash", "vault cash"),
+                                              ("employer", "vault", "stash", "vault cash"),
+                                              ("employer", "purse", "vault", "personal stash")):
+            with self.subTest(source=source, holder=holder), self.assertRaisesRegex(ValueError, reason):
+                receive_cash(book, "receipt", source, holder, 100, 1300, stash)
+            self.assertEqual(book.to_json(), before)
+        receive_cash(book, "receipt", "employer", "purse", 100, 1300, "stash")
+        saved = json.loads(book.to_json())
+        saved["events"][0].update(transfers=[["vault", "purse", "coin", 100]],
+                                  note=json.dumps(["vault", "purse", 100, 1300, "stash"]))
+        with self.assertRaisesRegex(ValueError, "vault cash"):
+            Ledger.from_json(json.dumps(saved))
 
 
 class ShipmentTests(unittest.TestCase):
@@ -105,17 +121,32 @@ class ShipmentTests(unittest.TestCase):
         self.assertEqual((book.balance("stash"), book.balance("thief")), (0, 400))
 
     def test_wait_and_step_agree_including_ties(self):
-        book = self.book
+        book = setup_ledger(mule={})
         dispatch(book, *self.cash)
         book.advance_to(2)
         dispatch(book, "another", "mine", "cart", "forge", "iron", 1, 1, 6)
+        dispatch(book, "a mule", "mine", "mule", "forge", "iron", 1, 1, 7)
         stepped = Ledger.from_json(book.to_json())
         for hour in range(3, 25):
             advance_shipments(stepped, hour)
         advance_shipments(book, 24)
         self.assertEqual(stepped.to_json(), book.to_json())
-        self.assertEqual([(e["hour"], e["note"]) for e in book.events[-2:]],
-                         [(8, "another"), (8, "first")])
+        self.assertEqual([(e["hour"], e["note"]) for e in book.events[-3:]],
+                         [(8, "another"), (8, "first"), (9, "a mule")])
+
+    def test_freight_stays_on_the_road_while_a_schedule_holds_the_clock(self):
+        book = self.book
+        dispatch(book, *self.cash)
+        before = book.to_json()
+        # The load is due at 8. A wait that must stop short of 24 cannot deliver it on the way.
+        for limit in (0, 8, 23):
+            book.limit_clock(limit)
+            with self.subTest(limit=limit), self.assertRaisesRegex(ValueError, "schedule"):
+                advance_shipments(book, 24)
+            self.assertEqual(book.to_json(), before)
+        book.limit_clock(24)
+        advance_shipments(book, 24)
+        self.assertEqual((book.balance("wagon"), book.balance("stash")), (0, 400))
 
     def test_invalid_or_conflicting_routes_do_not_move_goods(self):
         book = self.book

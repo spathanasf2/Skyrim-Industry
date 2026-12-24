@@ -78,11 +78,12 @@ def month(case, response):
                                   if not t.arrived and t.asset == "coin"))
         days.append(row)
     # Journal rows come from this exact timeline, including the payment side of each sale.
+    # A day closes at midnight, so freight arriving then is listed at 24:00 on that day.
     for event in book.events:
-        row = days[event["hour"] // 24]
+        index = max(0, event["hour"] - 1) // 24
         if event["transfers"] or event["craft"]:
-            row.setdefault("journal", []).append([event["hour"] % 24, event["kind"],
-                                                  event["transfers"], event["craft"]])
+            days[index].setdefault("journal", []).append([event["hour"] - 24 * index, event["kind"],
+                                                          event["transfers"], event["craft"]])
     return days
 
 

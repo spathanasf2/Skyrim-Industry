@@ -13,7 +13,7 @@ The current task is in [STATUS.md](STATUS.md). The first release plan below foll
 
 ## First playable release · Payday in Whiterun
 
-The [offline trial](PILOT.md) now exercises the economic rules behind M0–M5. It is a reference for the game adapter. The live C2 baseline and playable milestones remain open.
+The [offline trial](PILOT.md) exercises the economic rules behind M0–M5. The [M0 counter](../integration/README.md) has compiled locally. The live C2 baseline and playable milestones remain open.
 
 **The bet** — A theft in one building can change the price and availability of swords across town. A player who understands the connection can avert the shortage, exploit it, or earn a living fixing it.
 
@@ -72,6 +72,8 @@ The rescue deposit creates a new 200-septim claim on the bank. It restores liqui
 - Make every economic change observable through an ordinary interaction. Keep detailed event logs available for debugging.
 
 ## Expansion order after the pilot
+
+The [markets](MARKETS.md), [banking](BANKING.md) and [freight and timber](CORRIDOR.md) experiments test the economic choices below with synthetic holdings. The player-owned branch uses its own example books. The iron, freight and timber models share a clock and physical stocks. Region names, world locations, balance and release scope still need playtesting.
 
 | Release | New choice | Proof that it earns its place |
 | --- | --- | --- |

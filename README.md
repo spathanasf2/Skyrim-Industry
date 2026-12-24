@@ -4,20 +4,30 @@ What happens at the forge three days after the local bank is robbed?
 
 Skyrim Industry is a planned PC Skyrim economy mod. A mine needs cash for payroll. If the bank cannot supply it, shifts stop, the smith draws down stored iron and a buyer may miss a sword delivery. A player can carry in cash, deliver iron, profit from the shortage or avert it entirely.
 
-**Stage** · The isolated gem test passes and a 30-day economy model is ready to try. Skyrim integration is still ahead. The read-only census covers merchant inventories, loot paths, goods, recipes and selected economic settings. The [C2 playtest guide](docs/C2_PLAYTEST.md) covers the ongoing live merchant observations.
+**Stage** · The isolated gem test passes. The first [Skyrim SE test counter](integration/README.md) has compiled locally and awaits its first disposable-profile trial. The broader economy runs offline. The [C2 playtest guide](docs/C2_PLAYTEST.md) covers ongoing live merchant observations. Keep the unmodified merchant trials separate from counter testing.
 
 ## Try the economy offline
 
 Use Python 3.10 or later with the standard library. The trials use invented holdings and have no game dependency.
 
 ```powershell
+python -B workshop.py
 python -B pilot.py
 python -B pilot.py --html build/Payday.html
 ```
 
+Open `build/Industry.html` to try five decisions. As the bank owner, start with the 300-coin loan and choose **Recall the loan**. Try lending 110 and then 111. The other tabs explore transfers, rival suppliers, insurance and timber. The page embeds the results of local simulations and requires no server.
+
 Open the generated `build/Payday.html` locally. Start on day three and try **Sell 20 iron on day 3**. Then delay it until day five. Inspect the buyer’s backlog and the price the smith offers. The [pilot guide](docs/PILOT.md) explains the assumptions and how to reproduce the counter experiment. The text report also supports `--json`.
 
 Run `python -B trade.py` to follow one gem and 770 septims through a sale, wait, reload and resale. The [custody experiment](docs/STATUS.md#c3-and-the-custody-counter) tests deposits, withdrawals, bank purchases, carrying limits and freight.
+
+| Experiment | Text command | Notes |
+| --- | --- | --- |
+| Imports and uncontracted cargo | `python -B markets.py` and `python -B speculation.py` | [Orders and prices](docs/MARKETS.md) |
+| Rival banks and a player-owned branch | `python -B banking.py` | [Accounts and lending](docs/BANKING.md) |
+| Wagons, underwriting, timber and military demand | `python -B corridor.py` | [Funding and supplies](docs/CORRIDOR.md) |
+| Reproducible scenario sweep | `python -B stress.py` | [Coverage](docs/CORRIDOR.md#reproducible-stress-checks) |
 
 ## Map installed currency sources
 

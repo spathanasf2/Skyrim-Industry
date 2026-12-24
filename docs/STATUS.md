@@ -2,6 +2,17 @@
 
 **The 48-hour visit has entry and menu evidence only.** Preserve Save 5 for the purchase, Save 4 for the sale, Save 3 for the untouched shop, Save 2 for the outdoor root and Save 1 for the Helgen exit.
 
+## Counter save comparison
+
+The [read-only comparison](../integration/SAVES.md) checks three explicit manual slots in a disposable `SI_M0` directory. It compares signed changes for the player only. Record the visible claim and vault separately. **Synthetic only.** All 36 focused tests passed twice, including compressed and uncompressed input, incorrect legs with a matching net, unknown fields, changed files and mismatched profiles. No operator trial or real save was used in this pass.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest tests.test_counter_saves tests.test_c2_save -q
+    if ($LASTEXITCODE) { throw 'Focused tests failed' }
+}
+```
+
 ## Current checkpoint
 
 The local [M0 package](#m0-test-build) is ready for a separate disposable-profile test. It has never been activated here. The live [Riverwood replay](#next-action) comes first. The other milestones have offline experiments through 0.6. Their results are model behavior, with no claim of in-game coverage.

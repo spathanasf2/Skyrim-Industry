@@ -73,14 +73,18 @@ def _plugins(stream, order):
     saved = full + light
     if stream.tell() != 5 + size or len(set(saved)) != len(saved):
         raise ValueError("malformed plugin table")
+    core_slots = [index for index, (name, master) in enumerate(zip(full, CORE))
+                  if name == master.casefold()]
+    if order is None:
+        # The M0 reader compares these groups privately across its disposable saves.
+        # Lacking an installed order must never imply a match to the stock profile.
+        return dict(full=len(full), light=len(light), same_plugins=None, same_order=None,
+                    core_slots=core_slots, plugin_groups=(tuple(full), tuple(light)))
     expected = [path.name.casefold() for path in order]
     same = set(expected) == set(saved)
     # An ESS stores separate full and light indices. Their interleaving is lost.
     rank = {name: i for i, name in enumerate(expected)}
     ordered = same and all(group == sorted(group, key=rank.__getitem__) for group in (full, light))
-    # Only resolve full slots matching the installed core masters at the same index.
-    core_slots = [index for index, (name, master) in enumerate(zip(full, CORE))
-                  if name == master.casefold()]
     return dict(full=len(full), light=len(light), same_plugins=same, same_order=ordered,
                 core_slots=core_slots)
 
@@ -305,7 +309,7 @@ def inspect_save(stream, order, *, inventory=False, placement=None):
     _read(source, 60)
     if not source.tell() <= start - base <= end - base <= ids_at - base < len(body):
         raise ValueError("invalid save table offsets")
-    clock_supported = (report["same_order"] and 0 in report["core_slots"]
+    clock_supported = ((order is None or report["same_order"]) and 0 in report["core_slots"]
                        and source.tell() <= table1 - base < table2 - base <= start - base)
     source.seek(ids_at - base)
     ids = _read(source, 4 * _unpack(source, "I")[0])

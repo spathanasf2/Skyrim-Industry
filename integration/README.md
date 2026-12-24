@@ -4,7 +4,7 @@ This local prototype tests whether a single account and two real inventories fol
 
 ## Operator trial
 
-Use only a prepared, disposable profile with the test package active and a separate save directory. Keep the vanilla census slots and ordinary saves untouched. The example below assumes a starting purse of 251. Any purse of at least 100 works. Record your own starting count.
+Use only a prepared, disposable profile with the test package active and its own `SI_M0` save directory. Keep the vanilla census slots and ordinary saves untouched. The example below assumes a starting purse of 251. Any purse of at least 100 works. Record your own starting count.
 
 1. Run `startquest SICounter` once. Close the console briefly to let the quest start. Run `cqf SICounter OpenCounter` and close the console to use the menu. Choose **Cancel** to check the opening values. Make a fresh manual save A.
 2. Reopen with `cqf SICounter OpenCounter`. **Deposit 100** and record the receipt, including the last transfer day. After dismissing it, make a new manual save B. Quit to desktop.
@@ -20,6 +20,8 @@ Use only a prepared, disposable profile with the test package active and a separ
 | Reload A | 251 | 0 | 0 | None |
 
 Stop on a missing menu, unexpected change or halted counter. Record the last visible values and return to a known good disposable save. Avoid saving mid-transfer. Do not reset the quest, use console gold adjustments or remove the plugin from a save to recover the account.
+
+**Minimal report.** Keep the three manual slot numbers, say whether the visible vault and claim matched each row, and note any discrepancy or unexpected retry. After closing Skyrim, the [read-only comparison](SAVES.md) can check supported player gold adjustments and game times. It cannot observe the menu, the vault, or the reload itself.
 
 ## Local preparation
 

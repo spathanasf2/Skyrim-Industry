@@ -1,10 +1,40 @@
 # Current work | Riverwood, the test counter and regional trade
 
-**The 48-hour replay captured a merchant stock change.** Preserve Save 8 as the replay endpoint, Saves 6 and 7 for the 24-hour visit, Save 5 for the purchase, Save 4 for the sale, Save 3 for the untouched shop, Save 2 for the outdoor root and Save 1 for the Helgen exit.
+**Lucan kept the 31 septims with Respawns off in one paired replay.** Merchandise still changed in both runs. Preserve the vanilla C2 slots separately. Save 8 is the replay endpoint, Saves 6 and 7 cover the 24-hour visit, Save 5 the purchase, Save 4 the sale, Save 3 the untouched shop, Save 2 the outdoor root and Save 1 the Helgen exit.
+
+## Live Riverwood comparison
+
+**In game.** Both [disposable profiles](../integration/RIVERWOOD.md) loaded byte-identical copies of the preserved Autosave 2 from 48.173 game hours after the purchase. The player opened barter once per run and saw one plain Iron Dagger in both. Lucan displayed **790 gold in Control** and **821 in Hold**. Each profile has its own manual Save 1. Preserve both alongside the private entry copies. After exit, both temporary ESPs were absent and the original plugin list and display preferences matched their backups byte for byte.
+
+**Extracted from the saves.** Each endpoint listed its expected test ESP. At 0.061 game hours after entry, Control had lost all 31 from the chest (781 → 750). At 0.049 hours, Hold still had 781. All 29 player entries and eight personal purse entries matched the entry in both runs. The loose shop dagger remained deleted. The displayed budget and saved chest balance measure different things.
+
+Chest inventory changed from 43 saved rows including gold to 47 in Control and 46 in Hold. Six rows matched exactly in Control and eight in Hold, including Hold's gold row. Clearing Respawns preserved the receipt on this visit while most merchandise changed. The source of the goods and the effect on subsequent visits remain unknown.
+
+**Verification.** The 18 focused tests passed twice and both local packages verified against 80 stock inputs. Two reads of the live saves matched with empty issue lists, `gold_result = control_lost_gold_hold_stable` and `result = both_changed`. Run from the checkout with the private trial files present.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest tests.test_riverwood_plugin tests.test_riverwood_results -q
+    if ($LASTEXITCODE) { throw 'Focused tests failed' }
+}
+python -B riverwood_plugin.py --verify-only
+if ($LASTEXITCODE) { throw 'Package check failed' }
+$game=(Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim Special Edition').'Installed Path'
+$dataDir=Join-Path $game 'Data'
+$root=Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Skyrim Special Edition'
+$entryDir = Join-Path $PWD '.local/Riverwood/SI_C2'
+$controlDir = Join-Path $root 'SI_RiverwoodControl'
+$holdDir = Join-Path $root 'SI_RiverwoodHold'
+$first = python -B riverwood_results.py $dataDir $entryDir Autosave2 $controlDir Save1 $holdDir Save1 --since Save5
+if ($LASTEXITCODE) { $first; throw 'Incomplete trial' }
+$second = python -B riverwood_results.py $dataDir $entryDir Autosave2 $controlDir Save1 $holdDir Save1 --since Save5
+if ($LASTEXITCODE -or ($first -join "`n") -cne ($second -join "`n")) {throw 'Unstable trial'}
+$first
+```
 
 ## Riverwood respawn test
 
-**Local build, no game deployment.** The [paired trial](../integration/RIVERWOOD.md) produced two verified archives under `build/riverwood_test`. Each contains one ESP that overrides only Riverwood Trader's shared merchant chest. One keeps the stock setting, the other clears the Respawns flag. The ESP payloads differ by one bit. Both keep the two-day vendor setting and all 26 Update.esm inventory entries. Each uses the same plain label for the chest because the original name is localized. Disposable profiles separate from M0 and C2 still need setup. Neither ESP has been installed, activated or tested in Skyrim.
+**Local build.** The [paired trial](../integration/RIVERWOOD.md) produced two verified archives under `build/riverwood_test`. Each contains one ESP that overrides only Riverwood Trader's shared merchant chest. One keeps the stock setting, the other clears the Respawns flag. The ESP payloads differ by one bit. Both keep the two-day vendor setting and all 26 Update.esm inventory entries. Each uses the same plain label for the chest because the original name is localized.
 
 **Installed inputs and private evidence.** On Skyrim SE 1.7.104.0 the 80-file selection resolved one placement and two vendor faction links. Both packages rebuilt byte for byte, then passed a separate readback. The entry helper matched the original watch capture and preserved Save 5 and Autosave 2 in `.local/Riverwood/SI_C2` before slot rotation. A second run verified both private copies against their originals. Keep the private directory out of builds and version control. Use the last command only with the original input slots and private capture still available.
 
@@ -28,7 +58,7 @@ python -B riverwood_seed.py $testDir $dataDir $entry
 if ($LASTEXITCODE) { throw 'Private copy failed' }
 ```
 
-**Synthetic evidence.** All 36 targeted tests passed twice. The result checker tests chest gold and all decoded stock separately. It rejects a changed purchase baseline, missing gold, ambiguous slots, mismatched plugin groups and invalid timings. One profile can retain the money while other inventory entries change. No live outcomes have been supplied for this comparison.
+**Synthetic evidence.** All 36 targeted tests passed twice. The result checker tests chest gold and all decoded stock separately. It rejects a changed purchase baseline, missing gold, ambiguous slots, mismatched plugin groups and invalid timings. One profile can retain the money while other inventory entries change.
 
 ```powershell
 1..2 | ForEach-Object {
@@ -116,7 +146,7 @@ $after.placed_item.state.deleted
 
 ## Latest verification
 
-All 307 local tests passed twice. In a clean source copy the suite passed twice with 12 optional checks skipped (compiled counter, package and LZ4). All three standalone reports regenerated identically there. Use the discovery and report commands below. Browser layout and live plugin behavior remain unverified.
+All 307 local tests passed twice. In a clean source copy the suite passed twice with 12 optional checks skipped (compiled counter, package and LZ4). All three standalone reports regenerated identically there. Use the discovery and report commands below. Browser layout and live M0 counter behavior remain unverified.
 
 ### Earlier standalone report verification
 
@@ -311,7 +341,7 @@ The Town comparison needs a clearer explanation before another feedback session.
 
 The next vanilla control can use the preserved entry. Remain inside for about five game minutes without speaking to Lucan, opening barter or handling goods. Make a fresh manual save. Compare it with entry and Save 8, keeping the two paths separate. A change without barter would show that opening the menu was unnecessary on that path. A stable control would still leave dialogue and timing as possible causes. The independent 72-hour visit starts from Save 5. Other controls, sale revisits and the 30-day baseline remain open.
 
-For the [respawn experiment](../integration/RIVERWOOD.md), verify isolation of plugin activation, saves and autosaves first. Each branch loads a separate copy of the same entry and requires one barter opening and one new manual save. Do not repeat the wait. Compare the two endpoints with `riverwood_results.py`. A stable control cannot demonstrate that the other plugin preserved the proceeds.
+For the [respawn experiment](../integration/RIVERWOOD.md), prepare the reverse case from a copy of Save 4. Lucan paid the player three septims for a dagger. His displayed budget fell from 789 to 786 and the chest held 747. Adapt the purchase-specific checks for this sale before another paired visit. Check whether Control refills those three coins and whether Hold keeps the lower balance. Keep the original purchase trial intact.
 
 ## Earlier Payday checkpoint
 

@@ -6,7 +6,7 @@ Skyrim Industry is a planned PC Skyrim economy mod. A mine needs cash for payrol
 
 **Stage** · The isolated gem test passes. The first [Skyrim SE test counter](integration/README.md) has compiled locally and awaits its first disposable-profile trial. The broader economy runs offline. The [C2 playtest guide](docs/C2_PLAYTEST.md) covers ongoing live merchant observations. Keep the unmodified merchant trials separate from counter testing.
 
-**Riverwood experiment** · The linked shop chest lost 31 in saved gold between the two 48-hour replay checkpoints. [Two local test plugins](integration/RIVERWOOD.md) isolate the chest's respawn setting. Their behavior in Skyrim is unverified. Use separate disposable profiles and keep the vanilla census intact.
+**Riverwood experiment** · In a [paired 48-hour replay](integration/RIVERWOOD.md), Lucan kept the 31 septims from a dagger purchase when his shop chest's Respawns flag was off. His budget showed 821 with the flag off and 790 with it on. Merchandise changed in both runs. These plugins are for disposable profiles only.
 
 ## Try the economy offline
 

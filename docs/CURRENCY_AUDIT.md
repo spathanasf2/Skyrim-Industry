@@ -54,6 +54,12 @@ The [48-hour replay](STATUS.md#purchase-replay-at-48-hours) narrowed the change 
 
 The evidence is consistent with a vendor stock refresh. Loading, elapsed time, dialogue and barter are still possible triggers. The net loss of 31 from the tracked gold adjustments has no observed recipient. Do not treat it as a confirmed transfer or proof of destruction.
 
+### Riverwood Trader | Isolated chest experiment
+
+In the [paired plugin trial](STATUS.md#live-riverwood-comparison), two disposable profiles started from identical copies of the stock 48-hour entry. With Respawns on, the chest's saved gold fell from 781 to 750 and Lucan displayed 790. With Respawns off, the chest stayed at 781 and Lucan displayed 821. The player and Lucan's personal purse had unchanged saved entries in both runs.
+
+Both menus offered one plain Iron Dagger. Of the 42 original merchandise entries, six matched exactly in the control and seven with Respawns off. The loose dagger stayed deleted. This pair supports retention of the 31-septim receipt on one visit. It leaves the source of replacement stock, future refreshes and the behavior of a depleted till unresolved.
+
 ### Looking for the other side of the 31
 
 The [wider audit](../c2_gold.py) compared signed gold adjustments by the same stable reference ID and plugin groups across each pair. An absent gold row in a decoded inventory means zero saved adjustment. An absent inventory list leaves the holding unknown. The reader excludes generated references because their identities can be reused.

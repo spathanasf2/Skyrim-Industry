@@ -2,7 +2,16 @@
 
 In the [vanilla observation](../docs/CURRENCY_AUDIT.md#riverwood-trader--purchase-revisits), the player had spent 31 on a dagger. The merchant chest still had the extra 31 on entry two days later. After loading that entry and opening barter, the saved chest gold fell by 31 and most stock entries changed. We want the shop to keep its earnings until it pays someone.
 
-**Status** · Local test packages only. No live result for either plugin. Neither belongs in a normal playthrough.
+**First live result** · Lucan kept the 31 septims with Respawns off. Other merchandise changed in both runs. These packages remain local and experimental. Keep them out of normal playthroughs.
+
+Both runs loaded separate copies of the same 48-hour entry save and opened barter once. The player saw one plain Iron Dagger in each menu.
+
+| Chest setting | Lucan's displayed gold | Saved chest gold before → after | Unchanged merchandise entries out of 42 |
+| --- | ---: | ---: | ---: |
+| Control, Respawns on | 790 | 781 → 750 | 6 |
+| Hold, Respawns off | 821 | 781 → 781 | 7 |
+
+The displayed budget includes gold outside the chest. Do not add these readings together. The [saved evidence](../docs/STATUS.md#live-riverwood-comparison) covers one visit per setting. Whether a shop that paid out coins also keeps its lower balance remains open.
 
 ## What changes
 
@@ -15,7 +24,7 @@ Both archives are generated under `build/riverwood_test`. Each contains one ESP 
 
 Both override only `MerchantRiverwoodTraderChest` (00078C0C). They keep the winning Update.esm bounds, model references, record flags, weight and 26 starting inventory entries, including the corrected investor count of one. Both use the same plain label, “Riverwood Trader stock”, because the winning localized name is an index into a different plugin's string table. No faction links, placed references, cell settings or global vendor timers change. The chest has one placement (00078C0B) shared by two vendor factions. This test affects that shared shop, including anyone else using its stock.
 
-The vendor system may refill a chest independently of this flag. Clearing it could also stop ordinary replenishment. Even success on this one visit would leave subsequent legitimate purchasing and supply to implement. Neither plugin adds coins back, grants stock or rewrites an existing save.
+Clearing the flag did not preserve the rest of the stock on this visit. We still need to trace how replacement goods enter the shop and who pays for them. Neither plugin adds coins back, grants stock or rewrites an existing save.
 
 ## Prepare privately
 
@@ -35,11 +44,11 @@ The two visits need no extra 48-hour wait. If both arms behave identically, a me
 
 ## Read the outcome
 
-Use the actual isolated endpoint directories, ending in `SI_RiverwoodControl` and `SI_RiverwoodHold`. Substitute the two actual manual slot numbers. The following names are examples.
+Use the actual isolated endpoint directories, ending in `SI_RiverwoodControl` and `SI_RiverwoodHold`. The first trial used a separate Save 1 in each. The [reproduction commands](../docs/STATUS.md#live-riverwood-comparison) include the directory setup.
 
 ```powershell
 $entryDir = Join-Path $PWD '.local/Riverwood/SI_C2'
-python -B riverwood_results.py $dataDir $entryDir Autosave2 $controlDir Save8 $holdDir Save9 --since Save5
+python -B riverwood_results.py $dataDir $entryDir Autosave2 $controlDir Save1 $holdDir Save1 --since Save5
 ```
 
 Read the chest's signed gold changes separately from the stock lists. A useful result would have all of the following.

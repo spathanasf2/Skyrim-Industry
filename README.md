@@ -6,6 +6,10 @@ Skyrim Industry is a planned PC Skyrim economy mod. A mine needs cash for payrol
 
 **Stage** · The read-only census covers merchant inventories, loot paths, goods, recipes and selected economic settings. The [C2 playtest guide](docs/C2_PLAYTEST.md) explains how to skip the opening sequence on a test character and record the first live merchant observations.
 
+## Try the economy offline
+
+Use Python 3.10 or later with the standard library. Run `python -B trade.py` to watch one gem and 770 septims through a sale, wait, reload and resale. The [custody experiment](docs/STATUS.md#c3-and-the-custody-counter) also tests deposits, withdrawals, bank purchases, carrying limits and freight. These trials use invented holdings and have no game dependency.
+
 ## Map installed currency sources
 
 Use Python 3.10 or later and the standard library. For a registered Skyrim Special Edition installation, run these commands from the project root in PowerShell.

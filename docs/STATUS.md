@@ -6,6 +6,24 @@
 
 The shortest useful live check is a post-barter save. If the original purchase revisit's **Autosave 2** is still the matching 48.173-hour shop entry, load it, open Lucan's barter once, note the budget, close without trading and make one new manual save. Label this a replay from entry. Otherwise repeat from Save 5. Preserve the original trial as incomplete. The independent 72-hour visit, remaining controls, sale revisits and 30-day game baseline are still open.
 
+## C3 and the custody counter
+
+**Synthetic evidence.** C3 passes in isolation. A player with 20 sells a gem for 200 to a shop holding 750. The player ends with 220, the merchant with 550 and the gem. A 72-hour wait, reload and repeated decision leave both unchanged. An explicit resale restores the opening balances once. Refusing a low till, declining, cancelling and loading the earlier save preserve their respective starting inventories. A separately accepted offer can include goods. Selling above a purse limit can route the excess into a specified stash in the same posting.
+
+The separate fully backed counter starts with 500 physical coins across the player and employer. Fresh processes deposited 100, waited 72 hours, withdrew 100, retried the withdrawal and reopened the earlier slot. The earlier balance survived. A direct purchase from the account also succeeded with a purse limit of 30. A 60-coin theft left the original 100 claim outstanding and blocked full withdrawal until recovery. Cargo could neither serve as vault cash nor fund a purchase before arrival. Invalid saved sale legs and missing deposit claims fail on load.
+
+All 32 focused tests passed twice. The commands run from the repository root with Python 3.10 or later. The CLI test uses disposable synthetic JSON slots. No game save is involved.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest tests.test_ledger tests.test_trade tests.test_counter tests.test_logistics -q
+    if ($LASTEXITCODE) { throw 'Tests failed' }
+}
+python -B trade.py
+```
+
+These M0 and M1 mechanisms still need an in-game clock, counter and save adapter. Keep the loan stress test on its own ledger.
+
 ## Purchase revisit at 48 hours
 
 **Observed in game.** From Save 5 the operator waited outside twice for 24 hours and opened barter once without trading. Lucan displayed 790, down 31 from 821 after purchase and at 24 hours. The player had 251. One plain Iron Dagger was offered at 31. The character was famished and weary and briefly walked behind the counter. The display stayed stable. Sensitive controls prevented the post-barter save. The session logs later reported removal of the temporary override and restoration of the fullscreen flag.

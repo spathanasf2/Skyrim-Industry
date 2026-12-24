@@ -60,6 +60,8 @@ In the [paired plugin trial](STATUS.md#live-riverwood-comparison), two disposabl
 
 Both menus offered one plain Iron Dagger. Of the 42 original merchandise entries, six matched exactly in the control and seven with Respawns off. The loose dagger stayed deleted. This pair supports retention of the 31-septim receipt on one visit. It leaves the source of replacement stock, future refreshes and the behavior of a depleted till unresolved.
 
+**Correction, read from the game program and not yet seen in play.** [Barter itself triggers the reset](../integration/RIVERWOOD.md#what-the-game-does-when-barter-opens), and the first barter after every launch always does. The purchase and the 24-hour visit shared one game process. The 48-hour visit and both replays each had a new one. The table above therefore cannot separate “two days passed” from “the game was restarted”. The missing 31 were most likely destroyed when the chest was emptied and refilled. That fits the search below, which found no matching gain anywhere.
+
 ### Looking for the other side of the 31
 
 The [wider audit](../c2_gold.py) compared signed gold adjustments by the same stable reference ID and plugin groups across each pair. An absent gold row in a decoded inventory means zero saved adjustment. An absent inventory list leaves the holding unknown. The reader excludes generated references because their identities can be reused.

@@ -13,7 +13,21 @@ Both runs loaded separate copies of the same 48-hour entry save and opened barte
 
 The displayed budget includes gold outside the chest. Do not add these readings together. The [saved evidence](../docs/STATUS.md#live-riverwood-comparison) covers one visit per setting. Whether a shop that paid out coins also keeps its lower balance remains open.
 
+## What the game does when barter opens
+
+**Read from the installed game program, 1.7.104.0. Not yet observed in play.** Opening the barter menu is what resets a merchant chest. For each vendor faction the game remembers the day of the last reset. If it remembers none, or the day number has risen by two or more, it resets the chest just before listing the stock.
+
+- **A restart forces a reset.** The remembered day appears never to reach the save. The first barter with each vendor faction after every launch therefore resets the chest, even without waiting. The 48-hour purchase visit and both replays above each began with a new launch. They cannot show that the two days mattered.
+- **Respawns picks the kind of reset. It does not prevent one.** With the setting on, the chest is emptied and refilled from its record. With it off, only entries rolled from random lists are replaced.
+- **The chest's 750 comes from a random list.** The 31 from the dagger were loose coins, so Hold kept them. The three coins Lucan paid out came off the 750, so a new roll should bring them back.
+
+A chest with Respawns on also refills when its cell resets, after about ten days away, with no barter at all.
+
+This is why the [Whiterun branch](README.md) uses containers of its own. They hold plain coin and goods, contain no random lists and never respawn.
+
 ## Reverse test after Lucan pays the player
+
+**Optional now, with a new prediction.** Expect 747 to become 750 in Control *and* in Hold. The label `control_refilled_hold_stable` should not appear. If Hold stays at 747, the reading above is wrong. No other work waits for this result.
 
 The [original sale](../docs/STATUS.md#iron-dagger-sale) left Lucan with 786 displayed gold and 747 in the chest. The chest gained one Iron Dagger. The loose shop dagger was still present. This test asks whether the three coins Lucan paid stay gone when merchandise changes.
 
@@ -44,7 +58,7 @@ Both archives are generated under `build/riverwood_test`. Each contains one ESP 
 
 Both override only `MerchantRiverwoodTraderChest` (00078C0C). They keep the winning Update.esm bounds, model references, record flags, weight and 26 starting inventory entries, including the corrected investor count of one. Both use the same plain label, “Riverwood Trader stock”, because the winning localized name is an index into a different plugin's string table. No faction links, placed references, cell settings or global vendor timers change. The chest has one placement (00078C0B) shared by two vendor factions. This test affects that shared shop, including anyone else using its stock.
 
-Clearing the flag did not preserve the rest of the stock on this visit. We still need to trace how replacement goods enter the shop and who pays for them. Neither plugin adds coins back, grants stock or rewrites an existing save.
+Clearing the flag did not preserve the rest of the stock on this visit. [Barter rolls the random lists again](#what-the-game-does-when-barter-opens) and nobody pays for the new goods. Neither plugin adds coins back, grants stock or rewrites an existing save.
 
 ## Prepare privately
 
@@ -60,7 +74,7 @@ Use a separate disposable mod profile for each branch. Confirm that plugin activ
 2. Load the Riverwood Trader entry explicitly. Open Lucan's barter once. Record his displayed gold and plain Iron Dagger count. Close without buying, selling or moving anything.
 3. Make one fresh manual save inside the shop within one game hour. Quit to desktop. Keep the manual slot and readings with that branch. Stop on a profile mismatch, missing content warning or unexpected character.
 
-The two visits need no extra 48-hour wait. If both arms behave identically, a merchant timer or state already stored at initialization may dominate. A later test from before the first shop visit can distinguish existing-save behavior from a new setup.
+The two visits need no extra 48-hour wait, because each new launch resets the chest at the first barter.
 
 ## Read the outcome
 

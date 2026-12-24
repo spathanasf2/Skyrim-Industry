@@ -1,7 +1,8 @@
 """A small simulated Skyrim, so that compiled scripts can be tested without starting the game.
 
 It has forms, inventories, menus, clocks, timers, logs and saves, but only the engine
-functions that our scripts use. Any other call is a Fault, never a guess. A function also
+functions that our scripts use and a few more that such scripts often need. Any other call
+is a Fault, never a guess. A function also
 refuses what we do not know the game's answer to, such as starting a stopped quest again.
 
     game = FakeGame([teller, branch])                       # pex.Script objects

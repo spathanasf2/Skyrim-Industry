@@ -6,6 +6,25 @@
 
 The shortest useful live check is a post-barter save. If the original purchase revisit's **Autosave 2** is still the matching 48.173-hour shop entry, load it, open Lucan's barter once, note the budget, close without trading and make one new manual save. Label this a replay from entry. Otherwise repeat from Save 5. Preserve the original trial as incomplete. The independent 72-hour visit, remaining controls, sale revisits and 30-day game baseline are still open.
 
+## Payroll, freight and the trading month
+
+**Synthetic evidence.** The [offline pilot](PILOT.md) exercises the M2–M5 economic rules. The loan book is separate from the custody trial. Neither the live census nor an in-game pilot is complete. All 25 focused tests passed twice. The [counter walkthrough](PILOT.md#try-separate-saves-at-the-counter) also succeeded across separate processes.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest tests.test_payday tests.test_heist tests.test_month tests.test_stash -q
+    if ($LASTEXITCODE) { throw 'Trial failed' }
+}
+python -B heist.py --loads 1
+python -B heist.py --wagon --intercept 200
+python -B stash.py
+```
+
+- A normal month delivers 150 swords. Removing 400 leaves day-one payroll intact. Taking 800 leaves 400 in the vault against a 600 payroll. Output runs 5, 5, 0, 5 over four days. A 600 loan repayment reopens the mine on day four. The buyer receives 145 in a month. A legitimate 800 withdrawal has the same effect on production with different claims and equity.
+- A 200 deposit before payroll saves the first shift. A recovery of 200 by 08:00 on day three saves that day's shift. Losing one in transit or arriving at 09:00 misses the deadline. Selling 20 iron on day three can save the order independently. Waiting until day five restores the buffer and bid but leaves five swords overdue.
+- The hired wagon paid a driver 10 and lost 200 to a bandit from an 800 load. The remaining 590 arrived once after reload. A month with a separate recovery shipment gave identical journals across a long wait, day steps and irregular advances with four reloads. Physical supply stayed at 10,400 coins and 360 iron units including swords.
+- The roadside trial recovered 18 of 20 from one clue, versus 20 in thirteen searches. No unearned restock occurred after a 720-hour wait and reload. Timings, placements and economy inputs are invented.
+
 ## C3 and the custody counter
 
 **Synthetic evidence.** C3 passes in isolation. A player with 20 sells a gem for 200 to a shop holding 750. The player ends with 220, the merchant with 550 and the gem. A 72-hour wait, reload and repeated decision leave both unchanged. An explicit resale restores the opening balances once. Refusing a low till, declining, cancelling and loading the earlier save preserve their respective starting inventories. A separately accepted offer can include goods. Selling above a purse limit can route the excess into a specified stash in the same posting.

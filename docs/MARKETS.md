@@ -60,3 +60,14 @@ Shipment IDs use the departure day, as in `iron:1`, `return:1` and `sword:3`. Th
 Run `python -B speculation.py` and `python -B -m unittest tests.test_speculation -q`. A separate synthetic trial buys ten iron for 130 at hour zero, pays 25 for a one-off wagon and picks a sale hour in advance. The forge reserves no money. It will buy only what it can afford and hold up to 30 iron. Unsold iron stays in the player's town stall.
 
 Selling at arrival, hour 14, loses five coins at a bid of 15. After the first shift consumes iron at hour 18, the bid reaches 20 and a sale earns 45. Waiting until hour 42 earns the same amount if the shortage lasts. If another courier sells 20 iron to the forge at noon on day two, the bid falls to 15 and the same wait loses five. Each result includes the six-hour return trip for the proceeds.
+
+## Inspect a stockpile after reopening
+
+```powershell
+python -B -c "from markets import TwoMarkets; run = TwoMarkets(halt_days=range(1, 9)); run.advance_to(720); r = run.report(); print(r['market_holdings']['mine'], r['buyer_swords'], r['backlog'])"
+python -B -m unittest tests.test_markets tests.test_speculation -q
+```
+
+An eight-day delivery stoppage leaves 80 iron at the local mine. Once the road reopens, the mine adds ten each paid day and delivers at most ten. The stockpile stays at 80 through day 30, while the buyer receives 140 swords and still needs ten. The rival smith has 250 in sales at the town stall and 230 left at the pit. Those are separate purses.
+
+`market_holdings` lists physical inventories at the businesses, staging areas and carriers. The bank accounts are reported separately. For a spot load, `Speculation.report()` also gives `spot_status` and the quantity still at the stall. A full forge can refuse a load that then remains unsold all month. The last possible spot sale is at hour 714, allowing receipts to arrive at hour 720. The tests check that stolen goods, unsold goods and cash still in transit remain in their respective holdings across reloads.

@@ -73,7 +73,7 @@ The rescue deposit creates a new 200-septim claim on the bank. It restores liqui
 
 ## Expansion order after the pilot
 
-The [markets](MARKETS.md), [banking](BANKING.md) and [freight and timber](CORRIDOR.md) experiments test the economic choices below with synthetic holdings. The player-owned branch uses its own example books. The iron, freight and timber models share a clock and physical stocks. Region names, world locations, balance and release scope still need playtesting.
+The [markets](MARKETS.md), [banking](BANKING.md) and [freight and timber](CORRIDOR.md) experiments test the economic choices below with synthetic holdings. The [joint month](TOWN.md) lets the player's bank fund the same mine that supplies the forge. The earlier benchmarks remain available independently. Region names, world locations, balance and release scope still need playtesting.
 
 | Release | New choice | Proof that it earns its place |
 | --- | --- | --- |

@@ -41,7 +41,52 @@ class SpeculationTests(unittest.TestCase):
         poor.ledger.post("expense", "expense", [("forge", "crew", "coin", 356)])
         poor.advance_to(14)
         self.assertEqual((poor.report()["unsold"], poor.report()["imports"]), (8, 2))
+        self.assertEqual(poor.report()["spot_status"], "partial sale")
         self.assertEqual((poor.ledger.balance("forge"), poor.ledger.balance("return_cart")), (14, 30))
+
+    def test_unsold_iron_and_total_loss_stay_distinct_to_month_end(self):
+        for lost, status, held in ((0, "forge full", 10), (4, "forge full", 6),
+                                   (10, "cargo lost", 0)):
+            with self.subTest(lost=lost):
+                run = Speculation(theft=0, sale_hour=14)
+                run.advance_to(13)
+                self.assertEqual(run.report()["spot_status"], "in transit")
+                if lost:
+                    run.raid("spot", "pass", lost)
+                run.advance_to(14)
+                run = Speculation.from_json(run.to_json())
+                run.advance_to(720)
+                r = run.report()
+                self.assertEqual((r["spot_status"], r["unsold"]), (status, held))
+                self.assertEqual(r["market_holdings"]["spot_stall"].get("iron", 0), held)
+                self.assertEqual(r["raiders"].get("iron", 0) + held, 10)
+                self.assertEqual((r["physical_coin"], r["physical_iron"]), (11200, 400))
+                self.assertEqual((r["imports"], r["player_profit"]), (0, -155))
+                self.assertNotIn("spot-return", run.ledger.shipments)
+
+    def test_last_sale_cash_returns_at_exact_cutoff_or_remains_with_raiders(self):
+        run = Speculation(sale_hour=714)
+        run.advance_to(713)
+        self.assertEqual(run.report()["spot_status"], "awaiting offer")
+        run.advance_to(719)
+        self.assertEqual(run.report()["returning_coin"], 200)
+        saved = run.to_json()
+        for loss in (0, 1, 199, 200):
+            with self.subTest(loss=loss):
+                branch = Speculation.from_json(saved)
+                if loss:
+                    branch.raid("spot-return", "last_hour", loss)
+                branch = Speculation.from_json(branch.to_json())
+                branch.advance_to(720)
+                r = branch.report()
+                self.assertEqual((r["spot_status"], r["returning_coin"]), ("sold", 0))
+                self.assertEqual(r["player_profit"] + r["raiders"].get("coin", 0), 45)
+                self.assertEqual((r["physical_coin"], r["physical_iron"]), (11200, 400))
+                final = branch.to_json()
+                with self.assertRaises(ValueError):
+                    branch.raid("spot-return", "late", 1)
+                branch.advance_to(720)
+                self.assertEqual(branch.to_json(), final)
 
     def test_replay_loss_in_transit_while_holding_and_on_return(self):
         run = Speculation()

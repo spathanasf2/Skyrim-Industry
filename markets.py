@@ -42,6 +42,7 @@ class TwoMarkets(Payday):
         super().__init__(theft=theft, withdrawal=withdrawal, halt_days=halt_days,
                          replacement_day=replacement_day,
                          extra_stock=stock)
+        self._market_holders = ("seam", "mine", "crew", "courier", "forge", "buyer", *sorted(stock))
         # The subclass constructor derives all other opening holdings and settings.
         self._plan = dict(theft=theft, withdrawal=withdrawal, halt_days=self._plan["halt_days"],
                           mode=mode, mine_stock=mine_stock, purse=purse, rival=rival,
@@ -89,7 +90,7 @@ class TwoMarkets(Payday):
         elif not funded:
             reason = "unfunded demand"
         elif stock < inputs:
-            reason = "pit empty"
+            reason = "pit empty" if not stock else "not enough iron for one sword"
         elif not count:
             reason = "insufficient working capital"
         elif margin < 0:
@@ -185,7 +186,8 @@ class TwoMarkets(Payday):
             order["lost"] = order["quantity"] - trip.remaining if trip else 0
             order["arrived"] = trip.remaining if trip and trip.arrived else 0
         coin = book.balance("player")
-        result.update(orders=orders, player_coin=coin, player_profit=coin - self._plan["purse"],
+        result.update(market_holdings={h: book.inventory(h) for h in self._market_holders},
+                      orders=orders, player_coin=coin, player_profit=coin - self._plan["purse"],
                       imports=sum(o["arrived"] for o in orders if o["asset"] == "iron")
                               - book.balance("iron_stall", "iron"),
                       rival_sold=sum(d.get("rival_sold", 0) for d in self._daily),

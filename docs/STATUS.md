@@ -2,6 +2,18 @@
 
 **The 48-hour visit has entry and menu evidence only.** Preserve Save 5 for the purchase, Save 4 for the sale, Save 3 for the untouched shop, Save 2 for the outdoor root and Save 1 for the Helgen exit.
 
+## Joint month
+
+**Synthetic evidence.** The [owner's bank and regional supply chain](TOWN.md) now share one physical ledger. All 79 related tests passed twice. All 15 report cases completed. After a recall at hour 57 the first wage payment funds just one day. The next block stalls with only 200 in receipts. An advance of 200 from the player raises deliveries from 15 to 145. The mine repays it at noon on day five. Stopping those sales keeps the full 200 outstanding. A separate courier test shows that a single lost coin can move day-two reserves from 400 to 399. In a total loss the bandit keeps 195 and Citadel retains its fee of five. No game or test profile access was needed.
+
+```powershell
+1..2 | ForEach-Object {
+    python -B -m unittest tests.test_banking tests.test_markets tests.test_speculation tests.test_payday tests.test_month tests.test_corridor tests.test_town -q
+    if ($LASTEXITCODE) { throw 'Focused tests failed' }
+}
+python -B town.py
+```
+
 ## Counter save comparison
 
 The [read-only comparison](../integration/SAVES.md) checks three explicit manual slots in a disposable `SI_M0` directory. It compares signed changes for the player only. Record the visible claim and vault separately. **Synthetic only.** All 36 focused tests passed twice, including compressed and uncompressed input, incorrect legs with a matching net, unknown fields, changed files and mismatched profiles. No operator trial or real save was used in this pass.
@@ -13,7 +25,7 @@ The [read-only comparison](../integration/SAVES.md) checks three explicit manual
 }
 ```
 
-## Current checkpoint
+## Earlier standalone comparisons
 
 The local [M0 package](#m0-test-build) is ready for a separate disposable-profile test. It has never been activated here. The live [Riverwood replay](#next-action) comes first. The other milestones have offline experiments through 0.6. Their results are model behavior, with no claim of in-game coverage.
 

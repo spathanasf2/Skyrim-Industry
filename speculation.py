@@ -61,8 +61,24 @@ class Speculation(TwoMarkets):
 
     def report(self):
         result = super().report()
+        trip = self.ledger.shipments["spot"]
+        unsold = self.ledger.balance("spot_stall", "iron")
+        if not trip.arrived:
+            status = "in transit"
+        elif not trip.remaining:
+            status = "cargo lost"
+        elif self._quote is None:
+            status = "awaiting offer"
+        elif not unsold:
+            status = "sold"
+        elif self._quote["sold"]:
+            status = "partial sale"
+        elif self._quote["stock"] >= BUFFER + IRON_LOAD:
+            status = "forge full"
+        else:
+            status = "insufficient forge cash"
         result.update(quote=None if self._quote is None else self._quote.copy(),
-                      unsold=self.ledger.balance("spot_stall", "iron"),
+                      unsold=unsold, spot_status=status,
                       imports=0 if self._quote is None else self._quote["sold"])
         return result
 

@@ -16,6 +16,9 @@ class House:
     loyal: str
     protected: int
 
+    def fee_for(self, customer):
+        return self.fee - int(customer == self.loyal)
+
 
 # A house's preferred customer pays one coin less to send money.
 HOUSES = {"bridge": House(2, 12, "mine", 15),
@@ -63,7 +66,7 @@ class Banking:
     that request ID. A customer returning after a rescue makes a new request.
     """
 
-    def __init__(self):
+    def __init__(self, *, extra_stock=None):
         reserves = {"bridge": 90, "citadel": 160}
         self._books = {bank: _Book(coins) for bank, coins in reserves.items()}
         cash = dict(reserves, player=500, mine=400, caravan=200, forge=30, mill=60)
@@ -74,7 +77,13 @@ class Banking:
             holdings[f"wagon:{bank}"] = {}
         for seller, good, _ in SHOPS.values():
             holdings[seller] = {good: 1}
+        if extra_stock is not None:
+            if not isinstance(extra_stock, dict) or holdings.keys() & extra_stock.keys():
+                raise ValueError("extra stock needs distinct holding IDs")
+            holdings.update(extra_stock)
         self.ledger = Ledger(holdings)
+        self._extra_stock = (None if extra_stock is None else
+                             {k: dict(stock) for k, stock in extra_stock.items()})
         self._remittances = {}
         self._payday = None
 
@@ -88,8 +97,9 @@ class Banking:
             self.ledger.advance_to(due)
             trip = trips[key]
             deliver(self.ledger, key)
-            customer = self._remittances[key]["customer"]
-            self._books[trip.destination].accounts[customer] += trip.remaining
+            if key in self._remittances:
+                customer = self._remittances[key]["customer"]
+                self._books[trip.destination].accounts[customer] += trip.remaining
         self._pay_through(hour)
         self.ledger.advance_to(hour)
 
@@ -109,18 +119,37 @@ class Banking:
     def decide(self, event_id, action, *terms, cancel=False):
         """Post a named decision once, including cancellations and refusals."""
         key = f"bank:{name(event_id)}"
-        actions = {"open": self._open, "capital": self._capital, "raid": self._raid,
-                   "deposit": self._deposit, "withdraw": self._withdraw, "buy": self._buy,
-                   "send": self._send, "loss": self._loss, "lend": self._lend,
-                   "repay": self._repay, "pay_crew": self._pay_crew, "default": self._default}
+        # A cancellation records the same typed request as an acceptance.
+        # Only the latter checks current liquidity, staffing and inventory.
+        actions = {
+            "open": (self._open, amount),
+            "capital": (self._capital, amount),
+            "raid": (self._raid, self._books, amount),
+            "deposit": (self._deposit, self._books, CUSTOMERS, amount),
+            "service": (self._service, self._books, CUSTOMERS, amount),
+            "withdraw": (self._withdraw, self._books, CUSTOMERS, amount),
+            "buy": (self._buy, SHOPS, CUSTOMERS),
+            "send": (self._send, self._books, self._books, CUSTOMERS, amount),
+            "loss": (self._loss, self._remittances, amount),
+            "lend": (self._lend, self._books, BUSINESSES, amount),
+            "repay": (self._repay, self._books, BUSINESSES),
+            "pay_crew": (self._pay_crew, BUSINESSES, amount),
+            "default": (self._default, self._books, BUSINESSES),
+        }
         if name(action) not in actions or type(cancel) is not bool:
             raise ValueError("unknown bank decision")
-        if any(type(term) not in (str, int) for term in terms):
-            raise ValueError("expected names or integer amounts")
+        execute, *rules = actions[action]
+        if len(terms) != len(rules):
+            raise ValueError("incorrect number of bank decision terms")
+        for rule, term in zip(rules, terms):
+            if rule is amount:
+                amount(term)
+            elif name(term) not in rule:
+                raise ValueError("unknown bank, party or remittance")
         note = json.dumps([action, terms, cancel])
         old = self.ledger.event(key)
         if old:
-            if old["note"] != note:
+            if old["note"] != note or not old["kind"].startswith("bank."):
                 raise ValueError("conflicting bank decision")
             return old["kind"].removeprefix("bank.")
 
@@ -130,17 +159,14 @@ class Banking:
         if cancel:
             record("cancelled")
         else:
-            try:
-                actions[action](record, event_id, *terms)
-            except (KeyError, TypeError) as error:
-                raise ValueError("invalid bank or decision terms") from error
+            execute(record, event_id, *terms)
         return self.ledger.event(key)["kind"].removeprefix("bank.")
 
     def _staffed(self, bank):
         return bank != "cave" or self._payday is not None
 
     def _open(self, record, key, capital):
-        if "cave" in self._books or amount(capital) <= DAILY_COST + 10:
+        if "cave" in self._books or capital <= DAILY_COST + 10:
             raise ValueError("expected an unused site and working capital after setup")
         # The owner pays the opening invoices directly out of the subscription.
         costs = 10 + DAILY_COST
@@ -151,8 +177,10 @@ class Banking:
         self._payday = self.ledger.hour + 24
 
     def _capital(self, record, key, coins):
+        if "cave" not in self._books:
+            raise ValueError("open the cave before contributing more capital")
         book = self._books["cave"]
-        record("funded", [("player", "cave", "coin", amount(coins))])
+        record("funded", [("player", "cave", "coin", coins)])
         book.capital += coins
         if self._payday is None and self.ledger.balance("cave") >= DAILY_COST:
             self._payday = self.ledger.hour
@@ -161,27 +189,29 @@ class Banking:
     def _raid(self, record, key, bank, attempt):
         book = self._books[bank]
         protected = HOUSES[bank].protected if self._staffed(bank) else 0
-        loot = min(amount(attempt), max(0, self.ledger.balance(bank) - protected))
+        loot = min(attempt, max(0, self.ledger.balance(bank) - protected))
         if not loot:
             return record("blocked")
         record("raided", [(bank, "bandit", "coin", loot)])
         book.stolen += loot
 
-    def _account(self, bank, customer):
-        if customer not in CUSTOMERS:
-            raise ValueError("unknown depositor")
-        return self._books[bank]
-
     def _deposit(self, record, key, bank, customer, coins):
-        book = self._account(bank, customer)
-        amount(coins)
         if not self._staffed(bank):
             return record("unstaffed")
         record("deposited", [(customer, bank, "coin", coins)])
-        book.accounts[customer] += coins
+        self._books[bank].accounts[customer] += coins
+
+    def _service(self, record, key, bank, customer, coins):
+        """Charge an agreed cash fee without creating or spending a deposit claim."""
+        if not self._staffed(bank):
+            return record("unstaffed")
+        if self.ledger.balance(customer) < coins:
+            return record("customer_short")
+        record("fee_paid", [(customer, bank, "coin", coins)])
+        self._books[bank].fees += coins
 
     def _shortage(self, bank, customer, debit, cash):
-        if self._account(bank, customer).accounts[customer] < amount(debit):
+        if self._books[bank].accounts[customer] < debit:
             return "account_short"
         if self.ledger.balance(bank) < cash:
             return "vault_short"
@@ -205,11 +235,10 @@ class Banking:
         self._books[bank].accounts[customer] -= price
 
     def _send(self, record, key, source, target, customer, gross):
-        book = self._account(source, customer)
-        self._account(target, customer)
+        book = self._books[source]
         route = HOUSES[source]
-        fee = route.fee - (customer == route.loyal)
-        if source == target or amount(gross) <= fee:
+        fee = route.fee_for(customer)
+        if source == target or gross <= fee:
             raise ValueError("choose another bank and cover the fee")
         if not self._staffed(source) or not self._staffed(target):
             return record("unstaffed")
@@ -218,6 +247,8 @@ class Banking:
             return record(reason)
         # The sender owns the net cargo and bears transit losses. No claim
         # against either bank exists for those coins until physical arrival.
+        if key in self.ledger.shipments:
+            raise ValueError("shipment ID already in use")
         dispatch(self.ledger, key, source, f"wagon:{source}", target, "coin", load, 500, route.hours)
         record("sent")
         book.accounts[customer] -= gross
@@ -225,14 +256,14 @@ class Banking:
         self._remittances[key] = dict(source=source, customer=customer, fee=fee, load=load)
 
     def _loss(self, record, key, shipment, coins):
-        intercept(self.ledger, shipment, f"loss:{key}", "bandit", coins)
+        if not intercept(self.ledger, shipment, f"loss:{key}", "bandit", coins):
+            raise ValueError("interception ID already in use")
         record("intercepted")
 
     def _lend(self, record, key, bank, borrower, coins):
         book = self._books[bank]
-        if borrower not in BUSINESSES or book.loans[borrower]:
+        if book.loans[borrower]:
             raise ValueError("expected a business with no open loan here")
-        amount(coins)
         if not self._staffed(bank):
             return record("unstaffed")
         if self.ledger.balance(bank) < coins:
@@ -251,9 +282,7 @@ class Banking:
         book.interest += fee
 
     def _pay_crew(self, record, key, borrower, coins):
-        if borrower not in BUSINESSES:
-            raise ValueError("unknown employer")
-        record("paid", [(borrower, "crew", "coin", amount(coins))])
+        record("paid", [(borrower, "crew", "coin", coins)])
 
     def _default(self, record, key, bank, borrower):
         book = self._books[bank]
@@ -267,18 +296,22 @@ class Banking:
     def report(self):
         ledger = self.ledger
         banks = {k: b.statement(ledger.balance(k)) for k, b in self._books.items()}
-        shipments = {k: dict(self._remittances[k], destination=t.destination, due=t.due,
-                             lost=self._remittances[k]["load"] - t.remaining,
-                             in_transit=0 if t.arrived else t.remaining,
-                             credited=t.remaining if t.arrived else 0, arrived=t.arrived)
-                     for k, t in ledger.shipments.items()}
+        shipments = {}
+        for key, order in self._remittances.items():
+            trip = ledger.shipments[key]
+            shipments[key] = dict(order, destination=trip.destination, due=trip.due,
+                                  lost=order["load"] - trip.remaining,
+                                  in_transit=0 if trip.arrived else trip.remaining,
+                                  credited=trip.remaining if trip.arrived else 0, arrived=trip.arrived)
         return dict(evidence_type="synthetic", hour=ledger.hour, physical_coin=ledger.total(),
                     banks=banks, shipments=shipments, next_payday=self._payday,
                     player=ledger.inventory("player"), bandit=ledger.balance("bandit"))
 
     def to_json(self):
-        return json.dumps(dict(ledger=json.loads(self.ledger.to_json()), statement=self.report()),
-                          sort_keys=True, separators=(",", ":"))
+        data = dict(ledger=json.loads(self.ledger.to_json()), statement=self.report())
+        if self._extra_stock is not None:
+            data["extra_stock"] = self._extra_stock
+        return json.dumps(data, sort_keys=True, separators=(",", ":"))
 
     @classmethod
     def from_json(cls, text):
@@ -286,7 +319,7 @@ class Banking:
         try:
             raw = json.loads(text, object_pairs_hook=unique_fields)
             saved = Ledger.from_json(json.dumps(raw["ledger"]))
-            run = cls()
+            run = cls(extra_stock=raw.get("extra_stock"))
             for event in saved.events:
                 if event["id"].startswith("bank:"):
                     run.advance_to(event["hour"])

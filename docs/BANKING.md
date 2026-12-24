@@ -41,7 +41,7 @@ Recapitalization leaves no spare cash for the next wage bill. Each day costs 10.
 
 ## Fork a delivery
 
-Use Python from the project root. Each decision ID preserves its terms and result, including refusals and cancellations. A later request needs a fresh ID. Loading rebuilds both physical transfers and separate commercial books, then checks them against the saved journal and statement. This detects inconsistent records. It does not authenticate the save.
+Use Python from the project root. Each decision ID preserves its terms and result, including refusals and cancellations. A later request needs a fresh ID. A cancelled request still needs the correct arguments, recognized parties and positive whole amounts. Malformed requests leave the ID available. Loading rebuilds both physical transfers and separate commercial books, then checks them against the saved journal and statement. This detects inconsistent records. It does not authenticate the save.
 
 ```python
 from banking import Banking
@@ -60,3 +60,9 @@ safe.advance_to(12)
 assert safe.decide("order", "buy", "citadel", "player") == "bought"
 assert safe.report()["physical_coin"] == trial.report()["physical_coin"] == 1440
 ```
+
+## Share the clock with another trade
+
+An enclosing simulation can add distinct opening holdings with `Banking(extra_stock={"quarry": {"stone": 9}, "cart": {}, "buyer": {}})`. Use its `ledger` for external freight and `advance_to(hour)` for **all** clock changes. Arrivals settle in due-hour and shipment-ID order before wages. Only bank remittances appear in the bank statement and create deposit claims. A remittance already on the road still earns credit for the surviving cargo if the cave loses its staff before arrival.
+
+Give all shipments distinct IDs. Keep outside postings clear of the bank vaults, bank wagons and event prefixes `bank:`, `loss:`, `shift:` and `shipment:`. Standalone bank saves preserve the extra opening stock. Once another simulation makes its own postings, it must also replay those decisions on reload. The standalone loader rejects a journal that it cannot reproduce.

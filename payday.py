@@ -63,8 +63,7 @@ class Payday:
         self._shift_opening = None
         self._cash_before_payroll = None
         self._first_paid_shift = None
-        self.ledger = Ledger(holdings, claims={"mine": 2000, "depositor": 3000},
-                             loans={"borrower": 4800})
+        self.ledger = self._open_book(holdings)
         if theft:
             self.ledger.post("payday:theft", "theft", [("vault", "thief", "coin", theft)])
         if withdrawal:
@@ -75,6 +74,9 @@ class Payday:
             self.ledger.post("payday:rescue", "deposit", [("rescue", "vault", "coin", rescue)],
                              claims={"rescue": rescue})
 
+    def _open_book(self, holdings):
+        return Ledger(holdings, claims={"mine": 2000, "depositor": 3000}, loans={"borrower": 4800})
+
     def _repay(self, _day):
         book = self.ledger
         paid = min(600, book.balance("borrower"), book.loan("borrower"))
@@ -82,9 +84,8 @@ class Payday:
             book.post("payday:repayment", "repayment", [("borrower", "vault", "coin", paid)],
                       loans={"borrower": -paid})
 
-    def _shift(self, day):
+    def _fund_shift(self, day, first):
         book = self.ledger
-        first = day - (day - 1) % 4
         pay_id = f"payday:payroll:{first}"
         if day == first and first > 1:
             receipts = book.balance("mine")
@@ -94,28 +95,33 @@ class Payday:
         cash, claim = book.balance("vault"), book.claim("mine")
         self._shift_opening = dict(shift_cash=cash, shift_claim=claim,
                                    prepaid=bool(book.event(pay_id)))
-        if day == 1:
-            self._cash_before_payroll = cash
         paid = self._shift_opening["prepaid"]
         if not paid and min(cash, claim) >= PAYROLL:
             book.post(pay_id, "payroll", [("vault", "crew", "coin", PAYROLL)],
                       claims={"mine": -PAYROLL})
             paid = True
+        if paid:
+            return True, ""
+        if claim < PAYROLL:
+            return False, f"Mine account short {PAYROLL - claim} for payroll."
+        return False, f"Mine has {claim} on deposit. Bring {PAYROLL - cash} to the branch for payroll."
+
+    def _shift(self, day):
+        book = self.ledger
+        first = day - (day - 1) % 4
+        paid, notice = self._fund_shift(day, first)
+        if day == 1:
+            self._cash_before_payroll = self._shift_opening["shift_cash"]
+        if paid:
             if self._first_paid_shift is None:
                 self._first_paid_shift = day
-
-        if paid:
             extracted = min(IRON_LOAD, book.balance("seam", "iron"))
             moves = [("seam", "mine", "iron", extracted)] if extracted else []
             notice = f"Crew paid through day {min(DAYS, first + 3)}."
             if extracted < IRON_LOAD:
                 notice += " Iron seam exhausted."
-        elif claim < PAYROLL:
-            moves = []
-            notice = f"Mine account short {PAYROLL - claim} for payroll."
         else:
             moves = []
-            notice = f"Mine has {claim} on deposit. Bring {PAYROLL - cash} to the branch for payroll."
         kind = "paid_shift" if paid else "missed_shift"
         book.post(f"payday:shift:{day}", kind, moves, note=notice)
 
@@ -179,6 +185,9 @@ class Payday:
         if rival_sold:
             self._daily[-1]["rival_sold"] = rival_sold
 
+    def _advance_clock(self, hour):
+        advance_shipments(self.ledger, hour)
+
     def advance_to(self, hour):
         """Process every due action once, including freight arriving at the same hour."""
         if amount(hour, self.ledger.hour) > DAYS * 24:
@@ -190,18 +199,22 @@ class Payday:
             for clock, action in schedule:
                 due = (day - 1) * 24 + clock
                 if self.ledger.hour < due <= hour:
-                    advance_shipments(self.ledger, due)
+                    self._advance_clock(due)
                     action(day)
-        advance_shipments(self.ledger, hour)
+        self._advance_clock(hour)
+
+    def _bank_report(self):
+        book = self.ledger
+        return dict(cash=book.balance("vault"), loans=book.total_loans, claims=book.total_claims,
+                    mine_claim=book.claim("mine"), rescue_claim=book.claim("rescue"),
+                    depositor_claim=book.claim("depositor"), equity=book.equity)
 
     def report(self):
         """Return current bank balances and completed days, detached from the simulation."""
         book = self.ledger
         return dict(evidence_type="synthetic", hour=book.hour, daily=deepcopy(self._daily),
                     cash_before_payroll=self._cash_before_payroll, first_paid_shift=self._first_paid_shift,
-                    cash=book.balance("vault"), loans=book.total_loans, claims=book.total_claims,
-                    mine_claim=book.claim("mine"), rescue_claim=book.claim("rescue"),
-                    depositor_claim=book.claim("depositor"), equity=book.equity,
+                    **self._bank_report(),
                     physical_coin=book.total(), backlog=self._daily[-1]["backlog"] if self._daily else 0)
 
     def to_json(self):

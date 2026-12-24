@@ -24,6 +24,7 @@ Run `python -B trade.py` to follow one gem and 770 septims through a sale, wait,
 
 | Experiment | Text command | Notes |
 | --- | --- | --- |
+| The owner's bank funds the local mine | `python -B town.py` | [A missed shift and a wage advance](docs/TOWN.md) |
 | Imports and uncontracted cargo | `python -B markets.py` and `python -B speculation.py` | [Orders and prices](docs/MARKETS.md) |
 | Rival banks and a player-owned branch | `python -B banking.py` | [Accounts and lending](docs/BANKING.md) |
 | Wagons, underwriting, timber and military demand | `python -B corridor.py` | [Funding and supplies](docs/CORRIDOR.md) |

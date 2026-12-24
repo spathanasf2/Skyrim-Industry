@@ -19,9 +19,12 @@ def installed_game():
         raise ValueError("the Creation Kit command-line tools require Windows")
     import winreg
     key = r"SOFTWARE\Bethesda Softworks\Skyrim Special Edition"
-    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key, 0,
-                        winreg.KEY_READ | winreg.KEY_WOW64_32KEY) as handle:
-        return Path(winreg.QueryValueEx(handle, "Installed Path")[0])
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key, 0,
+                            winreg.KEY_READ | winreg.KEY_WOW64_32KEY) as handle:
+            return Path(winreg.QueryValueEx(handle, "Installed Path")[0])
+    except FileNotFoundError as error:
+        raise ValueError("Skyrim Special Edition is not registered on this PC") from error
 
 
 def public_assembly(raw):
@@ -159,7 +162,9 @@ def build(game):
         work = Path(scratch)
         # The stock compiler targets an older CLR. Select installed .NET 4 only
         # in the child process. No machine settings or game files are changed.
-        env = dict(os.environ, COMPLUS_Version="v4.0.30319", TEMP=scratch, TMP=scratch)
+        env = dict(os.environ, TEMP=scratch, TMP=scratch)
+        env.pop("COMPLUS_VERSION", None)  # Python's spelling of an outside value, which would win
+        env["COMPLUS_Version"] = "v4.0.30319"
         subprocess.run([compiler, SOURCE, f"-i={SOURCE.parent};{imports}", f"-f={flags}",
                         f"-o={work}", "-asmonly"], cwd=work, env=env, check=True)
         assembly = work / SOURCE.with_suffix(".pas").name

@@ -6,9 +6,10 @@ import struct
 import unittest
 
 from integration import esp, pex
-from integration.branch_plugin import BORROWED, check_scripts
+from integration.branch_plugin import BORROWED, HOLDS, check_scripts
 from integration.test_plugins import (BATTERY_SCRIPTS, BRANCHES, KINDS, PROBE_SCRIPTS, STRANGERS, Workshop, battery,
                                       probe)
+from tests.test_integration_esp import needed, put
 
 
 SOURCES = Path(__file__).resolve().parents[1] / "integration" / "scripts"
@@ -180,6 +181,127 @@ class AttachmentTests(unittest.TestCase):
     def test_unknown_script_is_refused(self):
         with self.assertRaisesRegex(ValueError, "not part of this build"):
             self.check(name="SIForgotten")
+
+
+def compiled(name, parent, function=None, takes=(), **properties):
+    """A script with these properties by type and one function."""
+    functions = {function.lower(): pex.Function(function, params=[(f"p{i}", kind) for i, kind in enumerate(takes)])
+                 } if function else {}
+    return pex.Script(name, parent, states={"": functions}, properties={
+        key.lower(): pex.Property(key, kind, f"::{key}_var") for key, kind in properties.items()})
+
+
+class PeopleAttachmentTests(unittest.TestCase):
+    """Scripts on people and packages, and the functions that answers and packages call."""
+
+    def plugin(self, **given):
+        """A clerk with a script, where she stands, what she does and what she says. Then a quest that knows them."""
+        plugin = esp.Plugin("SITest.esp")
+
+        def calls(script):
+            return dict(scripts=[esp.Script(script)],
+                        fragments=esp.Fragments(script, 2, [((1,), script, "Fragment_0")]))
+
+        forms = dict(player=esp.Form(0x14), box=put(plugin, b"REFR", 0x801, "Box"),
+                     clerk=plugin.add(b"NPC_", 0x803, "Clerk", needed(b"NPC_", esp.bounds((0, 0, 0), (1, 1, 1))),
+                                      [esp.Script("SIClerk")]))
+        room = plugin.interior(0x804, "Office")
+        forms["placed"] = plugin.place(room, 0x805, forms["clerk"], (0, 0, 0), kind=b"ACHR", persistent=True)
+        forms["package"] = plugin.add(b"PACK", 0x806, "Errand", needed(b"PACK"), **calls("SIErrand"))
+        forms["topic"] = plugin.topic(0x807, "Hello", needed(b"DIAL")[:-1])
+        forms["answer"] = plugin.answer(forms["topic"], 0x808, [], **calls("SIAnswer"))
+        self.forms = forms
+        plugin.quest(0x809, "Bank", [esp.Script("SIBank", {key: forms[name] for key, name in given.items()})],
+                     [esp.Alias(0, "Clerk", forms["placed"], (esp.Script("SIWatch"),))])
+        return plugin.data()
+
+    def check(self, *scripts, data=None, **properties):
+        """properties are (type, name of a form) by property. scripts take the place of those of the same name."""
+        usual = [compiled("SIClerk", "actor"), compiled("SIWatch", "ReferenceAlias"),
+                 compiled("SIErrand", "Package", "Fragment_0", ["Actor"]),
+                 compiled("SIAnswer", "TopicInfo", "Fragment_0", ["ObjectReference"]),
+                 compiled("SIBank", "Quest", **{key: kind for key, (kind, _) in properties.items()})]
+        data = data or self.plugin(**{key: name for key, (_, name) in properties.items()})
+        return check_scripts(data, {row.name: row for row in (*usual, *scripts)}, KINDS)
+
+    def test_right_attachments_pass(self):
+        self.check(Who=("Actor", "placed"), You=("Actor", "player"), There=("ObjectReference", "placed"),
+                   Clerk=("SIClerk", "placed"), Kind=("ActorBase", "clerk"), Errand=("Package", "package"),
+                   Hello=("Topic", "topic"), Answer=("SIAnswer", "answer"), Any=("TopicInfo", "answer"))
+        self.check(compiled("SIAnswer", "SITold"), compiled("SITold", "TopicInfo", "FRAGMENT_0", ["objectreference"]))
+
+    def test_properties_need_the_right_people(self):
+        for kind, name in (("Actor", "box"), ("Actor", "clerk"), ("SIClerk", "box"), ("ActorBase", "placed"),
+                           ("Package", "topic"), ("Topic", "answer"), ("TopicInfo", "topic"), ("SIAnswer", "package"),
+                           ("ObjectReference", "clerk"), ("SIClerk", "player")):
+            with self.subTest(kind, given=name), self.assertRaisesRegex(ValueError, f"SIBank.Who on .* needs a {kind}"):
+                self.check(Who=(kind, name))
+
+    def test_scripts_have_to_extend_what_they_are_on(self):
+        for script, reason in (
+                (compiled("SIClerk", "TopicInfo"), "SIClerk on NPC_ .* has to extend actor or objectreference"),
+                (compiled("SIErrand", "Quest", "Fragment_0", ["Actor"]), "SIErrand on PACK .* has to extend package"),
+                (compiled("SIAnswer", "SIBank", "Fragment_0", ["ObjectReference"]), "SIAnswer on INFO .* topicinfo"),
+                (compiled("SIWatch", "ObjectReference"), "SIWatch on QUST .* has to extend referencealias"),
+                (compiled("SIBank", "ReferenceAlias"), "SIBank on QUST .* has to extend quest")):
+            with self.subTest(script.name), self.assertRaisesRegex(ValueError, reason):
+                self.check(script)
+        self.check(compiled("SIClerk", "ObjectReference"))
+
+    def test_functions_that_the_game_calls_have_to_exist_and_to_take_what_they_get(self):
+        for script, parent, kind, right in (("SIAnswer", "TopicInfo", "INFO", "ObjectReference"),
+                                            ("SIErrand", "Package", "PACK", "Actor")):
+            for function, takes in (("Fragment_1", [right]), ("Fragment_0", []), ("Fragment_0", [right, right]),
+                                    ("Fragment_0", ["Quest"]), (None, [])):
+                with self.subTest(script, function=function, takes=takes):
+                    with self.assertRaisesRegex(ValueError, f"{kind} .* calls {script}.Fragment_0, which is missing"):
+                        self.check(compiled(script, parent, function, takes))
+
+    def test_functions_of_a_script_that_is_not_attached_are_refused(self):
+        found = esp.load(self.plugin())
+        row = next(row for row in found.records if row.kind == b"INFO")
+        attached = esp.read_scripts(b"INFO", row.first(b"VMAD"))
+        attached.scripts.clear()
+        row.fields[0] = b"VMAD", esp.write_scripts(b"INFO", attached)
+        with self.assertRaisesRegex(ValueError, "INFO .* calls SIAnswer.Fragment_0"):
+            self.check(data=esp.dump(found))
+
+    def test_a_value_has_exactly_the_type_of_its_property(self):
+        """Read in SkyrimSE.exe: any other is dropped, even a whole number for a Float, and the property stays empty.
+        All 5,903 plain values on official people, packages, answers and quests have the right type."""
+        gold = esp.Form(0xF)
+        for kind, right, wrong in (("Float", 2.0, (2, True, "2", gold)), ("Int", 2, (2.0, True, "2", gold)),
+                                   ("Bool", True, (1, 1.0, "True")), ("String", "2", (2, 2.0, gold)),
+                                   ("Float[]", [2.0, 8.5], ([2, 8], 2.0)), ("Int[]", [2], ([2.0], 2)),
+                                   ("MiscObject", gold, (15, "Gold", [gold]))):
+            for value in (right, *wrong):
+                plugin = esp.Plugin("SITest.esp")
+                plugin.quest(0x800, "Bank", [esp.Script("SIBank", {"What": value})])
+                script = {"SIBank": compiled("SIBank", "Quest", What=kind)}
+                with self.subTest(kind, given=value):
+                    if value is right:
+                        check_scripts(plugin.data(), script, KINDS)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "SIBank.What on QUST 01000800 Bank does not take"):
+                            check_scripts(plugin.data(), script, KINDS)
+
+    def test_a_type_that_nobody_knows_is_named(self):
+        with self.assertRaisesRegex(ValueError, "SIBank.Who on QUST .* has the type Race, which HOLDS does not have"):
+            self.check(Who=("Race", "clerk"))
+
+    def test_every_type_of_property_knows_its_kind_of_record(self):
+        for kind, held in HOLDS.items():
+            for sort in (*held, b"CLAS"):
+                plugin = esp.Plugin("SITest.esp")
+                form = put(plugin, sort, 0x801, "Target")
+                plugin.quest(0x800, "Bank", [esp.Script("SIBank", {"What": form})])
+                script = {"SIBank": compiled("SIBank", "Quest", What=kind)}
+                with self.subTest(kind, given=sort):
+                    if sort in held:
+                        check_scripts(plugin.data(), script, KINDS)
+                    else:
+                        with self.assertRaisesRegex(ValueError, f"needs a {kind}"):
+                            check_scripts(plugin.data(), script, KINDS)
 
 
 if __name__ == "__main__":

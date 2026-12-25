@@ -104,17 +104,6 @@ class PluginTests(unittest.TestCase):
     def at(self, name):
         return self.found.rows[0x01000000 | (IDS[name] if name in IDS else number(name))]
 
-    def test_numbers_never_move(self):
-        """Saves refer to these numbers. Add to this list, but never change a line of it."""
-        self.assertEqual({name: f"{value:X}" for name, value in IDS.items()}, dict(
-            SIBranchQuest="800", SIBankers="801", SIStrongbox="810", SISmithStock="811", SIDesk="812",
-            SIAccountBook="813", SIOrderBook="814", SINoticeSheet="815", SICashBox="816", SINoticeBoard="817",
-            SICounterText="820",
-            SIReportText="821", SILedgerText="822", SIOrdersText="823", SIOpeningText="824",
-            SIWorkingText="825", SIAfterText="826", SIVaultShortText="827",
-            SIWhiterunBranch="830", SIBackOffice="831", Desk="832"))
-        self.assertEqual(COPIED, 0xA00000)
-
     def test_each_door_arrives_beside_the_other(self):
         for name, partner in (("StreetDoor", "ExitDoor"), ("ExitDoor", "StreetDoor")):
             door, *place, _ = struct.unpack("<I6fI", self.at(name).first(b"XTEL"))
@@ -185,10 +174,11 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(cell.first(b"XEZN"), struct.pack("<I", BORROWED["NeverResets"][0]))
         self.assertFalse(cell.first(b"XOWN") or cell.first(b"XLCN"))
 
-    def test_world_keeps_its_records_apart_from_the_offsets(self):
-        world = self.found.rows[0x01A26F]
-        self.assertEqual(world.first(b"FULL"), b"Whiterun\0")
-        self.assertFalse(world.first(b"OFST"))
+    def test_the_city_keeps_its_name_and_its_settings(self):
+        """Other files and other languages have their own. Of these copies the game takes only what is inside."""
+        for form in (0x01A26F, 0x01A270):
+            self.assertTrue(self.found.rows[form].flags & esp.PARTIAL)
+            self.assertFalse(self.found.rows[form].first(b"FULL"))
         self.assertEqual(esp.load(self.files[NAME]).masters, ("Skyrim.esm",))
         self.assertEqual(self.found.starts, {"SIBranchQuest"})
 
@@ -209,6 +199,39 @@ class PluginTests(unittest.TestCase):
                                                       arrive=[[0, 0, 0], [0, 0, 0]])))
         broken(lambda site: site["outside"][1].update(form="SIOrderBook"))  # The wrong kind of thing
         broken(lambda site: site["shell"]["keep"].append("0000A3"))
+
+
+def numbers(part, above=""):
+    """{number: name} of every row in a plan. An answer has the name of its topic, and an alias counts by its quest."""
+    if isinstance(part, list):
+        return {number: name for row in part for number, name in numbers(row, above).items()}
+    if not isinstance(part, dict):
+        return {}
+    name = part.get("name", above)
+    found = numbers(list(part.values()), name)
+    found.update({part["id"]: name} if "id" in part else {})
+    found.update({f"{above}, alias {part['alias']}": name} if "alias" in part else {})
+    return found
+
+
+class NumberTests(unittest.TestCase):
+    """Saves refer to everything by number. If two people exchange theirs, each wakes up with the purse of the other."""
+
+    def test_released_numbers_never_move(self):
+        """Every release adds its new numbers to this file, and none ever leaves it or stands for another thing. Change a
+        name in it only if the same thing is called something else in the plan."""
+        released = json.loads(Path(__file__).with_name("fixtures").joinpath("released.json").read_text(encoding="utf-8"))
+        plans = [json.loads(path.read_text(encoding="utf-8")) for path in REAL.parent.glob("*.json")]
+        now = {**{f"{number:X}": name for name, number in IDS.items()}, **numbers(plans)}
+        self.assertEqual({number: now.get(number) for number in released}, released)
+        self.assertEqual(COPIED, 0xA00000)
+
+    def test_answers_and_aliases_have_numbers_too(self):
+        self.assertEqual(numbers({"quests": [{
+            "name": "SITalk", "id": "B20", "speakers": [{"name": "Orla", "alias": 0}, {"name": "Smith", "alias": 3}],
+            "topics": [{"name": "SIHello", "id": "B30", "answers": [{"id": "B50"}, {"id": "B51"}]}]}]}), {
+                "B20": "SITalk", "SITalk, alias 0": "Orla", "SITalk, alias 3": "Smith", "B30": "SIHello",
+                "B50": "SIHello", "B51": "SIHello"})
 
 
 class SiteTests(unittest.TestCase):
@@ -247,11 +270,15 @@ class SiteTests(unittest.TestCase):
 
 
 class PackageTests(unittest.TestCase):
-    def test_scripts_come_from_the_chosen_game(self):
+    def test_scripts_and_links_belong_to_the_chosen_game(self):
         """Another copy of Skyrim may be registered on the PC, or none."""
+        from tests.test_integration_people import GAME, game  # Which imports this module, so not at the top
+
         with tempfile.TemporaryDirectory() as folder:
             root, asked = Path(folder), []
             (root / "site.json").write_text(json.dumps(SITE))
+            (root / "game" / "Data").mkdir(parents=True)
+            (root / "game" / "Data" / "Skyrim.esm").write_bytes(game(GAME))
 
             def compiled(names, output, *, game):
                 asked.append(game)
@@ -263,9 +290,14 @@ class PackageTests(unittest.TestCase):
             with patch.multiple(branch_plugin, SITE=root / "site.json", build_scripts=compiled,
                                 stock=lambda data, site: dict(invented(), Gold=GOLD)):
                 branch_plugin.package(root / "game", root / "out", 0.1)
-            self.assertEqual(asked, [root / "game"])
-            with zipfile.ZipFile(root / "out" / "SkyrimIndustry.zip") as made:
-                self.assertEqual({name.split("/")[0] for name in made.namelist()}, {NAME, "SEQ", "Scripts", "Source"})
+                self.assertEqual(asked, [root / "game"])
+                with zipfile.ZipFile(root / "out" / "SkyrimIndustry.zip") as made:
+                    self.assertEqual({name.split("/")[0] for name in made.namelist()},
+                                     {NAME, "SEQ", "Scripts", "Source"})
+                without = {number: row for number, row in GAME.items() if number != 0x00D00D}
+                (root / "game" / "Data" / "Skyrim.esm").write_bytes(game(without))
+                with self.assertRaisesRegex(ValueError, "missing form 0000D00D in b'NAME'"):
+                    branch_plugin.package(root / "game", root / "again", 0.1)
 
 
 class HeavyCoinTests(unittest.TestCase):

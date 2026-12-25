@@ -6,6 +6,7 @@ at build time by the numbers in site.json, so the project itself holds no game d
 """
 
 import argparse
+from inspect import signature
 import json
 from pathlib import Path
 import re
@@ -14,8 +15,9 @@ import zipfile
 
 from integration.build_counter import installed_game
 from integration.compile import SOURCES, build_scripts
-from integration.esp import (PERSISTENT_FLAG, PLAYER, Alias, Form, Plugin, Script, bounds, check, lock,
-                             model, numbers, owner, read_scripts, teleport, text)
+from integration.esp import (BEGIN, CHANGE, COMPARE, END, PERSISTENT_FLAG, PLAYER, Alias, Attachment, Form, Fragments,
+                             Plugin, Script, bounds, check, condition, lock, model, numbers, owner, read_scripts,
+                             teleport, text)
 from records import DELETED, iter_records
 
 
@@ -50,6 +52,19 @@ INTERIOR, PUBLIC, SHOWS_SKY = 0x01, 0x20, 0x80  # As in Breezehome. Nobody is a 
 # Copied from the stock building: light, water level, music, colours, weather and echo
 CELL_FIELDS = (b"XCLL", b"LTMP", b"XCLW", b"XCMO", b"XCIM", b"XCCM", b"XCAS")
 LIGHT_FIELDS = (b"XRDS", b"XLIG", b"XEMI")
+
+# What a script property of each plain type holds. The game drops any other value, even a whole number for a Float
+VALUES = {"int": int, "float": float, "bool": bool, "string": str}
+# The kinds of record that a property of each other type can hold. What is missing here has to be a script of ours
+HOLDS = {name.lower(): tuple(kind.encode() for kind in kinds.split("|")) for name, kinds in (row.split("=") for row in (
+    "Message=MESG MiscObject=MISC Weapon=WEAP Armor=ARMO Ammo=AMMO Book=BOOK Key=KEYM Potion=ALCH Ingredient=INGR "
+    "LeveledItem=LVLI Container=CONT Activator=ACTI Door=DOOR Light=LIGH Static=STAT Faction=FACT Quest=QUST Cell=CELL "
+    "Location=LCTN GlobalVariable=GLOB FormList=FLST Keyword=KYWD Outfit=OTFT Perk=PERK Spell=SPEL ActorBase=NPC_ "
+    "Package=PACK Topic=DIAL TopicInfo=INFO ObjectReference=REFR|ACHR Actor=ACHR LocationRefType=LCRT").split())}
+# What a script has to extend, by the kind of record that it is on, and what the game hands to its functions there
+EXTENDS = {b"QUST": ("quest",), b"INFO": ("topicinfo",), b"PACK": ("package",), b"NPC_": ("actor", "objectreference"),
+           b"ACHR": ("actor", "objectreference")}
+CALLED = {b"QUST": [], b"INFO": ["objectreference"], b"PACK": ["actor"]}
 
 # Model and bounding box. Notes are loose objects that fall down, so both notices are boards that stand still
 STRONGBOX = r"Clutter\Common\StrongBox01.nif", (-15, -10, 0), (15, 10, 21)
@@ -131,37 +146,117 @@ def borrowed(plugin, name):
 
 
 class Builder:
-    """Puts the mod together from site.json and the records in source(), looked up by name.
+    """Puts the mod together from site.json and the records that stock() has read, looked up by name.
 
     A name means an own form, a borrowed form, or a model or reference of site.json. All have
-    fixed numbers, so anything can point at anything, whatever is built first.
+    fixed numbers, so anything can point at anything, whatever is built first. people.py and
+    talk.py bring further plans, whose names join these.
     """
 
     def __init__(self, site, stock):
-        self.site, self.stock = site, stock
-        rows = [*site["models"], *site["inside"], *site["outside"]]
-        self.plan = {row["name"]: row for row in rows}
-        names = [*IDS, *BORROWED, *(row["name"] for row in rows)]
-        if len(set(names)) != len(names):
-            raise ValueError(f"used twice: {sorted(name for name in set(names) if names.count(name) > 1)}")
+        self.site, self.stock, self.plan = site, stock, {}
+        self.learn([*site["models"], *site["inside"], *site["outside"]])
         for name, row in self.plan.items():
             if "leads_to" in row and self.plan.get(row["leads_to"], {}).get("leads_to") != name:
                 raise ValueError(f"{row['leads_to']} does not lead back to {name}")
         self.plugin = Plugin(NAME, (MASTER,), "Skyrim Industry",
                              "A bank branch, a mine and a smith in Whiterun share one supply of coin.")
 
+    def learn(self, rows):
+        """Make the names in these rows known to every plan. id is a number in our plugin, cell one in Skyrim.esm."""
+        names = [*IDS, *BORROWED, *self.plan, *(row["name"] for row in rows)]
+        if len(set(names)) != len(names):
+            raise ValueError(f"used twice: {sorted(name for name in set(names) if names.count(name) > 1)}")
+        self.plan.update((row["name"], row) for row in rows)
+
     def raw(self, name):
+        """The form behind a name, or behind six digits, which stand for one in Skyrim.esm."""
         if name in self.plan:
-            return self.plugin.own(int(self.plan[name]["id"], 16))
-        return self.plugin.own(IDS[name]) if name in IDS else borrowed(self.plugin, name)
+            row = self.plan[name]
+            if not {"id", "cell"} & row.keys():
+                raise ValueError(f"{name} has no id")
+            return self.plugin.own(int(row["id"], 16)) if "id" in row else self.raw(row["cell"])
+        if name in IDS:
+            return self.plugin.own(IDS[name])
+        if name in BORROWED:
+            return borrowed(self.plugin, name)
+        if name == "Player":
+            return self.plugin.ref(PLAYER)
+        if not re.fullmatch("[0-9A-F]{6}", name):
+            raise ValueError(f"nothing is called {name}")
+        return self.plugin.ref(f"{MASTER}:00{name}")
 
     def link(self, tag, name):
         return tag, numbers("I", self.raw(name))
 
     def script(self, script, **properties):
-        """An attachment whose properties are given by name, or by a list of names."""
-        return Script(script, {key: [Form(self.raw(name)) for name in value] if isinstance(value, list)
-                               else Form(self.raw(value)) for key, value in properties.items()})
+        """An attachment whose properties are given by name, by a list of names or as numbers."""
+        def value(item):
+            if isinstance(item, list):
+                return [value(one) for one in item]
+            return self.raw(item) if isinstance(item, str) else item
+        return Script(script, {key: value(item) for key, item in properties.items()})
+
+    # What the plans of people.py and talk.py have in common
+
+    def each(self, rows, make, **more):
+        """Call make for every row of a plan, with the row's keys as arguments. An unknown key is refused."""
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ValueError(f"expected a list of rows with keys, not {row!r}")
+            row = {key: value for key, value in row.items() if key != "_"}  # A remark
+            label = row.get("name", row.get("id"))
+            try:
+                signature(make).bind(**row, **more)
+            except TypeError as error:
+                raise ValueError(f"{label or 'the plan'}: {error}") from error
+            try:
+                make(**row, **more)
+            except (ValueError, TypeError, AttributeError) as error:  # The last two for a value of the wrong sort
+                raise ValueError(f"{label}: {error}" if label else str(error)) from error
+
+    def figure(self, name, id, value=0, kind="s"):
+        """A global, which a script sets and conditions ask for. s and l are whole numbers, f is a fraction."""
+        if kind not in ("s", "l", "f"):
+            raise ValueError(f"{name} is a whole number (s, l) or a fraction (f), not {kind}")
+        if kind != "f" and value != int(value):
+            raise ValueError(f"{name} is a whole number and cannot be {value}")
+        self.plugin.add(b"GLOB", int(id, 16), name, [(b"FNAM", kind.encode()), (b"FLTV", numbers("f", value))])
+
+    def conditions(self, rows):
+        """The conditions of a plan. All have to hold. Of several in a list of their own, one is enough.
+
+        Each is [function, what it asks for, comparison, value, who is asked], for example
+        ["GetItemCount", "Gold", ">=", 100, "Player"]. Leave out the second for a function that needs nothing, and
+        the last for the person who speaks or acts. GetStageDone needs the number of a stage after its quest. A name
+        in place of the value is that of a global.
+        """
+        def one(row, either):
+            at = next((i for i, item in enumerate(row) if item in tuple(COMPARE)), 0)
+            if not 1 <= at <= 3 or not 2 <= len(row) - at <= 3:
+                raise ValueError(f"expected [function, what, comparison, value, who], not {row}")
+            what, (value, *who) = ([self.raw(item) if isinstance(item, str) else item for item in part]
+                                   for part in (row[1:at], row[at + 1:]))
+            first, second = (*what, *(0, None)[len(what):])
+            return condition(row[0], first, row[at], value, second, *who, either=either)
+
+        groups = [row if row and isinstance(row[0], list) else [row] for row in rows]
+        return [one(row, i < len(group)) for group in groups for i, row in enumerate(group, 1)]
+
+    def attach(self, scripts, begin=None, end=None, change=None):
+        """Scripts as a plan gives them, {script: {property: name}}, for Plugin.add() and Plugin.answer().
+
+        begin, end and change are functions that the game calls at that moment, each as "Script.Fragment_0". All
+        such functions in the stock game are called Fragment and a number, and nobody has tried another name. Their
+        script needs an entry in scripts only if it has properties.
+        """
+        calls = {bit: call.split(".") for bit, call in ((BEGIN, begin), (END, end), (CHANGE, change)) if call}
+        names = {name for name, *_ in calls.values()}
+        if len(names) > 1 or not all(re.fullmatch(r"\w+\.Fragment_\d+", ".".join(call)) for call in calls.values()):
+            raise ValueError(f"expected functions of one script as Script.Fragment_0, not {begin}, {end}, {change}")
+        scripts = {**dict.fromkeys(names, {}), **dict(scripts)}
+        fragments = Fragments(*names, sum(calls), [((1,), *call) for call in calls.values()]) if calls else None
+        return dict(scripts=[self.script(name, **given) for name, given in scripts.items()], fragments=fragments)
 
     # Objects
 
@@ -241,10 +336,8 @@ class Builder:
         if "lock" in row:
             extra.append(lock(row["lock"]))
             scripts.append(self.script("SIGate"))
-        known = base in IDS or base in BORROWED or base in self.plan
-        base = self.raw(base) if known else self.plugin.ref(f"{MASTER}:00{base}")
         flags = NO_RESPAWN * ("owner" in row) | STARTS_DISABLED * row.get("disabled", False)
-        self.plugin.place(cell, int(row["id"], 16), base, row["at"], row["turn"], scale=row.get("scale"),
+        self.plugin.place(cell, int(row["id"], 16), self.raw(base), row["at"], row["turn"], scale=row.get("scale"),
                           persistent=row.get("persistent", False), scripts=scripts, extra=extra, flags=flags)
 
     def inside(self):
@@ -263,7 +356,7 @@ class Builder:
             self.put(cell, row)
 
     def outside(self):
-        streets = self.plugin.persistent_cell(self.stock["Whiterun"], self.stock["Streets"], "Whiterun")
+        streets = self.plugin.open(self.stock["Streets"], self.stock["Whiterun"])
         for row in self.site["outside"]:
             self.put(streets, dict(row, persistent=True))
 
@@ -287,16 +380,21 @@ def named(plan, start):
     return sorted(names, key=lambda name: int(name[len(start):]))
 
 
-def stock(data, site):
-    """Read what the build copies or borrows from the installed Skyrim.esm, and check its kinds."""
-    wanted = {number: (name, kind) for name, (number, kind) in BORROWED.items()}
+def stock(data, site, more=()):
+    """Read what the build copies or borrows from the installed Skyrim.esm, and check its kinds.
+
+    more has further forms in the manner of BORROWED, for example those of people.wanted().
+    """
+    names = {**BORROWED, **dict(more)}
     cell, keep = site["shell"]["cell"], set(site["shell"]["keep"])
     found, shell, unwanted = {}, {}, DELETED | STARTS_DISABLED | PERSISTENT_FLAG
-    kinds = {kind for _, kind in BORROWED.values()} | {b"CELL", b"REFR"}
+    kinds = {kind for _, kind in names.values()} | {b"CELL", b"REFR"}
+    wanted = {}
+    for name, (number, kind) in names.items():
+        wanted.setdefault(number, []).append((name, kind))
     for record in iter_records([data / MASTER], kinds):
         key = record.key[-6:]
-        name, kind = wanted.get(int(key, 16), (None, None))
-        if name:
+        for name, kind in wanted.get(int(key, 16), ()):
             if record.kind != kind:
                 raise ValueError(f"{name} is a {record.kind.decode()} in the installed game")
             found[name] = record
@@ -304,7 +402,7 @@ def stock(data, site):
             found["cell"] = record
         elif key in keep and record.kind == b"REFR" and not record.flags & unwanted:
             shell[key] = record
-    missing = sorted(({"cell"} | BORROWED.keys()) - found.keys()) + sorted(keep - shell.keys())
+    missing = sorted(({"cell"} | names.keys()) - found.keys()) + sorted(keep - shell.keys())
     if missing:
         raise ValueError(f"the installed game lacks {', '.join(missing[:8])}")
     return dict(found, shell=shell)
@@ -315,7 +413,9 @@ def check_scripts(data, scripts, kinds, master=None):
 
     scripts holds the compiled scripts by name. kinds maps the raw ID of each borrowed form
     to its kind of record. master is another plugin of this project that this one adds to.
-    Every visible object property needs a value of the right type.
+    Every visible object property needs a value of the right type. A script has to extend what
+    it is attached to. A function that the game calls, for example when an answer has been
+    spoken, has to exist and to take what it is given.
     """
     found = check(data)
     records = {row.id: row for contents in (master, found) if contents for row in contents.records}
@@ -323,51 +423,67 @@ def check_scripts(data, scripts, kinds, master=None):
 
     def attached(row):
         payload = row.first(b"VMAD")
-        field = read_scripts(row.kind, payload) if payload else None
-        return ([*field.scripts], [s for _, rows in field.aliases for s in rows]) if field else ([], [])
+        return read_scripts(row.kind, payload) if payload else Attachment()
+
+    def line(name):
+        """The names of a script and of everything that it extends, in lower case."""
+        names = [name.lower()]
+        while names[-1] in scripts:
+            names.append(scripts[names[-1]].parent.lower())
+        return names
 
     def carried(form):
-        """Names of the scripts on a form, on its base and on their parents, in lower case."""
+        """Names of the scripts on a form, on its base and on their parents."""
         names, row = set(), records.get(form)
         while row:
-            names |= {item.name.lower() for item in attached(row)[0]}
+            names.update(name for item in attached(row).scripts for name in line(item.name))
             base = row.first(b"NAME") if row.kind in (b"REFR", b"ACHR") else None
             row = records.get(int.from_bytes(base, "little")) if base else None
-        for name in list(names):
-            while name in scripts:
-                names.add(name)
-                name = scripts[name].parent.lower()
         return names
 
     def fits(kind, form):
         """Does a form suit a property of this script type?"""
         held = records[form].kind if form in records else kinds.get(form)
-        stock = {"message": b"MESG", "miscobject": b"MISC", "weapon": b"WEAP", "faction": b"FACT", "quest": b"QUST",
-                 "globalvariable": b"GLOB", "cell": b"CELL", "container": b"CONT", "objectreference": b"REFR",
-                 "actorbase": b"NPC_"}
-        return held == stock[kind] if kind in stock else kind in carried(form)
+        if form == int(PLAYER[-8:], 16):
+            held = b"ACHR"
+        return held in HOLDS[kind] if kind in HOLDS else kind in carried(form)
 
     for row in found.records:
-        for item in (item for rows in attached(row) for item in rows):
+        field = attached(row)
+        items = [(item, EXTENDS.get(row.kind, ("objectreference",))) for item in field.scripts]
+        items += [(item, ("referencealias",)) for _, rows in field.aliases for item in rows]
+        for item, parents in items:
             compiled = scripts.get(item.name.lower())
             if compiled is None:
                 raise ValueError(f"{row} uses the script {item.name}, which is not part of this build")
+            if not set(parents) & set(line(item.name)):
+                raise ValueError(f"{item.name} on {row} has to extend {' or '.join(parents)}, not {compiled.parent}")
             given = {name.lower(): value for name, value in item.properties.items()}
             for key, declared in compiled.properties.items():
-                kind, value = declared.type.lower(), given.pop(key, None)
-                values = value if isinstance(value, list) else [] if value is None else [value]
-                simple = kind.removesuffix("[]") in ("int", "float", "bool", "string")
-                if value is None and not simple and declared.variable and not declared.flags & 1:
-                    raise ValueError(f"{item.name}.{declared.name} on {row} is empty")
-                if value is not None and (not declared.variable or isinstance(value, list) != kind.endswith("[]")
-                                          or simple == any(isinstance(entry, Form) for entry in values)):
-                    raise ValueError(f"{item.name}.{declared.name} on {row} does not take {value!r}")
-                for entry in values:
-                    if isinstance(entry, Form) and not fits(kind.removesuffix("[]"), entry):
-                        raise ValueError(f"{item.name}.{declared.name} on {row} needs a {declared.type},"
-                                         f" not {entry:08X}")
+                where, value = f"{item.name}.{declared.name} on {row}", given.pop(key, None)
+                kind, many = declared.type.lower().removesuffix("[]"), declared.type.endswith("[]")
+                sort = VALUES.get(kind, Form)
+                if value is None:
+                    if sort is Form and declared.variable and not declared.flags & 1:
+                        raise ValueError(f"{where} is empty")
+                    continue
+                if not declared.variable or isinstance(value, list) != many:
+                    raise ValueError(f"{where} does not take {value!r}")
+                if sort is Form and kind not in HOLDS and kind not in scripts:
+                    raise ValueError(f"{where} has the type {declared.type}, which HOLDS does not have")
+                for entry in value if many else [value]:
+                    if type(entry) is not sort:
+                        raise ValueError(f"{where} does not take {entry!r}, because its type is {declared.type}")
+                    if sort is Form and not fits(kind, entry):
+                        raise ValueError(f"{where} needs a {declared.type}, not {entry:08X}")
             if given:
                 raise ValueError(f"{item.name} on {row} has no property {', '.join(given)}")
+        for _, name, function in field.fragments.calls if field.fragments else ():
+            made = next((scripts[one].function(function) for one in line(name)
+                         if one in scripts and scripts[one].function(function)), None)
+            if name.lower() not in {item.name.lower() for item in field.scripts} or made is None or [
+                    kind.lower() for _, kind in made.params] != CALLED.get(row.kind):
+                raise ValueError(f"{row} calls {name}.{function}, which is missing or does not take what it is given")
     return found
 
 
@@ -392,6 +508,7 @@ def package(game, output, weight):
     output, found = Path(output), stock(Path(game) / "Data", site)
     compiled = build_scripts(SCRIPTS, output / "scripts", game=game)
     files = build(site, found, compiled)
+    check(files[NAME], Path(game) / "Data" / MASTER)  # Once more, with every link into the installed game
     files |= {f"Scripts/{name}.pex": (output / "scripts" / f"{name}.pex").read_bytes() for name in SCRIPTS}
     files |= {f"Source/Scripts/{name}.psc": (SOURCES / f"{name}.psc").read_bytes() for name in SCRIPTS}
     zips = {output / "SkyrimIndustry.zip": files, output / "SIHeavyCoin.zip": heavy_coin(found["Gold"], weight)}

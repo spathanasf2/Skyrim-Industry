@@ -7,13 +7,15 @@ Layouts, flag bits and field order were taken from the 80 official files of Skyr
 1.7.104. records.py reads those files and supplies the records to override.
 """
 
+from collections import Counter
 from dataclasses import dataclass, field
 import math
+import operator
 import re
 import struct
 import zlib
 
-from records import COMPRESSED, DELETED
+from records import COMPRESSED, DELETED, headers
 
 
 VERSION = 44  # Layout of every record written here
@@ -21,6 +23,7 @@ HEADER = "4sIIIIHH"  # The first 24 bytes of every record and every group
 FIRST_ID, LAST_ID = 0x800, 0xFFFFFE  # Lower numbers belong to the engine
 PLAYER = "Skyrim.esm:00000014"  # Placed by the engine itself, so no file holds a record for it
 PERSISTENT_FLAG, DISABLED_FLAG = 0x400, 0x800  # A disabled reference starts out invisible
+PARTIAL = 0x4000  # Of such a copy of a cell or world the game takes only what is inside. No official file has one
 LOCALIZED = 0x80  # Header flag of a file that keeps its texts in separate tables
 # Quest flags. 0x001 marks exactly the 330 quests listed in skyrim.seq. The engine starts those with
 # 0x010, which is all but one of them. 0x100 is on all 20 numbered main quests and on no repeatable job.
@@ -46,39 +49,102 @@ INNER = {b"CELL": BLOCK, b"WRLD": WORLD, b"DIAL": TOPIC}  # Top-level kinds that
 OWNER = {WORLD: b"WRLD", CELL: b"CELL", TOPIC: b"DIAL"}  # These groups follow the record they belong to
 
 
+def _words(row):
+    """Read "XLOC:4=KEYM NAME" as (word, number or -1, kinds of record)."""
+    for word in row.split():
+        head, _, kinds = word.partition("=")
+        name, _, number = head.partition(":")
+        yield name, int(number or -1), tuple(kind.encode() for kind in kinds.split("|")) if kinds else ()
+
+
 def _table(rows):
-    """Expand "XLOC:4 NAME" into {(kind, field): number}, with -1 where no number is given."""
-    return {(kind, tag.encode()): int(number or -1) for kind, row in rows.items()
-            for tag, _, number in (word.partition(":") for word in row.split())}
+    """Expand {kind: "XLOC:4 NAME"} into {(kind, field): number}."""
+    return {(kind, tag.encode()): number for kind, row in rows.items() for tag, number, _ in _words(row)}
 
 
-# Fields that hold form IDs. In the official files they always lead to a record, apart from the
-# player and one deleted region. A number is the byte offset of a single ID. Without one, the
-# whole field is a list of IDs.
-FORMS = _table({
-    b"": "KWDA CNTO:0 COED:0", b"LVLI": "LVLG LVLO:4", b"FLST": "LNAM", b"MESG": "QNAM", b"OTFT": "INAM",
-    b"REFR": "NAME XOWN XESP:0 XTEL:0 XLOC:4 XLKR XLRT XLCN XLRL XEZN XEMI XLIB XNDP:0",
-    b"ACHR": "NAME XOWN XESP:0 XLKR XLRT XLCN XLRL XEZN", b"WRLD": "CNAM NAM2 NAM3 XLCN WNAM ZNAM XEZN LTMP",
-    b"CELL": "LTMP XOWN XLCN XEZN XCMO XCAS XCIM XCWT XCCM XCLR XILL", b"COBJ": "CNAM BNAM",
-    b"QUST": "ALFR ALUA ALCO ALEQ ALFC ALFL ALPC ALSP ALRT ALDN KNAM QTGL ECOR SPOR VTCK",
-    b"NPC_": "RNAM WNAM CNAM DOFT SOFT VTCK TPLT ZNAM CRIF INAM PNAM PKID SPLO SNAM:0 PRKR:0",
-    b"FACT": "VENC VEND JAIL WAIT STOL PLCN CRGR JOUT XNAM:0 PLVD:4", b"ACTI": "SNAM VNAM KNAM WNAM",
-    b"CONT": "SNAM QNAM", b"DOOR": "SNAM ANAM BNAM", b"FURN": "KNAM", b"MISC": "YNAM ZNAM",
-    b"KEYM": "YNAM ZNAM", b"BOOK": "YNAM INAM"})
+def _leads(rows):
+    """Expand {kind: "XLKR:0=KYWD XLKR:4=REFR"} into {(kind, field): [(number, kinds of record), ...]}."""
+    found = {}
+    for kind, row in rows.items():
+        for tag, *lead in _words(row):
+            found.setdefault((kind, tag.encode()), []).append(lead)
+    return found
+
+
+def _look(table, kind, *tags):
+    """What a table says about the first of these fields in this kind of record, or else in any kind."""
+    for tag in tags:
+        for key in ((kind, tag), (b"", tag)):
+            if key in table:
+                return table[key]
+
+
+ITEMS = "ARMO|WEAP|BOOK|MISC|ALCH|KEYM|INGR|SCRL|AMMO|SLGM|LIGH"  # What somebody can carry
+LOOT = f"LVLI|{ITEMS}"  # The same, or a list from which the game picks something
+THINGS = f"{LOOT}|STAT|TREE|MSTT|ACTI|CONT|FURN|FLOR|IDLM|SOUN|DOOR|TXST|ASPC|APPA|TACT|ADDN|SPEL"
+THERE = "REFR|ACHR|PHZD"  # What stands somewhere, and can be named
+SOUNDS = "YNAM=SNDR ZNAM=SNDR"  # When it is picked up and put down
+# Fields that hold form IDs. In the official files they always lead to a record of one of these kinds, apart
+# from the player and one deleted region. A number is the byte offset of a single ID. Without one, the whole
+# field is a list of IDs. Without kinds, anything will do. _meanings() adds a digit to the names of some fields.
+FORMS = _leads({
+    b"": f"KWDA=KYWD CNTO:0={LOOT} COED:0=FACT|NPC_ PLDT0:4={THERE} PLDT1:4=CELL PLDT6:4=KYWD PLVD0:4={THERE} "
+         f"PLVD1:4=CELL PTDA0:4={THERE} PTDA1:4 PTDA3:4=KYWD PDTO0:4=DIAL",
+    b"LVLI": f"LVLG=GLOB LVLO:4={LOOT}", b"FLST": "LNAM", b"MESG": "QNAM=QUST", b"OTFT": "INAM=ARMO|LVLI",
+    b"REFR": f"NAME={THINGS} XOWN=FACT|NPC_ XESP:0={THERE} XTEL:0=REFR XLOC:4=KEYM XLKR:0=KYWD XLKR:4={THERE} "
+             f"XLRT=LCRT XLCN=LCTN XLRL=LCTN XEZN=ECZN XEMI=REGN|LIGH XLIB=LVLI XNDP:0=NAVM INAM=IDLE XAPR:0={THERE}",
+    b"ACHR": f"NAME=NPC_ XOWN=FACT|NPC_ XESP:0={THERE} XLKR:0=KYWD XLKR:4={THERE} XLRT=LCRT XLCN=LCTN XLRL=LCTN "
+             f"XEZN=ECZN INAM=IDLE XAPR:0={THERE} XHOR=ACHR",
+    b"WRLD": "CNAM=CLMT NAM2=WATR NAM3=WATR XLCN=LCTN WNAM=WRLD ZNAM=MUSC XEZN=ECZN LTMP=LGTM",
+    b"CELL": "LTMP=LGTM XOWN=FACT|NPC_ XLCN=LCTN XEZN=ECZN XCMO=MUSC XCAS=ASPC XCIM=IMGS XCWT=WATR XCCM=REGN "
+             "XCLR=REGN XILL=FLST|NPC_",
+    b"QUST": f"ALFR={THERE} ALUA=NPC_ ALCO ALEQ=QUST ALFC=FACT ALFL=LCTN ALPC=PACK ALSP=SPEL ALRT=LCRT ALDN=MESG "
+             "KNAM=KYWD QTGL=GLOB ECOR=FLST SPOR=FLST OCOR=FLST GWOR=FLST VTCK=FLST|NPC_ NAM0=QUST",
+    b"NPC_": "RNAM=RACE WNAM=ARMO CNAM=CLAS DOFT=OTFT SOFT=OTFT VTCK=VTYP TPLT=NPC_|LVLN ZNAM=CSTY CRIF=FACT "
+             "INAM=LVLI PNAM=HDPT PKID=PACK DPLT=FLST SPLO=SPEL|SHOU|LVSP SNAM:0=FACT PRKR:0=PERK ANAM=ARMO "
+             "ATKR=RACE HCLF=CLFM FTST=TXST CSCR=NPC_ CSDI=SNDR ECOR=FLST SPOR=FLST GNAM=FLST",
+    b"PACK": "CNAM=CSTY QNAM=QUST PKCU:4=PACK INAM=IDLE IDLA=IDLE",
+    b"FACT": "VENC=REFR VEND=FLST JAIL=REFR WAIT=REFR STOL=REFR PLCN=REFR CRGR=FLST JOUT=OTFT XNAM:0=FACT",
+    b"DIAL": "BNAM=DLBR QNAM=QUST", b"DLBR": "QNAM=QUST SNAM=DIAL",
+    b"INFO": "PNAM=INFO TCLT=DIAL DNAM=INFO ANAM=NPC_ TWAT=DIAL ONAM=SOPM SNAM=IDLE LNAM=IDLE TPIC=DIAL TRDT:16=SNDR",
+    b"PERK": "NNAM=PERK DATA0:0=QUST DATA1=SPEL EPFD3=LVLI EPFD4=SPEL EPFD5=SPEL",
+    b"ACTI": "SNAM=SNDR VNAM=SNDR KNAM=KYWD WNAM=WATR", b"CONT": "SNAM=SNDR QNAM=SNDR",
+    b"DOOR": "SNAM=SNDR ANAM=SNDR BNAM=SNDR", b"FURN": "KNAM=KYWD", b"COBJ": f"CNAM={LOOT} BNAM=KYWD",
+    b"MISC": SOUNDS, b"KEYM": SOUNDS, b"BOOK": "YNAM=SNDR INAM=STAT DATA4:4=SPEL", b"LIGH": "SNAM=SNDR"})
 # Bytes in a field of a version 44 record. Every official file agrees.
 SIZES = _table({
-    b"": "OBND:12 KSIZ:4 COCT:4 CNTO:8 COED:12", b"MESG": "INAM:4 DNAM:4 TNAM:4 QNAM:4", b"CONT": "DATA:5",
-    b"REFR": "NAME:4 DATA:24 XSCL:4 XTEL:32 XLOC:20 XOWN:4 XESP:8 XLKR:8 XNDP:8", b"MISC": "DATA:8",
-    b"ACHR": "NAME:4 DATA:24 XSCL:4 XOWN:4 XESP:8 XLKR:8", b"GLOB": "FNAM:1 FLTV:4", b"FLST": "LNAM:4",
-    b"CELL": "DATA:2 XCLC:12 XCLL:92 LTMP:4 XCLW:4 XOWN:4", b"NPC_": "SNAM:8 PRKR:8", b"LVLI": "LVLO:12",
-    b"FACT": "DATA:4 VENC:4 VEND:4 VENV:12 PLVD:12 XNAM:12", b"TES4": "HEDR:12 DATA:8",
-    b"QUST": "DNAM:12 NEXT:0 ANAM:4 ALST:4 FNAM:4 ALFR:4 ALUA:4 VTCK:4 ALED:0"})
-COUNTS = {b"COCT": (b"CNTO", 8), b"KSIZ": (b"KWDA", 4), b"LLCT": (b"LVLO", 12)}  # Entries and their size
-NEEDED = {b"REFR": (b"NAME", b"DATA"), b"ACHR": (b"NAME", b"DATA"), b"QUST": (b"DNAM",),
-          b"MESG": (b"DESC", b"DNAM")}
-TEXT = {b"FULL", b"DESC", b"ITXT"}  # In a localized file these hold the number of a text instead
+    b"": "OBND:12 KSIZ:4 COCT:4 CNTO:8 COED:12 CTDA:32 PLDT:12 PLVD:12 PTDA:12 PDTO:8",
+    b"MESG": "INAM:4 DNAM:4 TNAM:4 QNAM:4", b"CONT": "DATA:5", b"MISC": "DATA:8", b"KEYM": "DATA:8",
+    b"REFR": "NAME:4 DATA:24 XSCL:4 XTEL:32 XLOC:20 XOWN:4 XESP:8 XLKR:8 XAPR:8 XNDP:8 XPRD:4 XPPA:0 INAM:4",
+    b"ACHR": "NAME:4 DATA:24 XSCL:4 XOWN:4 XESP:8 XLKR:8 XAPR:8 XPRD:4 XPPA:0 INAM:4", b"FLST": "LNAM:4",
+    b"CELL": "DATA:2 XCLC:12 XCLL:92 LTMP:4 XCLW:4 XOWN:4", b"LVLI": "LVLO:12", b"TES4": "HEDR:12 DATA:8",
+    b"NPC_": "ACBS:24 AIDT:20 DATA:0 DNAM:52 NAM5:2 NAM6:4 NAM7:4 NAM8:4 QNAM:12 SNAM:8 PRKR:8 SPCT:4 PRKZ:4 PKID:4 "
+             "RNAM:4 VTCK:4 TPLT:4 CNAM:4 DOFT:4 SOFT:4 DPLT:4 CRIF:4 INAM:4 ZNAM:4",
+    b"PACK": "PKDT:12 PSDT:12 PKCU:12 QNAM:4 XNAM:1 UNAM:1 POBA:0 POEA:0 POCA:0 INAM:4",
+    b"FACT": "DATA:4 CRVA:20 VENC:4 VEND:4 VENV:12 XNAM:12 JAIL:4 WAIT:4 STOL:4 PLCN:4 CRGR:4 JOUT:4",
+    b"QUST": "DNAM:12 QTGL:4 NEXT:0 ANAM:4 ALST:4 FNAM:4 ALFR:4 ALUA:4 VTCK:4 ALED:0",
+    b"DIAL": "PNAM:4 BNAM:4 QNAM:4 DATA:4 SNAM:4 TIFC:4", b"DLBR": "QNAM:4 TNAM:4 DNAM:4 SNAM:4",
+    b"INFO": "ENAM:4 PNAM:4 CNAM:1 TCLT:4 DNAM:4 TRDT:24 ANAM:4 TWAT:4 ONAM:4", b"GLOB": "FNAM:1 FLTV:4",
+    b"PERK": "DATA:5 DATA0:8 DATA1:4 DATA2:3 PRKE:3 PRKF:0 PRKC:1 EPFT:1 EPF3:4 NNAM:4",
+    b"BOOK": "DATA:16 YNAM:4 INAM:4", b"LIGH": "DATA:48 FNAM:4 SNAM:4"})
+COUNTS = {b"COCT": (b"CNTO", 8), b"KSIZ": (b"KWDA", 4), b"LLCT": (b"LVLO", 12), b"SPCT": (b"SPLO", 4),
+          b"PRKZ": (b"PRKR", 8)}  # Entries and their size
+# Fields without which no version 44 record of the official files goes.
+NEEDED = {kind.encode(): tuple(row.encode().split()) for kind, row in {
+    "REFR": "NAME DATA", "ACHR": "NAME DATA", "QUST": "DNAM", "MESG": "DESC DNAM", "GLOB": "FNAM FLTV", "OTFT": "INAM",
+    "NPC_": "OBND ACBS RNAM AIDT CNAM DATA DNAM NAM5 NAM6 NAM7 NAM8 QNAM", "FACT": "DATA CRVA VENV",
+    "PACK": "PKDT PSDT PKCU XNAM POBA POEA POCA", "DIAL": "PNAM DATA SNAM TIFC", "DLBR": "QNAM TNAM DNAM SNAM",
+    "INFO": "ENAM CNAM", "BOOK": "OBND DESC DATA CNAM", "KEYM": "OBND DATA", "LIGH": "OBND DATA FNAM",
+    "PERK": "DESC DATA"}.items()}
+# In a localized file these hold the number of a text instead.
+TEXT = _table({b"": "FULL DESC ITXT SHRT", b"INFO": "NAM1 RNAM", b"BOOK": "CNAM", b"ACTI": "RNAM",
+               b"FACT": "MNAM FNAM", b"PERK": "EPF2"})
 # The only fields in SIZES and TEXT that one record may hold several times.
-LISTS = set(b"CNTO COED COCT KSIZ LNAM LVLO SNAM PRKR XNAM XLKR ITXT ALST FNAM ALFR ALUA VTCK ALED".split())
+LISTS = _table({
+    b"": "CNTO COED CTDA", b"FLST": "LNAM", b"LVLI": "LVLO", b"MESG": "ITXT", b"REFR": "XLKR XAPR",
+    b"ACHR": "XLKR XAPR", b"NPC_": "SNAM PRKR PKID", b"PACK": "PLDT PTDA PDTO QNAM UNAM INAM",
+    b"FACT": "XNAM MNAM FNAM", b"INFO": "TCLT TRDT NAM1", b"PERK": "DATA PRKE PRKF PRKC EPFT EPF2 EPF3",
+    b"QUST": "QTGL ALST FNAM ALFR ALUA VTCK ALED COCT KSIZ"})
 
 # records.py groups the fields of a record by name. Only these kinds can be put back in file
 # order from that, and their layout is the same in every record version found.
@@ -108,11 +174,31 @@ class Record:
     groups: tuple = ()  # Enclosing (type, label) pairs from the outside in, set by load()
 
     def __str__(self):
-        return f"{self.kind.decode('latin-1')} {self.id:08X}"
+        return f"{self.kind.decode('latin-1')} {self.id:08X} {self.name}".rstrip()
+
+    @property
+    def name(self):
+        """The editor ID, or nothing."""
+        return self.text(b"EDID")
 
     def first(self, tag):
         """The first payload stored under a name, or None."""
         return next((payload for name, payload in self.fields if name == tag), None)
+
+    def number(self, tag):
+        """The form or whole number in a field, or 0 without it."""
+        return int.from_bytes(self.first(tag) or b"", "little")
+
+    def text(self, tag):
+        """The plain text in a field, or nothing."""
+        return (self.first(tag) or b"\0")[:-1].decode("cp1252", "replace")
+
+    def grouped(self):
+        """The fields as records.py has them: {name: [payload, ...]}."""
+        found = {}
+        for tag, payload in self.fields:
+            found.setdefault(tag, []).append(payload)
+        return found
 
 
 @dataclass
@@ -210,6 +296,86 @@ def room(template=0):
             (b"XCLW", numbers("f", 0))]
 
 
+# Conditions
+
+COMPARE = {"==": operator.eq, "!=": operator.ne, ">": operator.gt, ">=": operator.ge, "<": operator.lt,
+           "<=": operator.le}
+# What a condition can ask, each with its number in the table of SkyrimSE.exe and with the kinds of record that it can
+# ask about. An empty kind at the end allows to leave that out, and # stands for a plain number. A yes counts as 1.
+#   GetCurrentTime          the hour of the day. Half past one in the afternoon is 13.5
+#   GetIsID                 is it this person, named by the NPC_ and not by the ACHR, or one of these things?
+#   GetIsAliasRef           is it the one behind the alias with this number in the same quest?
+#   GetRelationshipRank     from -4 for an enemy over 0 for a stranger to 4 for a lover
+#   GetCrimeGold            the bounty with this faction, or else with that of the person who is asked
+#   GetActorValue           the value with this number, such as 68 to 77 for Variable01 to Variable10
+#   LocationHasKeyword      does the place have it where the person is? HasKeyword is about the person
+#   GetStageDone            needs the number of the stage as second value
+FUNCTIONS = {name: (number, kinds) for name, number, kinds in _words(f"""
+    GetCurrentTime:18 GetRandomPercent:77 GetGlobalValue:74=GLOB GetItemCount:47={ITEMS}|FLST
+    GetIsID:72=NPC_|HAZD|{THINGS} GetIsVoiceType:426=VTYP|FLST GetIsAliasRef:566=# HasKeyword:560=KYWD
+    GetDead:46 GetDeadCount:84=NPC_ GetActorValue:14=# GetRelationshipRank:403=ACHR HasLinkedRef:362=KYWD|
+    GetInFaction:71=FACT GetFactionRank:73=FACT GetCrimeGold:459=FACT| GetCrimeGoldViolent:375=FACT|
+    GetCrimeGoldNonviolent:376=FACT| GetInCell:67=CELL GetInCurrentLoc:359=LCTN GetInWorldspace:310=WRLD|FLST
+    LocationHasKeyword:562=KYWD GetQuestRunning:56=QUST GetQuestCompleted:543=QUST GetStage:58=QUST
+    GetStageDone:59=QUST""")}
+
+
+def condition(function, first=0, compare="==", value=1, second=None, of=0, either=False):
+    """One condition of a package, an answer or a quest. All in a row have to hold.
+
+    first is what the function asks for, as a Form. value is a number or the Form of a global. The question goes to
+    the person who speaks or acts, or to a placed reference given as of. either joins this condition with the next
+    one, so that one of them is enough. check() finds out whether each form is of the right kind.
+    """
+    if function not in FUNCTIONS or compare not in COMPARE:
+        raise ValueError(f"no condition can ask {function} {compare}")
+    number, kinds = FUNCTIONS[function]
+    if kinds == (b"#",):
+        fits = type(first) is int and first >= 0
+    elif isinstance(first, Form) and first:
+        fits = bool(kinds)
+    else:
+        fits = first == 0 and (not kinds or b"" in kinds)
+    if not fits or (second is None) == (function == "GetStageDone"):
+        raise ValueError(f"{function} cannot ask for {first!r}{'' if second is None else f' and {second}'}")
+    if of and not isinstance(of, Form):
+        raise ValueError(f"only a placed reference can be asked, not {of!r}")
+    how = list(COMPARE).index(compare) << 5 | isinstance(value, Form) << 2 | bool(either)
+    return b"CTDA", (numbers("B3x", how) + numbers("I" if isinstance(value, Form) else "f", value)
+                     + numbers("H2xIIIIi", number, first, second or 0, 2 if of else 0, of, -1))
+
+
+def read_condition(payload):
+    """The values that condition() takes for this field.
+
+    A function that FUNCTIONS does not know comes as its number, and of is None if somebody else is asked who
+    cannot be named here, such as the target of an attack.
+    """
+    how, value, function, first, second, run, of, _ = _Reader(payload).numbers("B3x4sH2xIIIIi")
+    name, kinds = next(((name, kinds) for name, (number, kinds) in FUNCTIONS.items() if number == function),
+                       (function, ()))
+    if how >> 5 >= len(COMPARE):
+        raise ValueError("unknown comparison in a condition")
+    if kinds and kinds != (b"#",) and not how & 0b1010:  # Otherwise it counts aliases or values of a package
+        first = Form(first)
+    value = Form.from_bytes(value, "little") if how & 4 else struct.unpack("<f", value)[0]
+    of = None if run not in (0, 2) or how & 16 else Form(of) if run else 0
+    return name, first, list(COMPARE)[how >> 5], value, second if name == "GetStageDone" else None, of, bool(how & 1)
+
+
+def blocks(rows):
+    """Conditions as read_condition() gives them, in lists of neighbours that are joined by "or".
+
+    In each list one has to hold. The last of all may be joined with a neighbour that never comes.
+    """
+    found = [[]]
+    for row in rows:
+        found[-1].append(row)
+        if not row[-1]:
+            found.append([])
+    return [block for block in found if block]
+
+
 # Script attachments
 
 @dataclass(frozen=True)
@@ -258,6 +424,7 @@ class Attachment:
 
 
 EVENTS = (b"INFO", b"PACK", b"SCEN")
+BEGIN, END, CHANGE = 1, 2, 4  # Events of an answer or a package. Only a package can change to another one
 CALLS = {b"QUST": "HhiB", b"PERK": "HhB", b"SCEN": "BBhbB"}  # Numbers ahead of each counted call
 TYPES = {Form: 1, AliasOf: 1, str: 2, int: 3, float: 4, bool: 5}  # A list adds 10
 SCALARS = {3: "i", 4: "f", 5: "B"}
@@ -542,19 +709,45 @@ def _check_nesting(items, groups=()):
         before = (item.kind, item.id) if isinstance(item, Record) else None
 
 
+def _meanings(record):
+    """Yields (field, its name in the tables, payload).
+
+    A number at the start of a field or in an earlier one can decide what the field holds. For these cases the
+    tables have names that end in that number.
+    """
+    part, values = b"", False
+    for tag, payload in record.fields:
+        name, first = tag, int.from_bytes(payload[:4], "little")
+        if tag in (b"PLDT", b"PLVD", b"PTDA", b"PDTO"):
+            name += b"%d" % first  # The sort of place, target or topic
+        elif (record.kind, tag) == (b"BOOK", b"DATA"):
+            name += b"%d" % (first & 4)  # Whether it teaches a spell
+        elif record.kind == b"PERK" and tag in (b"PRKE", b"EPFT"):
+            part = b"%d" % (first & 0xFF)  # The sort of effect or value that follows
+        elif record.kind == b"PERK" and tag in (b"DATA", b"EPFD"):
+            name += part
+        elif (record.kind, tag) == (b"PACK", b"PKCU"):
+            values = True
+        elif values and tag == b"CNAM":
+            name = b""  # One of the values, and no longer the combat style
+        yield tag, name, payload
+
+
 def _check_fields(record, localized):
     """Refuse missing or repeated fields, wrong sizes and counts, and a number in place of a text."""
     names = [tag for tag, _ in record.fields]
-    if not record.flags & DELETED and not set(names).issuperset(NEEDED.get(record.kind, ())):
-        raise ValueError(f"{record} lacks one of {NEEDED[record.kind]}")
-    for tag, payload in record.fields:
-        size = SIZES.get((record.kind, tag), SIZES.get((b"", tag)))
-        single = (size is not None or tag in (b"EDID", b"VMAD", *TEXT)) and tag not in LISTS
-        if single and names.count(tag) > 1 and record.kind != b"TES4":  # Each master there has its DATA
-            raise ValueError(f"{record} holds {tag} twice")
+    missing = [tag for tag in NEEDED.get(record.kind, ()) if tag not in names]
+    if missing and record.version == VERSION and not record.flags & DELETED:
+        raise ValueError(f"{record} lacks {missing}")
+    for tag, name, payload in _meanings(record):
+        size, words = _look(SIZES, record.kind, name, tag), _look(TEXT, record.kind, tag)
+        if (size, words) != (None, None) or tag in (b"EDID", b"VMAD"):
+            many = _look(LISTS, record.kind, tag) or record.kind == b"TES4"  # Each master there has its DATA
+            if names.count(tag) > 1 and not many:
+                raise ValueError(f"{record} holds {tag} twice")
         if record.version == VERSION and size not in (None, len(payload)):
             raise ValueError(f"{record} has {len(payload)} bytes in {tag}, not {size}")
-        if tag == b"EDID" or tag in TEXT and not localized:
+        if tag == b"EDID" or words and not localized:
             if not re.fullmatch(rb"[\t\n\r -\xff]*\0", payload):
                 raise ValueError(f"{record} has no plain text in {tag}")
     for tag, (entry, size) in COUNTS.items():
@@ -565,52 +758,60 @@ def _check_fields(record, localized):
             raise ValueError(f"{record} has a wrong count of {entry} in {tag}, or none")
 
 
-def _links(record):
-    """Every form or alias that the known fields and scripts of a record name, with the field."""
-    for tag, payload in record.fields:
-        place = FORMS.get((record.kind, tag), FORMS.get((b"", tag)))
+def links(record):
+    """Every form or alias that a record names in a known field, a script or a condition: (field, target, kinds)."""
+    for tag, name, payload in _meanings(record):
         if tag == b"VMAD":
-            yield from ((tag, target) for target in read_scripts(record.kind, payload).targets())
-        elif place is not None:
+            yield from ((tag, target, ()) for target in read_scripts(record.kind, payload).targets())
+        elif tag == b"CTDA":
+            function, first, _, value, _, of, _ = read_condition(payload)
+            asked = (first, FUNCTIONS.get(function, (0, ()))[1]), (value, (b"GLOB",)), (of, (b"REFR", b"ACHR"))
+            yield from ((tag, form, kinds) for form, kinds in asked if isinstance(form, Form))
+        for place, kinds in _look(FORMS, record.kind, name) or ():
             stream = _Reader(payload if place < 0 else payload[place:place + 4])
             while stream.left:
-                yield tag, Form(stream.number("I"))
+                yield tag, Form(stream.number("I")), kinds
 
 
-def _fits(record, tag, target):
-    """Whether a link leads to the right sort of record, and not to an object in place of a reference to it.
+def foreign(records):
+    """The raw IDs of all forms in the first master that these records name."""
+    named = {getattr(link, "quest", link) for record in records for _, link, _ in links(record)}
+    return {form for form in named if form and not form >> 24}
 
-    Whatever is placed has bounds, only a person stands on an NPC_, and doors lead to each other.
+
+def _check_links(record, own, stock, slot):
+    """Refuse a form or alias that this file should hold and does not, or that is the wrong one for its place.
+
+    stock holds the forms of the first master without their fields, or is None if nobody looked there.
     """
-    return {b"NAME": target.first(b"OBND") and (record.kind == b"ACHR") == (target.kind == b"NPC_"),
-            b"XTEL": target.first(b"XTEL"), b"ALFR": target.kind in PLACED,
-            b"XOWN": target.kind in (b"FACT", b"NPC_")}.get(tag, True)
-
-
-def _check_links(record, own, slot):
-    """Refuse a form or alias that this file should hold and does not, or that no file can hold."""
-    for tag, link in _links(record):
+    for tag, link, kinds in links(record):
         form = link.quest if isinstance(link, AliasOf) else link
-        target = own.get(form)
+        target = own.get(form) or (stock or {}).get(form)
         if form >> 24 > slot:
             raise ValueError(f"{record} names a file outside the master list in {tag}")
-        if form and form >> 24 == slot and target is None:
+        if form and target is None and (form >> 24 == slot or form >> 24 == 0 and stock is not None):
             raise ValueError(f"{record} names the missing form {form:08X} in {tag}")
-        if target and target.kind in PLACED and not target.flags & PERSISTENT_FLAG:
+        if target is None:
+            continue
+        if target.kind in PLACED and not target.flags & PERSISTENT_FLAG:
             raise ValueError(f"{record} names {target} in {tag}, which has to be persistent")
-        if target and not _fits(record, tag, target):
-            raise ValueError(f"{record} names {target} in {tag}, which is the wrong sort of record there")
-        if target and isinstance(link, AliasOf):
+        # Whatever is placed has bounds, and doors lead to each other
+        lacks = form in own and tag in (b"NAME", b"XTEL") and not target.first(b"OBND" if tag == b"NAME" else tag)
+        if lacks or kinds and target.kind not in kinds and record.version == VERSION:
+            sorts = "" if lacks else f". Expected {b', '.join(kinds).decode()}"
+            raise ValueError(f"{record} names {target} in {tag}, which is the wrong sort of record there{sorts}")
+        if form in own and isinstance(link, AliasOf):
             ids = [payload for name, payload in target.fields if name in (b"ALST", b"ALLS")]
             if link.number not in [int.from_bytes(payload, "little") for payload in ids]:
                 raise ValueError(f"{record} names alias {link.number}, which {target} does not have")
 
 
-def check(data):
+def check(data, master=None):
     """Decode a plugin, refuse mistakes that can be found without the game, and return the contents.
 
-    Fields that the tables above do not name are passed over. A form of a master is checked
-    for its place in the master list only, not for its existence.
+    Fields that the tables above do not name are passed over. A form of a master is checked for its place in the
+    master list only. Given the path of the first master, which has to be Skyrim.esm, its forms are looked up there
+    too: each has to exist, be of the right kind and, where it is placed somewhere, be persistent.
     """
     found = load(data)
     records, masters = found.records, [name.lower() for name in found.masters]
@@ -623,16 +824,27 @@ def check(data):
     _check_nesting(found.groups)
     own, names = {}, set()
     for record in records:
-        name = (record.first(b"EDID") or b"").lower()
+        name = record.name.lower()
         if record.id in own or name and name in names:
             raise ValueError(f"{record} repeats an ID or an editor ID")
         if record.id >> 24 > len(masters) or not record.id & 0xFFFFFF:
             raise ValueError(f"{record} belongs to no file in the master list")
         own[record.id] = record
         names.add(name)
+    stock, answers = None, Counter(record.groups[-1][1] for record in records if record.kind == b"INFO")
+    if master:
+        stock = {form: Record(kind, form, [], flags) for form, (kind, flags)
+                 in headers(master, foreign(records)).items() if not flags & DELETED}
+        player = int(PLAYER[-8:], 16)
+        stock[player] = Record(b"ACHR", player, [], PERSISTENT_FLAG)
     for record in records:
         _check_fields(record, bool(found.header.flags & LOCALIZED))
-        _check_links(record, own, len(masters))
+        _check_links(record, own, stock, len(masters))
+        count = record.number(b"TIFC")
+        # A changed topic of a master may still count the answers that stay there
+        if record.kind == b"DIAL" and record.version == VERSION and record.id >> 24 == len(masters) and (
+                count != answers[record.id]):
+            raise ValueError(f"{record} counts {count} answers and has {answers[record.id]}")
     return found
 
 
@@ -652,14 +864,17 @@ class Alias:
     flags: int = 0
 
 
-def _attach(kind, scripts, aliases=()):
+def _attach(kind, scripts, aliases=(), fragments=None):
     """The script field of a new record in a list, or an empty list without scripts."""
     for rows in (scripts, *(rows for _, rows in aliases)):
         for names in ([row.name for row in rows], *(list(row.properties) for row in rows)):
             if len({name.lower() for name in names}) != len(names) or not all(
                     re.fullmatch(r"\w+", name, re.ASCII) for name in names):
                 raise ValueError(f"scripts and their properties need different one-word names, not {names}")
-    attached = Attachment(list(scripts), aliases=list(aliases))
+    calls = {fragments.script, *(name for _, name, _ in fragments.calls)} if fragments else set()
+    if not calls <= {row.name for row in scripts}:
+        raise ValueError(f"functions of {', '.join(calls)} are called, which is not attached")
+    attached = Attachment(list(scripts), fragments, list(aliases))
     return [(b"VMAD", write_scripts(kind, attached))] if scripts or aliases else []
 
 
@@ -683,6 +898,7 @@ class Plugin:
         self.author, self.description = author, description
         self.records = {}  # Raw ID to record, in the order added
         self.cells = {}  # Raw ID of a cell to the raw ID of its world, 0 for an interior, and its contents
+        self.answers = {}  # Raw ID of a topic to its answers
         self.editor_ids = set()
 
     def own(self, form):
@@ -699,10 +915,10 @@ class Plugin:
         return Form(self.slots[file.lower()] << 24 | int(number, 16))
 
     def _store(self, record):
-        name = (record.first(b"EDID") or b"").lower()
+        name = record.name.lower()
         if record.id in self.records or name in self.editor_ids:
             raise ValueError(f"the ID or the editor ID of {record} is already used")
-        self.editor_ids |= {name} - {b""}
+        self.editor_ids |= {name} - {""}
         self.records[record.id] = record
         return record.id
 
@@ -712,16 +928,21 @@ class Plugin:
         named = [(b"EDID", text(editor_id))] if editor_id else []
         return self._store(Record(kind, self.own(form), [*named, *fields], flags))
 
-    def add(self, kind, form, editor_id, fields=(), scripts=(), flags=0):
-        """A new record of any kind that needs no groups of its own. fields are in file order."""
+    def add(self, kind, form, editor_id, fields=(), scripts=(), flags=0, fragments=None):
+        """A new record of any kind that needs no groups of its own. fields are in file order.
+
+        fragments are functions in one of the scripts that the game calls, for example when a package begins.
+        """
         if kind not in KINDS or kind in INNER:
             raise ValueError(f"{kind!r} is not the kind of a separate record")
-        return self._new(kind, form, editor_id, [*_attach(kind, scripts), *fields], flags)
+        return self._new(kind, form, editor_id, [*_attach(kind, scripts, fragments=fragments), *fields], flags)
 
-    def quest(self, form, editor_id, scripts=(), aliases=(), start=False, once=False, priority=0, name=None):
-        """A quest, here mainly a home for scripts.
+    def quest(self, form, editor_id, scripts=(), aliases=(), start=False, once=False, priority=0, name=None,
+              conditions=(), shows=()):
+        """A quest, here a home for scripts and for what people say.
 
-        start makes it begin by itself, and once lets it begin a single time only.
+        start makes it begin by itself, and once lets it begin a single time only. conditions apply to everything
+        that is said in it. shows are the globals that the player's sentences name as <Global=EditorID>.
         """
         aliases = list(aliases)
         raw, ids = self.own(form), [row.id for row in aliases]
@@ -731,7 +952,8 @@ class Plugin:
         fields = _attach(b"QUST", scripts, attached)
         fields += [(b"FULL", text(name))] if name else []
         flags = (START if start else 0) | (ONCE if once else 0)
-        fields += [(b"DNAM", numbers("HBBII", flags, priority, 0, 0, 0)), (b"NEXT", b""),
+        fields += [(b"DNAM", numbers("HBBII", flags, priority, 0, 0, 0)),
+                   *((b"QTGL", numbers("I", shown)) for shown in shows), *conditions, (b"NEXT", b""),
                    (b"ANAM", numbers("I", max(ids, default=-1) + 1))]  # The next free alias number
         for row in aliases:
             fields += [(b"ALST", numbers("I", row.id)), (b"ALID", text(row.name)),
@@ -752,6 +974,27 @@ class Plugin:
         fields += [(b"INAM", bytes(4)), (b"DNAM", numbers("I", 1 if seconds is None else 0))]
         fields += [] if seconds is None else [(b"TNAM", numbers("I", seconds))]
         return self._new(b"MESG", form, editor_id, fields + [(b"ITXT", text(label)) for label in buttons])
+
+    def topic(self, form, editor_id, fields):
+        """Something to talk about. Its answers follow through answer(), which also counts them."""
+        raw = self._new(b"DIAL", form, editor_id, [*fields, (b"TIFC", bytes(4))])
+        self.answers[raw] = []
+        return raw
+
+    def answer(self, topic, form, fields, flags=0, hours=0, scripts=(), fragments=None):
+        """The next answer to a topic. The game gives the first one whose conditions hold.
+
+        fields are those after the link to the answer before it. hours have to pass until it is given again.
+        """
+        if topic not in self.answers or not 0 <= hours <= 24:
+            raise ValueError("an answer needs a topic of this plugin, and rests for 24 hours at most")
+        rows = self.answers[topic]
+        raw = self._store(Record(b"INFO", self.own(form), [
+            *_attach(b"INFO", scripts, fragments=fragments), (b"ENAM", numbers("HH", flags, int(hours * 65535 / 24))),
+            (b"PNAM", numbers("I", rows[-1].id if rows else 0)), (b"CNAM", b"\0"), *fields]))
+        rows.append(self.records[raw])
+        self.records[topic].fields[-1] = b"TIFC", numbers("I", len(rows))
+        return raw
 
     def interior(self, form, editor_id, name=None, fields=None):
         """A new interior cell. fields replaces the plain room that room() describes."""
@@ -775,7 +1018,8 @@ class Plugin:
             raise ValueError(f"{record.key} is deleted or not a separate record")
         if fields is None:
             changes, held = changes or {}, record.fields.keys()
-            names = TEXT | ({b"DATA"} if record.kind == b"GMST" and record.edid[:1] in "sS" else set())
+            names = {tag for tag in held if _look(TEXT, record.kind, tag)}
+            names |= {b"DATA"} if record.kind == b"GMST" and record.edid[:1] in "sS" else set()
             if record.kind not in PLAIN or b"COED" in held:
                 raise ValueError(f"the order of the fields in {record.key} is unknown, so pass them all")
             if changes.keys() - held or (names & held) - changes.keys():
@@ -784,21 +1028,25 @@ class Plugin:
                       if (record.kind, tag) not in PER_FILE for payload in payloads]
         world = self.ref(record.world) if record.world else 0
         if world and (world not in self.records or not record.flags & PERSISTENT_FLAG):
-            raise ValueError("only the persistent cell of a world can be replaced, through persistent_cell")
+            raise ValueError("of the cells of a world only the one for its lasting things can be opened")
         raw = self._store(Record(record.kind, self.ref(record.key), list(fields), record.flags))
         if record.kind == b"CELL":
             self.cells[raw] = world, []
         return raw
 
-    def persistent_cell(self, world, cell, name=None):
-        """Open the persistent cell of a master's worldspace, so that place() can add to it.
+    def open(self, cell, world=None):
+        """Open a cell of a master, so that place() can add to it. records.py supplies the records.
 
-        Both records come from records.py. name is the plain text for the name of the world.
+        The cells of a world lie in squares, apart from the one that keeps its lasting things. Only that one can be
+        opened, together with its world. The game takes nothing from these copies but what is put inside, so the
+        names and settings there stay as the other files have them.
         """
-        if cell.kind != b"CELL" or cell.world != world.key or not cell.flags & PERSISTENT_FLAG:
-            raise ValueError("expected a worldspace and its persistent cell")
-        self.override(world, {b"FULL": [text(name)]} if name else None)
-        return self.override(cell)
+        if cell.kind != b"CELL" or world and (cell.world != world.key or not cell.flags & PERSISTENT_FLAG):
+            raise ValueError("expected a cell, and with a world the one that keeps its lasting things")
+        for record in (world, cell) if world else (cell,):
+            raw = self.override(record, {b"FULL": []} if b"FULL" in record.fields else None)
+            self.records[raw].flags |= PARTIAL
+        return raw
 
     def place(self, cell, form, base, position, rotation=(0, 0, 0), kind=b"REFR", persistent=False,
               scale=None, editor_id="", scripts=(), extra=(), flags=0):
@@ -845,6 +1093,7 @@ class Plugin:
                 inside = [item for cell, (world, _) in self.cells.items() if world == raw
                           for item in furnished(cell)]
                 tops[row.kind] += [row] + ([Group(WORLD, raw, inside)] if inside else [])
+                tops[row.kind] += [Group(TOPIC, raw, self.answers[raw])] if self.answers.get(raw) else []
         tops[b"CELL"] = [Group(BLOCK, block, [Group(SUBBLOCK, *part) for part in sorted(parts.items())])
                          for block, parts in sorted(blocks.items())]
         return [Group(TOP, kind, items) for kind, items in tops.items() if items]

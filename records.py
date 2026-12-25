@@ -164,6 +164,43 @@ def iter_records(paths, kinds):
             raise ValueError(f"{path.name}: {error}") from error
 
 
+def headers(path, wanted):
+    """{number: (kind, flags)} for those of the wanted numbers that a file without masters holds.
+
+    Reads no contents, so that the largest file of the game takes about a second.
+    """
+    found = {}
+    with path.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        pos, end = 0, len(data)
+        while pos < end:
+            if pos + HEADER.size > end:
+                raise ValueError(f"{path.name}: truncated record header")
+            kind, size, flags, form = HEADER.unpack_from(data, pos)
+            pos += HEADER.size
+            if kind != b"GRUP":  # The records in a group follow its header
+                pos += size
+                if form in wanted:
+                    found[form] = kind, flags
+        if pos != end:
+            raise ValueError(f"{path.name}: truncated record")
+    return found
+
+
+def archived(path):
+    """The path of every file in a BSA archive, in lower case. Reads only the list at its beginning."""
+    with path.open("rb") as stream:
+        magic, folders, size = struct.unpack("<4s12xI8xI4x", stream.read(36))
+        if magic != b"BSA\0":
+            raise ValueError(f"{path.name} is not an archive")
+        counts = [struct.unpack("<8xI12x", stream.read(24))[0] for _ in range(folders)]
+        places = []
+        for count in counts:
+            places += [stream.read(stream.read(1)[0]).rstrip(b"\0")] * count
+            stream.seek(16 * count, 1)
+        files = stream.read(size).split(b"\0")
+    return [b"\\".join(row).decode("cp1252").lower() for row in zip(places, files)]
+
+
 def winning_records(paths, kinds):
     """Last version wins. Deletions remove earlier records from the inventory."""
     result = {}

@@ -16,8 +16,9 @@ import counter_plugin
 from counter_plugin import _field as field, _record as record, _z as z
 from integration import esp
 from integration.build_counter import installed_game
-from integration.esp import (Alias, AliasOf, Attachment, Form, Fragments, Group, Plugin, Script, bounds, lock,
-                             model, numbers, owner, read_scripts, room, teleport, text, write_scripts)
+from integration.esp import (Alias, AliasOf, Attachment, Form, Fragments, Group, Plugin, Script, bounds, condition,
+                             lock, model, numbers, owner, read_condition, read_scripts, room, teleport, text,
+                             write_scripts)
 from records import COMPRESSED, DELETED, iter_records
 import riverwood_plugin
 from tests.test_map_sources import group, plugin as master_file, record as master_record
@@ -75,16 +76,33 @@ def sample():
     return plugin
 
 
+def needed(kind, *fields):
+    """These fields after all others that such a record cannot go without. Those hold zeros."""
+    given = {tag for tag, _ in fields}
+    rows = [(tag, b"\0" if tag in (b"DESC", b"CNAM") and kind in (b"MESG", b"BOOK", b"PERK")
+             else bytes(esp.SIZES.get((kind, tag), 12 if tag == b"OBND" else 4)))
+            for tag in esp.NEEDED.get(kind, ()) if tag not in given]
+    return [*rows, *fields]
+
+
+def put(plugin, kind, form, name, *fields):
+    """Add a record of any kind with little in it but these fields."""
+    if kind == b"CELL":
+        return plugin.interior(form, name, fields=[(b"DATA", b"\1\0"), *fields])
+    if kind in (b"REFR", b"ACHR"):
+        cell = plugin.interior(form + 0x100, name + "Room")
+        return plugin.place(cell, form, plugin.ref(BOX), (0, 0, 0), kind=kind, extra=fields, persistent=True)
+    if kind == b"DIAL":
+        return plugin.topic(form, name, [row for row in needed(kind, *fields) if row[0] != b"TIFC"])
+    if kind == b"INFO":
+        return plugin.answer(put(plugin, b"DIAL", form + 0x100, name + "Topic"), form, fields)
+    return plugin.add(kind, form, name, needed(kind, *fields))
+
+
 def single(kind, *fields):
     """A plugin with little more than one record of this kind."""
     plugin = Plugin("Mine.esp")
-    if kind == b"CELL":
-        plugin.interior(0x800, "Thing", fields=fields)
-    elif kind in (b"REFR", b"ACHR"):
-        cell = plugin.interior(0x801, "Room")
-        plugin.place(cell, 0x800, plugin.ref(BOX), (0, 0, 0), kind=kind, extra=fields)
-    else:
-        plugin.add(kind, 0x800, "Thing", fields)
+    put(plugin, kind, 0x800, "Thing", *fields)
     return plugin.data()
 
 
@@ -345,6 +363,108 @@ class ScriptTests(unittest.TestCase):
                 write_scripts(kind, attached)
 
 
+class ConditionTests(unittest.TestCase):
+    def test_conditions_have_the_official_layout(self):
+        gold, purse, quest = Form(0xF), Form(0x01000801), Form(0x01000802)
+        player = Form(0x14)
+        for made, expected in (
+                (condition("GetDead"), pack("<IfH2xIIIIi", 0, 1, 46, 0, 0, 0, 0, -1)),
+                (condition("GetCurrentTime", compare="<", value=8.5, either=True),
+                 pack("<IfH2xIIIIi", 4 << 5 | 1, 8.5, 18, 0, 0, 0, 0, -1)),
+                (condition("GetItemCount", gold, ">=", purse, of=player),
+                 pack("<IIH2xIIIIi", 3 << 5 | 4, 0x01000801, 47, 0xF, 0, 2, 0x14, -1)),
+                (condition("GetStageDone", quest, "!=", 0, second=20),
+                 pack("<IfH2xIIIIi", 1 << 5, 0, 59, 0x01000802, 20, 0, 0, -1)),
+                (condition("GetIsAliasRef", 3), pack("<IfH2xIIIIi", 0, 1, 566, 3, 0, 0, 0, -1)),
+                (condition("GetIsAliasRef", 0), pack("<IfH2xIIIIi", 0, 1, 566, 0, 0, 0, 0, -1)),
+                (condition("GetActorValue", 73, "==", 2), pack("<IfH2xIIIIi", 0, 2, 14, 73, 0, 0, 0, -1)),
+                (condition("GetCrimeGold", compare=">", value=40),
+                 pack("<IfH2xIIIIi", 2 << 5, 40, 459, 0, 0, 0, 0, -1)),
+                (condition("GetRelationshipRank", player, "<=", -1),
+                 pack("<IfH2xIIIIi", 5 << 5, -1, 403, 0x14, 0, 0, 0, -1))):
+            self.assertEqual(made, (b"CTDA", expected))
+
+    def test_every_condition_is_read_back(self):
+        for name, (_, kinds) in esp.FUNCTIONS.items():
+            first = 7 if b"#" in kinds else Form(0x500) if kinds else 0
+            for compare in esp.COMPARE:
+                for value, of, either in ((-2.5, 0, False), (Form(0x501), Form(0x14), True)):
+                    given = name, first, compare, value, 30 if name == "GetStageDone" else None, of, either
+                    with self.subTest(given):
+                        found = read_condition(condition(*given)[1])
+                        self.assertEqual(found, given)
+                        self.assertEqual([type(item) for item in found], [type(item) for item in given])
+        self.assertEqual([test(1, 2) for test in esp.COMPARE.values()], [False, True, False, False, True, True])
+
+    def test_conditions_that_ask_nothing_or_nobody_are_refused(self):
+        form = Form(0x500)
+        for given in (("GetWeather", form), ("getdead",), ("GetDead", 0, "="), ("GetDead", form), ("GetDead", 1),
+                      ("GetInFaction",), ("GetInFaction", Form(0)), ("GetInFaction", 0x500), ("GetIsAliasRef", form),
+                      ("GetIsAliasRef", -1), ("GetStageDone", form), ("GetStage", form, "==", 1, 20),
+                      ("GetDead", 0, "==", float("nan")), ("GetDead", 0, "==", 1, None, 0x14)):
+            with self.subTest(given), self.assertRaises(ValueError):
+                condition(*given)
+
+    def test_or_joins_neighbours(self):
+        """The last one can wait for a neighbour that never comes, as in some official packages."""
+        for joined, sizes in (((), []), ((0,), [1]), ((1,), [1]), ((0, 0), [1, 1]), ((1, 0, 1, 1, 0, 0), [2, 3, 1]),
+                              ((0, 1), [1, 1])):
+            rows = [(n, bool(either)) for n, either in enumerate(joined)]
+            found = esp.blocks(iter(rows))
+            self.assertEqual([len(block) for block in found], sizes)
+            self.assertEqual([row for block in found for row in block], rows)
+
+    def test_what_others_ask_is_told_apart(self):
+        """The official files also ask targets and aliases, and use functions that are missing here."""
+        def read(how=0, function=71, first=5, run=0, of=0):
+            return read_condition(pack("<IfH2xIIIIi", how, 1, function, first, 6, run, of, -1))
+
+        self.assertEqual(read(), ("GetInFaction", Form(5), "==", 1, None, 0, False))
+        self.assertEqual(read(function=9999), (9999, 5, "==", 1, None, 0, False))
+        for given in (dict(run=1), dict(run=5), dict(how=16)):  # The target, an alias, and the two exchanged
+            self.assertIsNone(read(**given)[5])
+        for how in (2, 8):  # The number of an alias or of a value in a package
+            self.assertNotIsInstance(read(how)[1], Form)
+        with self.assertRaisesRegex(ValueError, "unknown comparison"):
+            read(6 << 5)
+
+    def test_a_wrong_kind_of_record_in_a_condition_is_refused(self):
+        def build(kind, target, *given, **more):
+            plugin = Plugin("Mine.esp")
+            form = put(plugin, target, 0x8F0, "Target") if target else Form(0x010008F0)
+            row = condition(*(form if item == "it" else item for item in given),
+                            **{key: form if item == "it" else item for key, item in more.items()})
+            if kind == b"QUST":
+                plugin.quest(0x800, "Thing", conditions=[row])
+            else:
+                put(plugin, kind, 0x800, "Thing", row)
+            return plugin.data()
+
+        for function, right in {
+                "GetItemCount": b"MISC", "GetIsID": b"NPC_", "GetGlobalValue": b"GLOB", "GetInFaction": b"FACT",
+                "GetFactionRank": b"FACT", "GetCrimeGold": b"FACT", "GetCrimeGoldViolent": b"FACT",
+                "GetCrimeGoldNonviolent": b"FACT", "GetStage": b"QUST", "GetQuestRunning": b"QUST",
+                "GetQuestCompleted": b"QUST", "GetInCell": b"CELL", "GetInCurrentLoc": b"LCTN",
+                "GetInWorldspace": b"WRLD", "LocationHasKeyword": b"KYWD", "HasKeyword": b"KYWD",
+                "HasLinkedRef": b"KYWD", "GetDeadCount": b"NPC_", "GetRelationshipRank": b"ACHR",
+                "GetIsVoiceType": b"VTYP"}.items():
+            for kind in (b"PACK", b"INFO", b"QUST"):
+                with self.subTest(function, asked_by=kind):
+                    if right != b"WRLD":  # No world can be made here
+                        build(kind, right, function, "it")
+                    for wrong, reason in ((b"REFR", "wrong sort of record"), (b"RACE", "wrong sort of record"),
+                                          (b"", "missing form 010008F0")):
+                        with self.assertRaisesRegex(ValueError, reason):
+                            build(kind, wrong, function, "it")
+        with self.assertRaisesRegex(ValueError, "LVLI .* wrong sort of record there. Expected ARMO, .*, FLST$"):
+            build(b"INFO", b"LVLI", "GetItemCount", "it")  # Nobody holds a list, only what the game picked from it
+        for more, right in (({"value": "it"}, b"GLOB"), ({"of": "it"}, b"ACHR")):
+            build(b"INFO", right, "GetDead", **more)
+            for wrong in (b"NPC_", b""):
+                with self.subTest(more, wrong=wrong), self.assertRaisesRegex(ValueError, "wrong sort|missing"):
+                    build(b"INFO", wrong, "GetDead", **more)
+
+
 class QuestAndMessageTests(unittest.TestCase):
     def test_quest_that_follows_the_player_has_the_official_fields(self):
         plugin = Plugin("Mine.esp")
@@ -376,6 +496,16 @@ class QuestAndMessageTests(unittest.TestCase):
         quest = plugin.quest(0x800, "MyQuest", aliases=[Alias(0, "Player", 0x14, (Script("MyPlayer"),))])
         found = read_scripts(b"QUST", esp.load(plugin.data()).records[0].first(b"VMAD"))
         self.assertEqual((found.scripts, found.aliases), ([], [(AliasOf(quest, 0), [Script("MyPlayer")])]))
+
+    def test_conditions_and_figures_of_a_quest_stand_ahead_of_its_aliases(self):
+        plugin = Plugin("Mine.esp")
+        figure, person = put(plugin, b"GLOB", 0x801, "Figure"), put(plugin, b"NPC_", 0x802, "Clerk")
+        rows = [condition("GetIsID", person, either=True), condition("GetDead", value=0)]
+        player = Alias(0, "Player", plugin.ref(esp.PLAYER))
+        plugin.quest(0x800, "Talk", aliases=[player], conditions=rows, shows=[figure])
+        found = esp.load(plugin.data()).records[-1]
+        self.assertEqual(found.fields[1:7], [(b"DNAM", bytes(12)), (b"QTGL", u32(figure)), *rows, (b"NEXT", b""),
+                                             (b"ANAM", u32(1))])
 
     def test_an_alias_needs_its_own_number_and_a_reference(self):
         for aliases in ([Alias(1, "A", 0x14), Alias(1, "B", 0x14)], [Alias(0, "Nobody", 0)]):
@@ -430,11 +560,52 @@ class QuestAndMessageTests(unittest.TestCase):
         plugin.message(0x801, "Note", "a", seconds=1)
 
 
+class TopicTests(unittest.TestCase):
+    def test_answers_follow_their_topic_in_a_group_and_name_each_other(self):
+        plugin = Plugin("Mine.esp", author="Tests")
+        fields = [(b"PNAM", pack("<f", 50)), (b"QNAM", bytes(4)), (b"DATA", bytes(4)), (b"SNAM", b"CUST")]
+        silent = plugin.topic(0x802, "Silence", fields)
+        topic = plugin.topic(0x800, "Weather", fields)
+        first = plugin.answer(topic, 0x805, [(b"DNAM", u32(0x500))], flags=4, hours=24)
+        plugin.answer(topic, 0x801, [(b"DNAM", u32(0x501))], scripts=[Script("Told")],
+                      fragments=Fragments("Told", 2, [((1,), "Told", "Fragment_0")]))
+
+        def rows(name, count):
+            return b"".join(field(*row) for row in ((b"EDID", z(name)), *fields, (b"TIFC", u32(count))))
+
+        def answer(number, before, shared, enam, code=b""):
+            return record(b"INFO", number, code + field(b"ENAM", enam) + field(b"PNAM", u32(before))
+                          + field(b"CNAM", b"\0") + field(b"DNAM", u32(shared)))
+
+        told = pack("<hhH", 5, 2, 1) + short("Told") + bytes(3) + b"\2\2" + short("Told") + b"\1" + short(
+            "Told") + short("Fragment_0")
+        answers = (answer(0x01000805, 0, 0x500, pack("<HH", 4, 65535))
+                   + answer(0x01000801, first, 0x501, bytes(4), field(b"VMAD", told)))
+        body = group(b"DIAL", record(b"DIAL", silent, rows("Silence", 0)) + record(b"DIAL", topic, rows("Weather", 2))
+                     + group(u32(topic), answers, 7))
+        self.assertEqual(plugin.data(), header(6, 0x806, "Skyrim.esm") + body)
+
+    def test_answers_need_a_topic_of_this_plugin(self):
+        plugin = Plugin("Mine.esp")
+        topic = put(plugin, b"DIAL", 0x800, "Weather")
+        for given, options in (((0x500, 0x801), {}), ((topic, 0x801), {"hours": 24.5}), ((topic, 0x801), {"hours": -1}),
+                               ((topic, 0x800), {}), ((topic, 0x801), {"flags": 0x10000})):
+            with self.subTest(given, **options), self.assertRaises(ValueError):
+                plugin.answer(*given, [], **options)
+        plugin.data()  # The failed attempts left nothing behind
+
+    def test_functions_are_called_in_attached_scripts_only(self):
+        for name, call in (("Other", "Code"), ("Code", "Other")):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "not attached"):
+                Plugin("Mine.esp").add(b"PACK", 0x800, "Errand", needed(b"PACK"), [Script("Code")],
+                                       fragments=Fragments(name, 1, [((1,), call, "Fragment_0")]))
+
+
 class RecordTests(unittest.TestCase):
     def test_groups_keep_the_official_order_and_records_the_order_of_the_calls(self):
         plugin = Plugin("Mine.esp")
         for kind, form in ((b"QUST", 0x803), (b"GLOB", 0x802), (b"CONT", 0x801), (b"GLOB", 0x800)):
-            plugin.add(kind, form, f"Form{form}", [(b"DNAM", bytes(12))] if kind == b"QUST" else ())
+            plugin.add(kind, form, f"Form{form}", needed(kind))
         found = esp.load(plugin.data())
         self.assertEqual([(row.kind, row.id & 0xFFFFFF) for row in found.records],
                          [(b"GLOB", 0x802), (b"GLOB", 0x800), (b"CONT", 0x801), (b"QUST", 0x803)])
@@ -538,13 +709,13 @@ class OverrideTests(unittest.TestCase):
         plugin.override(self.stock(b"GMST", (b"EDID", b"iDays\0"), (b"DATA", u32(2))))
         self.assertEqual(esp.load(plugin.data()).records[0].first(b"DATA"), u32(2))
         plugin = Plugin("Mine.esp")
-        rows = [(b"EDID", b"Guild\0"), (b"XNAM", u32(1, 0, 0)), (b"DATA", bytes(4))]
+        rows = [(b"EDID", b"Guild\0"), *needed(b"FACT", (b"XNAM", u32(1, 0, 0)))]
         plugin.override(self.stock(b"FACT", *rows), fields=rows)
         self.assertEqual(esp.load(plugin.data()).records[0].fields, rows)
 
     def test_kinds_with_a_known_order_of_fields_need_no_list_of_them(self):
         for kind in (b"DOOR", b"FLST", b"GLOB", b"KEYM", b"KYWD", b"LVLI", b"MISC"):
-            rows = [(b"EDID", b"Mine\0"), (b"ZNAM", u32(7)), (b"ANAM", u32(8))]
+            rows = [(b"EDID", b"Mine\0"), *needed(kind, (b"ZNAM", u32(7)), (b"ANAM", u32(8)))]
             plugin = Plugin("Mine.esp")
             plugin.override(self.stock(kind, *rows))
             with self.subTest(kind):
@@ -621,7 +792,7 @@ class RoomTests(unittest.TestCase):
         for base, right, wrong in ((b"NPC_", b"ACHR", b"REFR"), (b"CONT", b"REFR", b"ACHR")):
             plugin = Plugin("Mine.esp")
             cell = plugin.interior(0x800, "Room")
-            form = plugin.add(base, 0x801, "Base", [bounds((0, 0, 0), (1, 1, 1))])
+            form = plugin.add(base, 0x801, "Base", needed(base, bounds((0, 0, 0), (1, 1, 1))))
             plugin.place(cell, 0x802, form, (0, 0, 0), kind=right)
             plugin.data()
             plugin.place(cell, 0x803, form, (0, 0, 0), kind=wrong)
@@ -654,8 +825,7 @@ class WorldTests(unittest.TestCase):
     """References for the streets of a city go into one cell that its worldspace keeps for them."""
 
     def setUp(self):
-        self.fields = [(b"EDID", b"WhiterunWorld\0"), (b"FULL", b"Whiterun\0"), (b"WNAM", u32(0x3C)),
-                       (b"DATA", b"\x89")]
+        self.fields = [(b"EDID", b"WhiterunWorld\0"), (b"WNAM", u32(0x3C)), (b"DATA", b"\x89")]
         world = (field(b"EDID", z("WhiterunWorld")) + field(b"RNAM", bytes(24)) + field(b"FULL", u32(0x4C20))
                  + field(b"WNAM", u32(0x3C)) + field(b"DATA", b"\x89") + field(b"OFST", bytes(400)))
         cell = field(b"DATA", b"\2\0") + field(b"XCLC", bytes(12)) + field(b"LTMP", bytes(4))
@@ -666,22 +836,34 @@ class WorldTests(unittest.TestCase):
         self.world, self.cell, self.street = read_files({b"WRLD", b"CELL"}, ("Skyrim.esm", self.master))
 
     def test_new_references_join_the_streets(self):
+        """The game takes nothing else from the copies, so they need no name. Seen in Skyrim on 25 December 2026."""
         plugin = Plugin("Mine.esp")
-        streets = plugin.persistent_cell(self.world, self.cell, "Whiterun")
+        streets = plugin.open(self.cell, self.world)
         self.assertEqual(streets, STREETS)
         plugin.place(streets, 0x800, plugin.ref(BOX), (1, 2, 3), persistent=True)
         data = plugin.data()
         found = esp.check(data)
         inside = ((0, b"WRLD"), (1, WORLD))
         self.assertEqual([(row.kind, row.id, row.flags, row.groups) for row in found.records], [
-            (b"WRLD", WORLD, 0, inside[:1]), (b"CELL", STREETS, 0x400 | COMPRESSED, inside),
+            (b"WRLD", WORLD, 0x4000, inside[:1]), (b"CELL", STREETS, 0x4400 | COMPRESSED, inside),
             (b"REFR", 0x01000800, 0x400, (*inside, (6, STREETS), (8, STREETS)))])
-        self.assertEqual(found.records[0].fields, self.fields)  # Its name is plain, its offsets are gone
+        self.assertEqual(found.records[0].fields, self.fields)  # Without its name and its offsets
         self.assertEqual(dict(found.records[1].fields),
                          {b"DATA": b"\2\0", b"XCLC": bytes(12), b"LTMP": bytes(4)})
         self.assertEqual(data[-24 - 40:-40], record(b"REFR", 0x01000800, bytes(40), flags=0x400)[:24])
         *_, row = read_files({b"REFR"}, ("Skyrim.esm", self.master), ("Mine.esp", data))
         self.assertEqual((row.key, row.world), ("Mine.esp:00000800", f"Skyrim.esm:{WORLD:08X}"))
+
+    def test_a_room_of_the_game_can_be_opened_too(self):
+        shop = master_record(b"CELL", 0x01605E, b"".join(field(*row) for row in (
+            (b"EDID", z("Shop")), (b"FULL", u32(0x4C21)), (b"DATA", b"\1\0"))))
+        room, = read_files({b"CELL"}, ("Skyrim.esm", master_file(group(b"CELL", shop))))
+        plugin = Plugin("Mine.esp")
+        plugin.place(plugin.open(room), 0x800, plugin.ref(BOX), (1, 2, 3))
+        cell, box = esp.check(plugin.data()).records
+        self.assertEqual((cell.id, cell.flags), (0x01605E, 0x4000))
+        self.assertEqual(cell.fields, [(b"EDID", z("Shop")), (b"DATA", b"\1\0")])
+        self.assertEqual(dict(box.groups)[6], 0x01605E)
 
     def test_world_can_be_replaced_without_its_streets(self):
         plugin = Plugin("Mine.esp")
@@ -691,22 +873,20 @@ class WorldTests(unittest.TestCase):
 
     def test_unfit_changes_to_a_world_are_refused(self):
         def temporary(plugin):
-            streets = plugin.persistent_cell(self.world, self.cell, "Whiterun")
+            streets = plugin.open(self.cell, self.world)
             plugin.place(streets, 0x800, plugin.ref(BOX), (0, 0, 0))
 
         def street(plugin):
-            plugin.persistent_cell(self.world, self.cell, "Whiterun")
+            plugin.open(self.cell, self.world)
             plugin.override(self.street)
 
         attempts = {
-            "no name": lambda plugin: plugin.persistent_cell(self.world, self.cell),
-            "a cell on the map": lambda plugin: plugin.persistent_cell(self.world, self.street, "Whiterun"),
-            "a cell of another world": lambda plugin: plugin.persistent_cell(dataclasses.replace(
-                self.world, key="Skyrim.esm:0000003C"), self.cell, "Tamriel"),
-            "two cells": lambda plugin: plugin.persistent_cell(self.cell, self.cell, "Whiterun"),
-            "a reference": lambda plugin: plugin.persistent_cell(
-                self.world, dataclasses.replace(self.cell, kind=b"REFR"), "Whiterun"),
-            "a cell without its world": lambda plugin: plugin.override(self.cell),
+            "a cell on the map": lambda plugin: plugin.open(self.street, self.world),
+            "a cell of another world": lambda plugin: plugin.open(self.cell, dataclasses.replace(
+                self.world, key="Skyrim.esm:0000003C")),
+            "two cells": lambda plugin: plugin.open(self.cell, self.cell),
+            "a reference": lambda plugin: plugin.open(dataclasses.replace(self.cell, kind=b"REFR"), self.world),
+            "a cell without its world": lambda plugin: plugin.open(self.cell),
             "a cell on the map after its world": street, "a temporary reference": temporary}
         for reason, attempt in attempts.items():
             plugin = Plugin("Mine.esp")
@@ -925,7 +1105,7 @@ class CheckTests(unittest.TestCase):
             self.refuse("missing form 010008FF", change)
         self.refuse("outside the master list", script(Form(0x02000801)))
         self.refuse("has to be persistent", script(Form(0x01000822)))
-        self.refuse("alias 1, which QUST 01000800 does not have", script(AliasOf(0x01000800, 1)))
+        self.refuse("alias 1, which QUST 01000800 SampleQuest does not have", script(AliasOf(0x01000800, 1)))
         stray = write_scripts(b"QUST", Attachment(aliases=[(AliasOf(0x01000800, 1), [Script("Stray")])]))
         self.refuse("alias 1, which", lambda found, rows: replace(rows[0x800], b"VMAD", stray))
         for value in (Form(0), Form(0x14), AliasOf(0x01000800, 0)):
@@ -947,26 +1127,110 @@ class CheckTests(unittest.TestCase):
             self.refuse("wrong sort of record", change)
         for kind in (b"FACT", b"NPC_"):
             plugin = Plugin("Mine.esp")
-            cell, keeper = plugin.interior(0x800, "Room"), plugin.add(kind, 0x801, "Keeper")
+            cell, keeper = plugin.interior(0x800, "Room"), plugin.add(kind, 0x801, "Keeper", needed(kind))
             plugin.place(cell, 0x802, plugin.ref(BOX), (0, 0, 0), extra=[owner(keeper)])
             plugin.data()
 
+    # Each field with its size, the place of the form ID in it and the kind of record that belongs there
+    LINKS = {
+        b"REFR": "XOWN:4:0:FACT XTEL:32:0:REFR XESP:8:0:REFR XLOC:20:4:KEYM XLKR:8:0:KYWD XLKR:8:4:ACHR XLRT:4:0:LCRT "
+                 "XEZN:4:0:ECZN XEMI:4:0:REGN INAM:4:0:IDLE XAPR:8:0:REFR",
+        b"ACHR": "XOWN:4:0:NPC_ XESP:8:0:REFR XLKR:8:0:KYWD XLKR:8:4:REFR XLRT:4:0:LCRT XEZN:4:0:ECZN XLCN:4:0:LCTN",
+        b"CELL": "LTMP:4:0:LGTM XOWN:4:0:FACT XEZN:4:0:ECZN XCMO:4:0:MUSC XCAS:4:0:ASPC XCIM:4:0:IMGS XCCM:4:0:REGN",
+        b"QUST": "ALFR:4:0:ACHR ALUA:4:0:NPC_ VTCK:4:0:FLST QTGL:4:0:GLOB", b"MESG": "QNAM:4:0:QUST",
+        b"FACT": "VENC:4:0:REFR VEND:4:0:FLST PLVD:12:4:REFR XNAM:12:0:FACT JAIL:4:0:REFR WAIT:4:0:REFR STOL:4:0:REFR "
+                 "PLCN:4:0:REFR CRGR:4:0:FLST JOUT:4:0:OTFT",
+        b"NPC_": "RNAM:4:0:RACE VTCK:4:0:VTYP TPLT:4:0:NPC_ CNAM:4:0:CLAS SNAM:8:0:FACT PKID:4:0:PACK DOFT:4:0:OTFT "
+                 "SOFT:4:0:OTFT DPLT:4:0:FLST CRIF:4:0:FACT INAM:4:0:LVLI ZNAM:4:0:CSTY",
+        b"PACK": "PKCU:12:4:PACK PLDT:12:4:REFR PTDA:12:4:ACHR PDTO:8:4:DIAL QNAM:4:0:QUST INAM:4:0:IDLE",
+        b"DIAL": "BNAM:4:0:DLBR QNAM:4:0:QUST", b"DLBR": "QNAM:4:0:QUST SNAM:4:0:DIAL",
+        b"INFO": "TCLT:4:0:DIAL DNAM:4:0:INFO ANAM:4:0:NPC_ TWAT:4:0:DIAL ONAM:4:0:SOPM TRDT:24:16:SNDR",
+        b"ACTI": "SNAM:4:0:SNDR VNAM:4:0:SNDR KNAM:4:0:KYWD WNAM:4:0:WATR", b"CONT": "SNAM:4:0:SNDR QNAM:4:0:SNDR",
+        b"DOOR": "SNAM:4:0:SNDR ANAM:4:0:SNDR", b"MISC": "YNAM:4:0:SNDR ZNAM:4:0:SNDR", b"OTFT": "INAM:4:0:ARMO",
+        b"KEYM": "YNAM:4:0:SNDR ZNAM:4:0:SNDR", b"BOOK": "YNAM:4:0:SNDR INAM:4:0:STAT", b"LIGH": "SNAM:4:0:SNDR",
+        b"PERK": "NNAM:4:0:PERK"}
+
+    def link(self, target, kind, tag, size, place, more=0):
+        """A record of this kind with a field that leads to a new record of the target's kind, or to nothing."""
+        plugin = Plugin("Mine.esp")
+        doors = [teleport(plugin.own(0x8F0), (0, 0, 0))] if tag == b"XTEL" else []
+        form = put(plugin, target, 0x8F0, "Target", *doors) if target else 0x010008F0
+        put(plugin, kind, 0x800, "Thing", (tag, (bytes(place) + u32(form)).ljust(size + more, b"\0")))
+        return plugin.data()
+
     def test_every_link_in_the_records_of_this_project_is_followed(self):
-        """Each field comes with its size, then the place of the form ID in it."""
-        links = {b"REFR": "XOWN:4:0 XTEL:32:0 XESP:8:0 XLOC:20:4 XLKR:8:4 XLRT:4:0 XEZN:4:0 XEMI:4:0",
-                 b"ACHR": "XOWN:4:0 XESP:8:0 XLKR:8:4 XLRT:4:0 XEZN:4:0", b"MESG": "QNAM:4:0",
-                 b"CELL": "LTMP:4:0 XOWN:4:0 XEZN:4:0 XCMO:4:0 XCAS:4:0 XCIM:4:0 XCCM:4:0",
-                 b"QUST": "ALFR:4:0 ALUA:4:0 VTCK:4:0", b"FACT": "VENC:4:0 VEND:4:0 PLVD:12:4 XNAM:12:0",
-                 b"ACTI": "SNAM:4:0 VNAM:4:0 KNAM:4:0 WNAM:4:0", b"CONT": "SNAM:4:0 QNAM:4:0",
-                 b"DOOR": "SNAM:4:0 ANAM:4:0", b"FLST": "LNAM:4:0", b"MISC": "YNAM:4:0 ZNAM:4:0"}
-        needed = {b"QUST": [(b"DNAM", bytes(12))], b"MESG": [(b"DESC", b"\0"), (b"DNAM", bytes(4))],
-                  b"CELL": [(b"DATA", b"\1\0")]}
-        for kind, row in links.items():
-            for tag, size, place in (word.split(":") for word in row.split()):
-                for form, more, reason in ((0x010008FF, 0, "missing form"), (0xF, 1, "bytes in|too early")):
-                    payload = (bytes(int(place)) + u32(form)).ljust(int(size) + more, b"\0")
-                    with self.subTest(kind, tag=tag), self.assertRaisesRegex(ValueError, reason):
-                        single(kind, *needed.get(kind, ()), (tag.encode(), payload))
+        """In the game a wrong one does nothing or worse, and never says a word."""
+        for kind, row in self.LINKS.items():
+            for tag, size, place, right in (word.split(":") for word in row.split()):
+                field = kind, tag.encode(), int(size), int(place)
+                with self.subTest(kind, tag=tag, place=place):
+                    self.link(right.encode(), *field)
+                    for wrong, more, reason in ((b"", 0, "missing form 010008F0"), (b"AVIF", 0, "wrong sort of record"),
+                                                (right.encode(), 1, "bytes in|too early")):
+                        with self.assertRaisesRegex(ValueError, reason):
+                            self.link(wrong, *field, more)
+
+    def test_people_and_talk_need_their_fields_once_and_in_their_size(self):
+        """Each field with its size. A star marks those that can come again."""
+        for kind, row in {
+                b"NPC_": "ACBS:24 AIDT:20 DATA:0 DNAM:52 NAM5:2 NAM6:4 NAM7:4 NAM8:4 QNAM:12 RNAM:4 CNAM:4 OBND:12",
+                b"PACK": "PKDT:12 PSDT:12 PKCU:12 XNAM:1 POBA:0 POEA:0 POCA:0", b"DLBR": "QNAM:4 TNAM:4 DNAM:4 SNAM:4",
+                b"DIAL": "PNAM:4 DATA:4 SNAM:4 TIFC:4", b"INFO": "ENAM:4 CNAM:1", b"GLOB": "FNAM:1 FLTV:4",
+                b"BOOK": "OBND:12 DATA:16", b"KEYM": "OBND:12 DATA:8", b"LIGH": "OBND:12 DATA:48 FNAM:4",
+                b"FACT": "DATA:4 CRVA:20 VENV:12", b"PERK": "DATA:5*", b"ACHR": "NAME:4 DATA:24"}.items():
+            for tag, size in (word.split(":") for word in row.split()):
+                tag, many, size = tag.encode(), "*" in size, int(size.strip("*"))
+
+                def changed(change):
+                    found = esp.load(single(kind))
+                    change(next(record for record in found.records if record.kind == kind))
+                    return esp.dump(found)
+
+                with self.subTest(kind, tag=tag):
+                    self.assertEqual(len(next(row for row in esp.load(single(kind)).records
+                                              if row.kind == kind).first(tag)), size)
+                    for reason, change in (
+                            ("lacks", lambda row: replace(row, tag, None)),
+                            ("bytes in", lambda row: replace(row, tag, bytes(size + 1))),
+                            ("twice", lambda row: row.fields.append((tag, row.first(tag))))):
+                        if reason != "twice" or not many:
+                            with self.assertRaisesRegex(ValueError, reason):
+                                esp.check(changed(change))
+
+    def test_a_number_ahead_of_a_form_decides_what_it_is(self):
+        """A place is around something, in a cell or around a link with a keyword. A perk has parts of several sorts."""
+        package = [row for row in needed(b"PACK") if row[0] != b"PKCU"]
+        perk = needed(b"PERK")
+        rows = {
+            "a cell": (b"PACK", b"CELL", lambda form: needed(b"PACK", (b"PLDT", u32(1, form, 0)))),
+            "a linked place": (b"PACK", b"KYWD", lambda form: needed(b"PACK", (b"PLDT", u32(6, form, 0)))),
+            "a linked person": (b"PACK", b"KYWD", lambda form: needed(b"PACK", (b"PTDA", u32(3, form, 0)))),
+            "a combat style": (b"PACK", b"CSTY", lambda form: [*package, (b"CNAM", u32(form)), (b"PKCU", bytes(12))]),
+            "a merchant's cell": (b"FACT", b"CELL", lambda form: needed(b"FACT", (b"PLVD", u32(1, form, 0)))),
+            "a quest": (b"PERK", b"QUST", lambda form: [*perk, (b"PRKE", bytes(3)), (b"DATA", u32(form, 20))]),
+            "an ability": (b"PERK", b"SPEL", lambda form: [*perk, (b"PRKE", b"\1\0\0"), (b"DATA", u32(form))]),
+            "a spell": (b"PERK", b"SPEL", lambda form: [*perk, (b"EPFT", b"\5"), (b"EPFD", u32(form))]),
+            "loot": (b"PERK", b"LVLI", lambda form: [*perk, (b"EPFT", b"\3"), (b"EPFD", u32(form))]),
+            "a lesson": (b"BOOK", b"SPEL", lambda form: needed(b"BOOK", (b"DATA", u32(4, form, 0, 0))))}
+        for name, (kind, right, fields) in rows.items():
+            for sort in {right for _, right, _ in rows.values()}:
+                plugin = Plugin("Mine.esp")
+                plugin.add(kind, 0x800, "Thing", fields(put(plugin, sort, 0x900, "Target")))
+                with self.subTest(name, leads_to=sort):
+                    if sort == right:
+                        plugin.data()
+                    else:
+                        with self.assertRaisesRegex(ValueError, "wrong sort of record"):
+                            plugin.data()
+        for kind, fields in {  # These numbers only look like a form
+                "a value of a package": (b"PACK", needed(b"PACK", (b"CNAM", u32(0x010008FF)))),
+                "an alias": (b"PACK", needed(b"PACK", (b"PLDT", u32(8, 0x010008FF, 0)))),
+                "a factor": (b"PERK", [*perk, (b"EPFT", b"\1"), (b"EPFD", u32(0x010008FF))]),
+                "a skill": (b"BOOK", needed(b"BOOK", (b"DATA", u32(1, 0x010008FF, 0, 0))))}.values():
+            single(kind, *fields)
+        for part, size in ((0, 4), (1, 8), (2, 5), (9, 3)):  # Each sort of effect has a size of its own
+            with self.subTest(part), self.assertRaisesRegex(ValueError, "bytes in"):
+                single(b"PERK", *perk, (b"PRKE", bytes([part, 0, 0])), (b"DATA", bytes(size)))
 
     def test_lists_are_followed_to_their_end_and_counted(self):
         def keywords(*forms):
@@ -975,8 +1239,14 @@ class CheckTests(unittest.TestCase):
         def items(*forms):
             return (b"LLCT", b"\2"), *((b"LVLO", bytes(4) + form + bytes(4)) for form in forms)
 
+        def spells(*forms):
+            return (b"SPCT", u32(2)), *((b"SPLO", form) for form in forms)
+
+        def perks(*forms):
+            return (b"PRKZ", u32(2)), *((b"PRKR", form + b"\1\0\0\0") for form in forms)
+
         gold, missing = u32(0xF), u32(0x010008FF)
-        for kind, rows in ((b"MISC", keywords), (b"LVLI", items)):
+        for kind, rows in ((b"MISC", keywords), (b"LVLI", items), (b"NPC_", spells), (b"NPC_", perks)):
             single(kind, *rows(gold, gold))
             for forms, reason in (((gold, missing), "missing form"), ((gold,), "wrong count")):
                 with self.subTest(kind, reason=reason), self.assertRaisesRegex(ValueError, reason):
@@ -1065,13 +1335,64 @@ class CheckTests(unittest.TestCase):
 
 
     def test_answers_follow_their_topic(self):
-        def talk(label):
-            topic, answer = record(b"DIAL", 0x01000800, b""), record(b"INFO", 0x01000801, b"")
+        def talk(label, count=1):
+            topic = record(b"DIAL", 0x01000800, b"".join(field(*row) for row in needed(b"DIAL", (b"TIFC", u32(count)))))
+            answer = record(b"INFO", 0x01000801, b"".join(field(*row) for row in needed(b"INFO")))
             return header(4, 0x802, "Skyrim.esm") + group(b"DIAL", topic + group(u32(label), answer, 7))
 
         esp.check(talk(0x01000800))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "misplaced"):
             esp.check(talk(0x01000801))
+        with self.assertRaisesRegex(ValueError, "counts 2 answers and has 1"):
+            esp.check(talk(0x01000800, 2))
+
+
+class MasterTests(unittest.TestCase):
+    """With the first master at hand, links into it are followed as well."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "Skyrim.esm"
+        people = [master_record(b"ACHR", 0x501, flags=esp.PERSISTENT_FLAG), master_record(b"ACHR", 0x502)]
+        self.path.write_bytes(master_file(
+            group(b"FACT", master_record(b"FACT", 0x503) + master_record(b"FACT", 0x504, flags=DELETED)),
+            group(b"NPC_", master_record(b"NPC_", 0x500, field(b"EDID", z("Farmer")))),
+            group(b"QUST", master_record(b"QUST", 0x505)), group(b"CELL", b"".join(people))))
+
+    def test_forms_of_the_master_have_to_exist_and_to_fit(self):
+        rows = {
+            "the player": (condition("GetRelationshipRank", Form(0x14)), None),
+            "a person": (condition("GetIsID", Form(0x500)), None),
+            "somebody who is always there": (condition("GetDead", of=Form(0x501)), None),
+            "somebody who comes and goes": (condition("GetDead", of=Form(0x502)), "has to be persistent"),
+            "a faction": (condition("GetIsID", Form(0x503)), "wrong sort of record"),
+            "a deleted faction": (condition("GetInFaction", Form(0x504)), "missing form 00000504"),
+            "nothing": (condition("GetIsID", Form(0x5FF)), "missing form 000005FF"),
+            "the player's base in place of the player": (condition("GetRelationshipRank", Form(0x500)), "wrong sort")}
+        for name, (row, reason) in rows.items():
+            plugin = Plugin("Mine.esp")
+            plugin.quest(0x800, "Mine", conditions=[row])
+            data = plugin.data()  # Without the master nothing is wrong
+            with self.subTest(name):
+                if reason:
+                    with self.assertRaisesRegex(ValueError, reason):
+                        esp.check(data, self.path)
+                else:
+                    self.assertEqual(esp.check(data, self.path), esp.check(data))
+
+    def test_an_alias_of_a_stock_quest_counts_as_known(self):
+        plugin = Plugin("Mine.esp")
+        plugin.quest(0x800, "Mine", [Script("Bank", {"Steward": AliasOf(Form(0x505), 7)})])
+        esp.check(plugin.data(), self.path)
+
+    def test_damaged_master_is_refused(self):
+        plugin = Plugin("Mine.esp")
+        plugin.quest(0x800, "Mine")
+        for cut in (1, 30):
+            self.path.write_bytes(self.path.read_bytes()[:-cut])
+            with self.assertRaisesRegex(ValueError, "Skyrim.esm: truncated record"):
+                esp.check(plugin.data(), self.path)
 
 
 def official_file():
@@ -1092,6 +1413,9 @@ class OfficialFileTests(unittest.TestCase):
         self.assertGreater(len(attached), 1000)
         for kind, payload in attached:
             self.assertEqual(write_scripts(kind, read_scripts(kind, payload)), payload)
+
+    def test_every_link_into_the_game_leads_to_the_right_kind_of_record(self):
+        esp.check(official_file().read_bytes(), official_file().with_name("Skyrim.esm"))
 
 
 if __name__ == "__main__":

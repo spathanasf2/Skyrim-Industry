@@ -161,12 +161,12 @@ class SelfTests(unittest.TestCase):
     def test_battery_gives_the_same_verdict_at_any_hour_and_frame_rate(self):
         """In Skyrim most calls wait for the next frame. Here each one takes two."""
         for options in (dict(hour=0), dict(hour=13), dict(hour=21), dict(pace=Fraction(1, 40)),
-                        dict(pace=Fraction(1, 240))):
+                        dict(pace=Fraction(1, 240)), dict(frame=Fraction(16, 1000))):
             with self.subTest(**options):
                 self.play("battery", **options)
 
     def test_probe_runs_to_its_end_and_finds_what_the_simulator_assumes(self):
-        for options in ({}, dict(pace=Fraction(1, 60))):
+        for options in ({}, dict(pace=Fraction(1, 60)), dict(frame=Fraction(16, 1000))):
             with self.subTest(**options):
                 self.assertEqual(probe.answers(self.play("probe", **options))["early_timer"], [[0, 1]])
 

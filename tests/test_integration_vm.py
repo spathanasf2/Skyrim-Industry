@@ -663,6 +663,17 @@ class Threads(unittest.TestCase):
                 game.finish()
                 self.assertEqual(game.notes, notes)
 
+    def test_an_engine_function_takes_a_frame_where_the_engine_says_so(self):
+        """Properties and functions of other scripts take none. Whoever sleeps goes on in the frame after the last."""
+        for free, name, args, seconds in (
+                (None, "Abroad", (self.other,), 0.25), ("Partner", "Abroad", (self.other,), 0),
+                (None, "Nap", (3, "up"), 3.5), ("Note", "Nap", (3, "up"), 3.25), ("Note", "Nap", (3.1, "up"), 3.5)):
+            with self.subTest(free=free, name=name):
+                self.setUp()
+                self.game.frame, self.game.waits = 0.25, lambda cls, called: called != free
+                self.game.call(self.desk, name, *args)
+                self.assertEqual(self.game.clocks["real"], seconds)
+
     def test_others_run_while_a_question_is_open(self):
         thread = self.game.start(self.desk, "Question")
         self.game.settle()

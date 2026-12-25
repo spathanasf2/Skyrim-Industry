@@ -9,10 +9,9 @@ from unittest.mock import patch
 
 from integration import pex
 from integration.build_counter import OUTPUT, installed_game
-from integration.fake_game import (CLASSES, DYING, Activator, Actor, ActorBase, Cell, Container, Debug, Door,
-                                   FakeGame, Game,
-                                   GlobalVariable, Math, Message, MiscObject, Move, ObjectReference, Quest,
-                                   ReferenceAlias, Utility, Weapon)
+from integration.fake_game import (AT_ONCE, CLASSES, DYING, Activator, Actor, ActorBase, Cell, Container, Debug, Door,
+                                   FakeGame, FormList, Game, GlobalVariable, Math, Message, MiscObject, Move,
+                                   ObjectReference, Quest, ReferenceAlias, Utility, Weapon, WorldSpace)
 from integration.pex import Property, Variable
 from integration.vm import Fault, Thing, native
 from tests.test_integration_vm import function, script, single
@@ -22,10 +21,10 @@ def engine_functions(cls):
     return {name: getattr(cls, name) for name in dir(cls) if hasattr(getattr(cls, name), "kinds")}
 
 
-def caller():
+def caller(classes=CLASSES):
     """A script with one function for every engine function of every type, which passes the call on."""
     rows = []
-    for cls in CLASSES:
+    for cls in classes:
         for name, engine in engine_functions(cls).items():
             args = [f"a{n}" for n in range(len(engine.kinds))]
             params = [f"{kind} {arg}" for kind, arg in zip(engine.kinds, args)]
@@ -390,6 +389,63 @@ class EngineFunctions(World):
             self.game.save().start(self.quest, "Quest_IsRunning", self.quest)
 
 
+class ListsAndLinks(World):
+    def setUp(self):
+        super().setUp()
+        self.bread, self.cheese, self.sword = (self.game.add(MiscObject(name)) for name in ("Bread", "Cheese", "Sword"))
+        self.food = self.game.add(FormList("Food", [self.bread, self.cheese]))
+
+    def test_a_list_knows_its_forms(self):
+        self.assertEqual(self.ask(self.food, "GetSize"), 2)
+        self.assertEqual([self.ask(self.food, "GetAt", n) for n in (-1, 0, 1, 2)],
+                         [None, self.bread, self.cheese, None])
+
+    def test_everything_on_a_list_is_counted_together(self):
+        for item, count in (self.bread, 2), (self.cheese, 3), (self.sword, 1):
+            self.box.AddItem(self.game, item, count)
+        self.assertEqual([self.ask(box, "GetItemCount", self.food) for box in (self.box, self.other)], [5, 0])
+
+    def test_of_a_list_the_game_takes_so_many_of_every_kind(self):
+        """Read in SkyrimSE.exe. Whoever wants to take one meal out of a pocket has to look for one kind first."""
+        for held, count, left in (((2, 3), 1, (1, 2)), ((2, 3), 2, (0, 1)), ((1, 1), 1, (0, 0)), ((0, 4), 3, (0, 1)),
+                                  ((5, 1), 9, (0, 0)), ((4, 1), 4, (0, 0)), ((0, 0), 1, (0, 0))):
+            self.build()
+            self.setUp()
+            for item, some in zip(self.food.forms, held):
+                if some:
+                    self.box.AddItem(self.game, item, some)
+            self.ask(self.box, "RemoveItem", self.food, count, True, self.other)
+            self.assertEqual(tuple(self.box.items.get(item, 0) for item in self.food.forms), left, (held, count))
+            self.assertEqual(sum(self.other.items.values()), sum(held) - sum(left))
+            self.game.audit()
+
+    def test_headings_prices_and_angles(self):
+        for angle, heading in (90.0, 90.0), (-90.0, 270.0), (370.0, 10.0):
+            self.ask(self.box, "SetAngle", 5.0, 0.0, angle)
+            self.assertEqual(self.ask(self.box, "GetAngleZ"), heading)
+        self.refused("the price of Bread .* is not known here", self.bread, "GetGoldValue")
+        self.bread.price = 7
+        self.assertEqual(self.ask(self.bread, "GetGoldValue"), 7)
+        self.assertEqual([round(self.ask(Math, name, 30.0), 4) for name in ("sin", "cos", "sqrt")],
+                         [0.5, 0.866, 5.4772])
+
+    def test_nobody_knows_how_far_a_stock_quest_has_come(self):
+        story = self.game.add(Quest("Story", running=None))
+        for name, args in ("IsRunning", ()), ("GetStage", ()), ("Start", ()), ("SetStage", (10,)):
+            self.refused("nobody here knows how far .* Story|Story .* is not running", story, name, *args)
+        story.running, story.done = False, {10}
+        self.assertEqual([self.ask(story, name) for name in ("IsRunning", "GetStage")], [False, 10])
+
+    def test_a_quest_finds_its_aliases_by_number(self):
+        self.quest.aliases[4] = self.alias
+        self.assertEqual([self.ask(self.quest, "GetAlias", number) for number in (4, 0)], [self.alias, None])
+
+    def test_a_thing_without_an_owner_can_be_stolen_in_peace(self):
+        self.ask(self.box, "SendStealAlarm", self.player)
+        self.assertEqual([self.ask(self.box, name) for name in ("IsFurnitureInUse", "IsInDialogueWithPlayer")],
+                         [False, False])
+
+
 class Events(World):
     scripts = *World.scripts, listener("Second", "ReferenceAlias")
 
@@ -447,6 +503,31 @@ class Events(World):
         self.assertEqual(self.heard(), [])
         self.refused("what activating Box .* does is not simulated", self.box, "Activate", self.player)
         self.refused("nobody activates Lever", self.lever, "Activate", None)
+
+    def test_filters_let_only_their_items_through(self):
+        bread, cheese, sword = (self.game.add(MiscObject(name)) for name in ("Bread", "Cheese", "Sword"))
+        self.ask(self.box, "AddInventoryEventFilter", self.game.add(FormList("Food", [bread, cheese])))
+        for item in bread, sword, cheese, self.gold:
+            self.box.AddItem(self.game, item, 1)
+        self.assertEqual(self.heard(), ["Ear OnItemAdded 1"] * 2)
+        self.ask(self.box, "AddInventoryEventFilter", self.gold)
+        self.ask(self.alias, "AddInventoryEventFilter", sword)
+        for item in self.gold, sword:
+            self.box.RemoveItem(self.game, item, 1, True, self.player)
+        self.assertEqual(self.heard(), ["Ear OnItemRemoved 1", "Ear OnItemAdded 1", "Ear OnItemAdded 1",
+                                        "Pocket OnItemAdded 1"])  # The player's own script has no filter
+
+    def test_two_doors_that_lead_to_each_other_have_one_lock(self):
+        inside, land = self.game.add(Cell("Inside")), self.game.add(Cell("Land", self.game.add(WorldSpace("World"))))
+        front, back = (self.game.add(ObjectReference(name, self.game.add(Door(f"{name} type")), cell))
+                       for name, cell in (("Front", land), ("Back", inside)))
+        front.leads_to, back.leads_to = (back, (1.0, 0.0, 0.0)), (front, (2.0, 0.0, 0.0))
+        self.game.attach(front, "Ear")
+        self.ask(back, "Lock")
+        self.assertEqual((front.locked, back.locked, self.heard()), (True, True, ["Ear OnLockStateChanged "]))
+        self.refused("what activating Front .* does", front, "Activate", self.player)
+        self.assertTrue(self.ask(back, "Activate", self.player))  # From inside it opens for everybody
+        self.assertEqual((self.player.cell, back.locked), (land, True))
 
     def test_a_lock_reports_only_a_change(self):
         for locked in True, True, False:
@@ -721,6 +802,42 @@ class Clock(World):
         self.assertEqual((len(self.noted()), self.game.timers), (4, {}))
         self.assertAlmostEqual(self.game.clocks["real"], 1.8)  # Seconds
 
+    def test_a_call_takes_a_frame_only_if_the_game_makes_it_wait(self):
+        """As the probe has measured it: a hundred counts in 1.6 seconds, and a line in a log in no time."""
+        self.build(frame=Fraction(16, 1000))
+        for target, name, args, frames in (
+                (self.box, "GetItemCount", (self.gold,), 1), (self.box, "AddItem", (self.gold, 5), 1),
+                (self.quest, "IsRunning", (), 1), (self.quest, "RegisterForSingleUpdate", (1.0,), 1),
+                (self.alias, "RegisterForSingleUpdate", (1.0,), 0), (self.alias, "GetReference", (), 0),
+                (self.game.time_scale, "GetValueInt", (), 0), (Debug, "TraceUser", ("Log", "line"), 0),
+                (Math, "Floor", (1.5,), 0), (Game, "GetPlayer", (), 1), (Utility, "GetCurrentRealTime", (), 1),
+                (Utility, "Wait", (0.5,), 33)):  # It ends in the 32nd
+            before = self.game.clocks["real"]
+            self.ask(target, name, *args)
+            self.assertEqual((self.game.clocks["real"] - before) / Fraction(16, 1000), frames, name)
+
+    def test_every_function_that_needs_no_frame_exists(self):
+        names = {f"{kind.__name__}.{name}" for cls in CLASSES for name in engine_functions(cls)
+                 for kind in (cls.__mro__ if issubclass(cls, Thing) else [cls])}
+        self.assertEqual(AT_ONCE - names, set())
+
+    def test_the_game_runs_until_something_comes_about(self):
+        start = self.game.clocks["game"]
+        self.assertTrue(self.game.play_until(lambda: self.game.game_hour.value >= 9.5))
+        self.assertEqual(self.game.clocks["game"] - start, Fraction(3, 2))
+        self.assertFalse(self.game.play_until(lambda: False, 2))
+        self.assertEqual(self.game.clocks["game"] - start, Fraction(7, 2))
+        self.assertTrue(self.game.play_until(lambda: True))
+        self.game.player.Kill(self.game)
+        self.assertFalse(self.game.play_until(lambda: False))
+        self.assertEqual(self.game.clocks["game"] - start, Fraction(7, 2))
+
+    def test_the_player_can_go_far_away(self):
+        self.player.arrive(self.game, self.room, (0.0, 0.0, 0.0))
+        for _ in range(2):
+            self.game.leave()
+            self.assertEqual((self.player.cell.name, self.ask(self.box, "Is3DLoaded")), ("Far away", False))
+
     def test_a_long_wait_fires_each_due_timer_once_at_its_end(self):
         self.watch["more"] = 9
         self.ask(self.quest, "RegisterForSingleUpdateGameTime", 1.0)
@@ -850,6 +967,17 @@ class Saves(World):
         self.assertEqual((first.audit()[first.gold], save.audit()[save.gold]), (4, 5))
         self.assertEqual((save.notices, save.threads), ([], []))
 
+    def test_a_long_row_of_things_that_lead_to_each_other_can_be_saved(self):
+        before = self.box
+        for n in range(3000):
+            before.links[None] = before = self.game.add(ObjectReference(f"Stone {n}", cell=self.room))
+        game, stone = self.game.save(), None
+        stone = game.find("Box")
+        while stone.links:
+            stone = stone.links[None]
+        self.assertIs(stone, game.find("Stone 2999"))
+        self.assertIsNot(stone, before)
+
     def test_an_alias_of_a_stopped_quest_hears_nothing(self):
         self.quest.Stop(self.game)
         game = self.game.load()
@@ -922,29 +1050,34 @@ def papyrus_type(name, sources):
     return parent, found
 
 
+def check_signatures(test, classes):
+    """Compare the engine functions of these types with the stock scripts. Returns how many there are."""
+    try:
+        sources = installed_game() / "Data" / "Source" / "Scripts"
+    except (OSError, ValueError):
+        sources = None
+    if not sources or not (sources / "Quest.psc").is_file():
+        test.skipTest("installed Creation Kit script sources required")
+    constants = {None: inspect.Parameter.empty, "true": True, "false": False, "none": None}
+    checked = 0
+    for cls in classes:
+        declared, name = {}, cls.__name__
+        while name:
+            name, found = papyrus_type(name, sources)
+            declared = {**found, **declared}
+        for name, engine in engine_functions(cls).items():
+            with test.subTest(type=cls.__name__, function=name):
+                result, params = declared[name.lower()]
+                test.assertEqual((engine.result, engine.kinds), (result, [kind for kind, _ in params]))
+                test.assertEqual(defaults(engine), [
+                    constants[start] if start in constants else float(start) for _, start in params])
+                checked += 1
+    return checked
+
+
 class InstalledSources(unittest.TestCase):
     def test_every_signature_and_default_matches_the_stock_script(self):
-        try:
-            sources = installed_game() / "Data" / "Source" / "Scripts"
-        except (OSError, ValueError):
-            sources = None
-        if not sources or not (sources / "Quest.psc").is_file():
-            self.skipTest("installed Creation Kit script sources required")
-        constants = {None: inspect.Parameter.empty, "true": True, "false": False, "none": None}
-        checked = 0
-        for cls in CLASSES:
-            declared, name = {}, cls.__name__
-            while name:
-                name, found = papyrus_type(name, sources)
-                declared = {**found, **declared}
-            for name, engine in engine_functions(cls).items():
-                with self.subTest(type=cls.__name__, function=name):
-                    result, params = declared[name.lower()]
-                    self.assertEqual((engine.result, engine.kinds), (result, [kind for kind, _ in params]))
-                    self.assertEqual(defaults(engine), [
-                        constants[start] if start in constants else float(start) for _, start in params])
-                    checked += 1
-        self.assertGreater(checked, 100)
+        self.assertGreater(check_signatures(self, CLASSES), 100)
 
 
 @unittest.skipUnless(OUTPUT.is_file(), "optional local counter build required")

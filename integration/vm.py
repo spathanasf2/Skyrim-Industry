@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 import functools
 import inspect
+import math
 import random
 import re
 import struct
@@ -342,18 +343,23 @@ class Machine:
     sleeps the second is at the start of the sleep. Calls within one object and arrays have none.
     """
 
-    def __init__(self, program, classes, seed=None, limit=100_000, careless=(), pace=0):
+    def __init__(self, program, classes, seed=None, limit=100_000, careless=(), pace=0, frame=0):
         """classes are the engine types. With a seed, threads take turns at random but repeatably.
         careless names functions that make mistakes on purpose, as in "SIProbe.Arithmetic".
         pace is how many seconds a thread waits at each switching point. In Skyrim a call can take a
         frame, so timers, other waits and saves can fall into the middle of a function. At 0 they do
-        so only where something moves the clock during it."""
+        so only where something moves the clock during it.
+
+        frame charges what was measured instead: so many seconds for each engine function that waits()
+        names, none for the rest, and one frame more after every sleep. 195 moments of two live sessions,
+        each more than two minutes long, then agree to 0.02 seconds in the median. Many scripts at once are
+        slower in Skyrim: eight busy branches took one and a half times as long."""
         self.program, self.kinds = program, {cls.__name__.lower(): cls for cls in classes}
         self.things, self.threads, self.running = [], [], None
         self.clocks = {"real": 0}  # Seconds
         self.chooser = None if seed is None else random.Random(seed)
         self.limit = limit  # Instructions without a switching point
-        self.pace = Fraction(pace)
+        self.pace, self.frame = Fraction(pace), Fraction(frame)
         self.careless = set(careless)
 
     # Setting up
@@ -553,10 +559,14 @@ class Machine:
 
     # Saves
 
+    def objects(self):
+        """Every engine object that this machine knows. A subclass can know more than those with scripts."""
+        return self.things
+
     def __deepcopy__(self, memo):
         """Make a save. Every engine object gets its empty twin first, or else a long chain of objects
         that refer to each other would be too deep to follow."""
-        rows = [self, *self.things]
+        rows = [self, *self.objects()]
         for row in rows:
             memo[id(row)] = object.__new__(type(row))
         for row in reversed(rows):
@@ -861,8 +871,18 @@ class Machine:
         self._check_args(thread, call, function.kinds)
         value = function(*([] if isinstance(target, str) else [target]), self, *call.args)
         if isinstance(value, Pause):
-            thread.wake, value = (value.clock, value.moment), value.value
+            clock, moment, value = value.clock, value.moment, value.value
+            if self.frame and clock != "game":  # It ends with a frame, and the script goes on with the next one
+                now = self.clocks[clock]
+                moment = now + (math.ceil((moment - now) / self.frame) + 1) * self.frame
+            thread.wake = clock, moment
+        elif self.frame and self.waits(cls, spelled):
+            thread.wake = "real", self.clocks["real"] + self.frame
         return self.shape(value, function.result)
+
+    def waits(self, cls, name):
+        """Whether a script waits for the next frame when it calls this function of an engine type."""
+        return True
 
     def _check_args(self, thread, call, kinds):
         if len(kinds) != len(call.args):

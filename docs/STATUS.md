@@ -1,32 +1,20 @@
 # Current work | The first playable town
 
-**A robbed bank in Whiterun now leaves the guard short of swords a few days later.** The rules, the game scripts and the plugin are written and agree in a simulated game. Nothing has run in Skyrim yet. [The guide](BRANCH.md) shows what a player can do.
+**A robbed bank in Whiterun now leaves the guard short of swords a few days later.** The rules, the game scripts and the plugin agree, offline and in Skyrim itself. [The guide](BRANCH.md) shows what a player can do.
 
-**Skyrim can test itself.** One command starts the game, plays a list of checks, saves, quits, loads that save and judges the result. Nobody has to open the game, take one action and close it again. [How it works](../integration/README.md#let-skyrim-test-itself).
+**Skyrim can test itself.** One command starts the game, plays a list of checks, saves, lets the player die, goes on in the save that Skyrim then loads, and judges the result. Nobody has to open the game, take one action and close it again. [How it works](../integration/README.md#let-skyrim-test-itself).
 
 ## Next action
 
-The PC has to be free, and Steam signed in to the account that owns Skyrim. Ask before the first run, because the game window opens and takes the keyboard for a moment. The commands refuse to start if another game is running or the account is a different one.
+1. Somebody plays. Rob the strongbox before a payday, wait a week and ask at the smithy what happened. Is the cause clear without reading the code? [How to try it](BRANCH.md#try-it).
 
-1. Ask the engine what only it can answer. If an answer fails, change the design before going on.
+2. After every change to a script, a record or a place, let Skyrim repeat its three tests. They take two to six minutes each. The PC has to be free, and Steam signed in to the account that owns Skyrim. Ask before the first run of a day, because the game window opens and takes the keyboard for a moment. The commands refuse to start if another game is running or the account is a different one.
 
    ```powershell
    python -B -m integration.live probe
-   ```
-
-2. Play eight branches side by side and compare every figure with the reference.
-
-   ```powershell
    python -B -m integration.live battery
-   ```
-
-3. Walk through the bank's doors, visit every object and look at the pictures.
-
-   ```powershell
    python -B -m integration.live tour
    ```
-
-4. Then somebody plays. Rob the strongbox before a payday, wait a week and ask at the smithy what happened. Is the cause clear without reading the code?
 
 ## Evidence for the branch
 
@@ -38,7 +26,10 @@ The PC has to be free, and Steam signed in to the account that owns Skyrim. Ask 
 | The plugin is well formed | Locally extracted | The build refuses missing or wrong links. The same writer reproduces the earlier plugins byte for byte and reads 79 of 80 official files back unchanged. |
 | The bank and the smithy fit into Whiterun | Measured and drawn offline from the installed models | Everything added rests on something and can be reached with the crosshair. A visitor can walk from the street door to the counter, the gate and the strongbox. The pictures show game assets, so they stay in the ignored `.local` folder. |
 | The live tests leave the PC as they found it | Rehearsed with a stand-in program | The runner was killed at every step of its journal and at hundreds of random moments. Every byte came back. |
-| It works in Skyrim | Open | The three commands above |
+| The engine behaves as assumed | In game, unattended | All 49 checks of the probe held on 25 December 2026. Boxes in rooms that nobody has visited can be counted and filled. They kept their coin for 35 days away, through a save and through a death. |
+| The real scripts follow the rules in Skyrim | In game, unattended | The battery played eight branches for twelve days each on the same morning, before and after a death and a loaded save. No figure differed from the reference. |
+| Everything stands where it was planned | In game, unattended, and seen in pictures | The tour used both doors, found all 23 checked objects in their places and took 29 pictures. One of 28 stops failed, because the test’s own townsman stood on it. That stop is gone, and the next tour has to confirm it. |
+| A player understands it | Open | Nobody has played it yet |
 
 The runs with 2,800 random players, with 1,500 random customers, with all 80 official files and with hundreds of random interruptions were made once, on 24 December 2026, with tools outside this repository. The tests repeat each of them in a smaller form. Repeat what needs no game with these commands. The second one needs the Creation Kit, the first one skips those parts without it.
 
@@ -50,7 +41,16 @@ if ($LASTEXITCODE) { throw 'The compiled scripts differ from the reference' }
 python -B branch.py --days 12
 ```
 
-**What the simulated game cannot show.** Whether Skyrim accepts the plugin, whether unvisited boxes keep their coin, how the bank looks, and whether the boxes of text are pleasant to read. The probe, the battery and the tour ask exactly that.
+## What Skyrim itself has shown
+
+All of this comes from version 1.7.104 on 25 December 2026. The logs and pictures stay in the ignored `.local/sessions` folder.
+
+- **Skyrim froze when a test session began from a save.** The setting `bActivateFromSave` left one of the game's own threads waiting for ever. A test now saves, lets the player die, and Skyrim loads that save by itself. This needs one start instead of two.
+- **A townsman stands still behind the counter.** The bank has no walk map, so he cannot walk, but he stays where he is put and offers to talk. A clerk is possible.
+- **Nobody walks from the smithy to the bank on a script's order alone.** Another townsman had not come closer after two minutes. A courier needs a different technique.
+- **Each call that waits for the engine costs one frame**, about 16 milliseconds, just as the rehearsals assume.
+- **The paper of the notices looks bluish in the bank.** The model reflects light in a way that the offline pictures do not show.
+- **The view swings around the player after two quiet minutes.** Test sessions now switch that off.
 
 ## What reading the game's own files changed
 

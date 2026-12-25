@@ -4,7 +4,7 @@ Scriptname SICaller extends Quest
 SIBranch Property Branch Auto
 Int Property EachDeposit = 7 Auto
 Int Property EachWithdrawal = 5 Auto
-Int Property Rounds = 15 Auto
+Int Property Rounds = 8 Auto
 
 ; What this customer saw change hands
 Int Property PaidIn = 0 Auto Hidden

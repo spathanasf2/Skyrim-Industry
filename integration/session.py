@@ -50,8 +50,7 @@ class Session:
     plugins: tuple  # switched on after those that already are, in this order
     log: str  # name given to Debug.OpenUserLog. In "Papyrus", the main log, the engine writes too.
     sentinel: str  # text that only the last line contains, in any letter case
-    cell: str = ""  # begin in this cell, by editor ID
-    save: Path | None = None  # or begin from this save, a private copy made with the same plugins
+    cell: str  # begin in this cell, by editor ID
     size: tuple = (1280, 720)
     ini: dict = field(default_factory=dict)  # section -> {key: value} for SkyrimCustom.ini
     first_line: float = 180  # from the start to the first line of the log
@@ -168,8 +167,7 @@ def _check(session):
 
     need(re.fullmatch(r"[A-Za-z0-9][\w-]{0,39}", session.name, re.ASCII),
          "a session name is letters, digits, _ and -")
-    need(bool(session.cell) != bool(session.save), "begin from either a cell or a save")
-    need(re.fullmatch(r"\w*", session.cell, re.ASCII), "a cell is named by its editor ID")
+    need(re.fullmatch(r"\w+", session.cell, re.ASCII), "a cell is named by its editor ID")
     need(re.fullmatch(r"[\w ]+", session.log, re.ASCII), "a log name is letters, digits, spaces and _")
     need(session.sentinel.strip() and "\n" not in session.sentinel,
          "the last line needs a text to know it by")
@@ -192,10 +190,14 @@ def _check(session):
 # --- The temporary settings
 
 def _custom_ini(session, saves):
-    """SkyrimCustom.ini: where to begin and save, and what to log. The person normally has none."""
-    rows = {"General": {"sLocalSavePath": saves + "\\", "sStartingCell": session.cell or None,
-                        "bActivateFromSave": None if session.cell else 1, "bAlwaysActive": 1,
+    """SkyrimCustom.ini: where to begin and save, and what to log. The person normally has none.
+
+    bActivateFromSave would begin from a save instead. The game froze on that on 25 December 2026.
+    Without the setting for the camera it circles around the player after two quiet minutes.
+    """
+    rows = {"General": {"sLocalSavePath": saves + "\\", "sStartingCell": session.cell, "bAlwaysActive": 1,
                         "sIntroSequence": ""},
+            "Camera": {"bDisableAutoVanityMode": 1},
             "Papyrus": {"bEnableLogging": 1, "bEnableTrace": 1, "bLoadDebugInformation": 1}}
     for title, extra in session.ini.items():
         # A second section of the same name would be ignored, so join them.
@@ -209,7 +211,7 @@ def _custom_ini(session, saves):
             section[key] = int(value) if isinstance(value, bool) else value  # The game reads True as 0
     lines = [f"; Temporary, from an unattended Skyrim Industry test. Run {RECOVER} or delete this file"]
     for title, section in rows.items():
-        lines += [f"[{title}]", *(f"{key}={value}" for key, value in section.items() if value is not None)]
+        lines += [f"[{title}]", *(f"{key}={value}" for key, value in section.items())]
     return ("\r\n".join(lines) + "\r\n").encode("ascii")
 
 
@@ -431,13 +433,6 @@ def _plan(session, places):
         if name not in session.files and not (data / name).is_file():
             raise ValueError(f"{name} is neither among the files nor installed")
     contents = {data / name: content for name, content in session.files.items()}
-    if session.save:
-        save = Path(session.save).resolve()
-        if places.profile.resolve() in save.parents:
-            raise ValueError("begin from a private copy of the save, not from the game's own folder")
-        contents[saves / save.name] = _content(save) or b""
-        if save.suffix.lower() != ".ess" or not contents[saves / save.name].startswith(b"TESV_SAVEGAME"):
-            raise ValueError(f"{save.name} is not a Skyrim save")
     for path in (listed, prefs):
         if (path.is_symlink() or path.exists() and (path.stat().st_nlink > 1 or not os.access(path, os.W_OK))
                 or b"\0" in (_content(path) or b"")):

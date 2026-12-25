@@ -13,7 +13,7 @@ The current task is in [STATUS.md](STATUS.md). The first release plan below foll
 
 ## First playable release · Payday in Whiterun
 
-[The Whiterun branch](BRANCH.md) is the first build that a player could walk into. It works in a simulated game and has not run in Skyrim. [Where the milestones stand](#where-the-milestones-stand) lists what it covers. The [offline trial](PILOT.md) explores the same rules over a month. The live C2 baseline remains open.
+[The Whiterun branch](BRANCH.md) is the first build that a player could walk into. It runs in Skyrim and gives the same figures as the reference. [Where the milestones stand](#where-the-milestones-stand) lists what it covers. The [offline trial](PILOT.md) explores the same rules over a month. The live C2 baseline remains open.
 
 **The bet** — A theft in one building can change the price and availability of swords across town. A player who understands the connection can avert the shortage, exploit it, or earn a living fixing it.
 
@@ -42,13 +42,13 @@ Budget roughly 11–18 weeks for this pilot at 10–15 focused hours a week. Tre
 
 ### Where the milestones stand
 
-24 December 2026. "Works" means in the reference, in the compiled scripts and in the simulated game. No milestone is finished before it has passed in Skyrim.
+25 December 2026. "Works" means in the reference, in the compiled scripts, in the simulated game and in Skyrim.
 
 | Stage | Works | Missing |
 | --- | --- | --- |
-| M0 | Deposit, save, load and withdraw exactly once. The battery repeats it in the game by itself. | The run in Skyrim |
+| M0 | Deposit, save, load and withdraw exactly once. The battery repeats it in the game by itself. | Nothing |
 | M1 | One branch, buying from the account, and an optional plugin that gives coin a weight | A stash. A decision on the weight. |
-| M2 | One mine, one smith, one funded buyer, a bid that rises as iron runs low, overdue orders, a daily delivery at noon, and recovery without a reset | The run in Skyrim |
+| M2 | One mine, one smith, one funded buyer, a bid that rises as iron runs low, overdue orders, a daily delivery at noon, and recovery without a reset | A player's verdict |
 | M3 | Payroll in coin from the strongbox. A player can cover a shortfall or bring iron. The three runs differ for the right reasons, and a legal withdrawal has the same effects as a theft. | A shipment that travels. For now the mine's takings wait in a box until evening. |
 | M4 | Theft moves the same coin that withdrawals pay out. Two boxes can be robbed. | Guards, a wagon and cargo on the road |
 | M5 | A quiet year stays stable, robbed towns recover, a ledger page adds up, and one long wait equals many short ones | Other mods in the same game |

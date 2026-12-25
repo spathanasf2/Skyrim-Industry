@@ -2,7 +2,7 @@
 
 The first playable economy. A bank branch pays the miners, the miners supply the smith, and the smith arms the guard. Take enough coin out of the strongbox and the guard captain is short of swords a few days later.
 
-**Status** · The rules and the compiled game scripts agree offline. Nothing on this page has run in Skyrim yet. [STATUS.md](STATUS.md) has the evidence.
+**Status** · Skyrim has played this page by itself and got every figure right. Nobody has judged yet how it feels to play. [STATUS.md](STATUS.md) has the evidence.
 
 ## What you can do
 
@@ -30,7 +30,7 @@ This builds the mod from your own copy of Skyrim and writes two zips to `build/b
 python -B -m integration.branch_plugin
 ```
 
-Add `SkyrimIndustry.zip` in your mod manager and enable `SkyrimIndustry.esp`. Use a save that you can lose until STATUS.md reports a passed session in the real game.
+Add `SkyrimIndustry.zip` in your mod manager and enable `SkyrimIndustry.esp`. Keep a save from before, because nobody has played the mod for long yet.
 
 A short first visit:
 

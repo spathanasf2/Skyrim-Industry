@@ -43,7 +43,7 @@ python -B -m integration.live battery
 python -B -m integration.live tour
 ```
 
-Probe and battery play two sessions each. The first starts a new game, runs its checks, saves and quits. The second loads that save and goes on. Nobody has to touch the keyboard. Add `--build` to compile and build without starting the game.
+Each is one start of the game, and nobody has to touch the keyboard. Probe and battery save on the way and then let the player die. Skyrim loads the save it made last by itself, and the waiting script goes on in there. This shows whether everything survives a save without a second start. Add `--build` to compile and build without starting the game.
 
 - **Probe** asks the engine what its files could not settle: whether boxes in unvisited rooms can be counted, whether they keep their coin for thirty-five days, whether a jump in time reaches the timers, and whether a waiting script survives a save.
 - **Battery** plays eight branches side by side on one clock. They differ only in what happens to them. Each writes a journal, which [journal.py](journal.py) repeats in the reference. It also compares boxes, purse and books, sends four threads at one branch at once, and withdraws 100 coins after loading a save.

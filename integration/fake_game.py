@@ -28,6 +28,7 @@ from .vm import Machine, Pause, Program, Thing, native, single
 Move = namedtuple("Move", "source item count target")  # None as source or target: created or destroyed
 Shown = namedtuple("Shown", "message numbers text choice")
 READING = 1  # Real seconds until a player answers a message box
+DYING = 8  # Real seconds from the player's death until the last save has been loaded
 UNIT = Fraction(24, 1000)  # Hours. Timers in game time go by whole thousandths of a day
 SOONEST = Fraction(1, 1800)  # Hours until a timer that is due at once. A tenth of a second at TimeScale 20
 
@@ -409,6 +410,13 @@ class Actor(ObjectReference):
         self.values, self.level = {key.lower(): value for key, value in dict(values).items()}, level
 
     @native
+    def Kill(self, game, killer: "Actor" = None):
+        """The player's death ends this game. FakeGame.revive() gives the one that follows."""
+        if self is not game.player:
+            raise ValueError(f"the death of {self} is not simulated")
+        game.over = game.dead = True
+
+    @native
     def PathToReference(self, game, target: "ObjectReference", pace: "Float") -> "Bool":
         """Everybody arrives here, after 25 seconds. Whether they do in the game is a question for the tour."""
         self.arrive(game, target.cell, target.position)
@@ -632,7 +640,7 @@ class FakeGame(Machine):
         """clamp cuts impossible item counts down, as the game may do, instead of raising. options are
         seed, limit, careless and pace of the Machine."""
         super().__init__(Program(scripts), CLASSES, **options)
-        self.clamp, self.over = clamp, False
+        self.clamp, self.over, self.dead = clamp, False, False
         self.names, self.forms, self.files = {}, {}, []
         self.journal, self.choices, self.shown = [], [], []
         self.notices, self.boxes, self.traces, self.logs, self.closed_logs = [], [], [], {}, []
@@ -917,20 +925,25 @@ class FakeGame(Machine):
         """A copy of everything at this moment. Load it as often as you like."""
         return copy.deepcopy(self)
 
-    def load(self, scripts=None):
-        """Start a new session from this save and return its game, with newer scripts if given.
+    def load(self, scripts=None, running=0):
+        """Go on from this save and return that game, with newer scripts if given.
 
-        Threads go on where they were. The clock of the application starts again, no log is open, and
-        OnPlayerLoadGame goes to the scripts on the player and on aliases that hold the player.
+        Threads go on where they were. The clock of the application shows running, which is 0 for a new
+        session. No log is open, and OnPlayerLoadGame goes to the scripts on the player and on aliases
+        that hold the player.
         """
         game = self.save()
         if scripts is not None:
             game.upgrade(scripts)
         past = game.clocks["real"]
-        game.clocks["real"], game.menu_until = 0, game.menu_until - past
+        game.clocks["real"], game.menu_until = running, game.menu_until - past + running
         for thread in game.threads:
             if thread.wake and thread.wake[0] == "real":
-                thread.wake = "real", thread.wake[1] - past
-        game.logs, game.closed_logs, game.over = {}, [], False
+                thread.wake = "real", thread.wake[1] - past + running
+        game.logs, game.closed_logs, game.over, game.dead = {}, [], False, False
         game.tell(game.player, "OnPlayerLoadGame")
         return game
+
+    def revive(self):
+        """What follows the player's death after some seconds: the save that this session made last."""
+        return self.saves[-1].load(running=self.clocks["real"] + DYING)

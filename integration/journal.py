@@ -6,7 +6,7 @@ Equal books show that the game kept the rules, whatever the timing of its script
 
 SIBattery plays several branches at once and adds what it saw for itself: what it moved,
 what the boxes hold and what is left in the player's purse. outside() compares that with
-the books. A second log continues from a save made during the first.
+the books. Later in the same log the player has died and the game goes on from its last save.
 """
 
 import argparse
@@ -38,8 +38,14 @@ def rows(text):
     return [line.split(",") for line in lines if "," in line]
 
 
+def lives(log):
+    """Split a log where the game goes on from its save. The second part is None if it never does."""
+    after = [i for i, row in enumerate(log) if row[:2] == ["battery", "after"]]
+    return (log[:after[1]], log[after[1]:]) if len(after) > 1 else (log, None)
+
+
 def join(first, second):
-    """Follow the first log to the save, then the log of the session that loaded it."""
+    """Follow the first life to the save, then the life that was loaded from it."""
     marks = [i for i, row in enumerate(first) if row[:2] == ["battery", "save"]]
     if len(marks) != 1:
         raise ValueError("the first log needs exactly one save mark")
@@ -154,6 +160,9 @@ def outside(log):
     before, after, paid_in, taken_out, refused = marks["crowd"]
     if after != before - paid_in + taken_out:
         found.append(f"the crowd's purse went from {before:g} to {after:g} with {paid_in:g} in and {taken_out:g} out")
+    if "unfinished" in marks:
+        found.append(f"the crowd was still busy after {marks['unfinished'][0]:.0f} seconds. "
+                     "That alone explains differences in its branch")
     if not paid_in or not taken_out:  # A busy branch may turn somebody away. All of them would be too many
         found.append(f"the crowd paid in {paid_in:g}, took out {taken_out:g} and was refused {refused:g} times")
     if marks["save"] != marks["after"]:
@@ -174,11 +183,8 @@ def days(log):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("log", type=Path)
-    parser.add_argument("later", type=Path, nargs="?", help="log of the session that loaded the save")
-    args = parser.parse_args()
-    log = rows(args.log.read_text(encoding="utf-8", errors="replace"))
-    if args.later:
-        log = join(log, rows(args.later.read_text(encoding="utf-8", errors="replace")))
+    first, second = lives(rows(parser.parse_args().log.read_text(encoding="utf-8", errors="replace")))
+    log = join(first, second) if second else first
     problems, table = replay(log), days(log)
     if not problems:
         raise SystemExit("no journal found")

@@ -32,7 +32,6 @@ PREFS = (b"[Display]\r\niSize H=1440\r\niSize W=2560\r\nbFull Screen=1\r\nbBorde
 LISTED = b"# This file is used by the game.\n*Liked.esp\n"
 FILES = {"SITest.esp": b"TES4 plugin", "Scripts/SITest.pex": b"\xfa\x57script",
          "SEQ/SITest.seq": b"\0\x08\0\x01"}
-SAVE = b"TESV_SAVEGAME made earlier"
 CRASH = ("<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><EventData>"
          "<Data Name='AppName'>SkyrimSE.exe</Data><Data Name='ModuleName'>d3d11.dll</Data>"
          "<Data Name='ExceptionCode'>c0000005</Data><Data Name='FaultingOffset'>1a2b</Data>"
@@ -227,8 +226,7 @@ def furnish(root):
             game / session.GAME: b"MZ", game / "Data" / "Skyrim.esm": b"TES4",
             root / "profile" / "SkyrimPrefs.ini": PREFS, root / "profile" / "Skyrim.ini": b"[General]\r\n",
             root / "profile" / "Saves" / "Save1_ordinary.ess": b"TESV_SAVEGAME private",
-            root / "lists" / "Plugins.txt": LISTED, root / "fake.py": FAKE_GAME.encode(),
-            root / "copy" / "Save7_test.ess": SAVE}.items():
+            root / "lists" / "Plugins.txt": LISTED, root / "fake.py": FAKE_GAME.encode()}.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
     (root / "desk").mkdir()
@@ -487,18 +485,6 @@ class SessionTests(ScratchCase):
         self.assertLess(times["first_line"], times["last_line"])
         self.assertLessEqual(times["last_line"], times["exit"])
         self.assertEqual(times["focus_returned"], 1)
-
-    def test_a_second_session_goes_on_from_the_save_of_the_first(self):
-        root = self.pc()
-        before = pc(root)
-        with rehearsal(root, "brisk") as places:
-            first = session.run(battery(name="one", cell="", save=root / "copy" / "Save7_test.ess"), places)
-            second = session.run(battery(name="two", cell="", save=first.saves[-1]), places)
-        self.assertEqual(first.lines[1], f"1|start|Save7_test.ess {SAVE.decode()}")
-        self.assertEqual([path.name for path in first.saves], ["Save1_new.ess", "Save2_new.ess"])
-        self.assertEqual(second.lines[1], "1|start|Save2_new.ess TESV_SAVEGAME Save2_new.ess")
-        self.assertEqual((root / "copy" / "Save7_test.ess").read_bytes(), SAVE)
-        self.check_clean(root, before)
 
     def test_every_failure_has_its_own_status_and_still_restores(self):
         closed, ended = ["the game closed when asked"], ["the game had to be ended"]
@@ -818,14 +804,12 @@ class SessionTests(ScratchCase):
         paths = ("../x.pex", "/x.pex", "C:/x.pex", "a\\b.pex", "a//b.pex", "a/", "NUL.pex", "Scripts/com1",
                  "x.pex ", "SITEST.ESP")
         cases = (
-            dict(name="../up"), dict(cell=""), dict(save=Path("a.ess")), dict(cell="A Room"), dict(log="a/b"),
+            dict(name="../up"), dict(cell=""), dict(cell="A Room"), dict(log="a/b"),
             dict(sentinel=" "), dict(silence=0), dict(size=(1280, 0)), dict(size=(1280.0, 720)),
             *(dict(files={"SITest.esp": b"TES4", name: b""}) for name in paths),
             dict(files={"SITest.esp": "text"}), dict(plugins=("Missing.esp",)), dict(plugins=("Skyrim",)),
             dict(plugins=("SITest.esp", "sitest.ESP")), dict(ini={"General": {"BALWAYSACTIVE": 0}}),
-            dict(ini={"general": {"bActivateFromSave": 1}}), dict(ini={"Papyrus": {"a": "1\r\n[General]"}}),
-            dict(cell="", save=root / "profile" / "Saves" / "Save1_ordinary.ess"),
-            dict(cell="", save=root / "fake.py"), dict(cell="", save=root / "missing.ess"))
+            dict(ini={"general": {"sstartingcell": "Other"}}), dict(ini={"Papyrus": {"a": "1\r\n[General]"}}))
         with rehearsal(root) as places:
             before = pc(root)
             for changes in cases:
@@ -1121,14 +1105,13 @@ class RecoveryTests(ScratchCase):
 class DetailTests(ScratchCase):
     def test_the_temporary_settings_file_holds_exactly_what_was_asked(self):
         extra = {"GENERAL": {"uGridsToLoad": 5, "bTest": True}, "Display": {"iLocation X": 0}}
-        logging = "[Papyrus]\r\nbEnableLogging=1\r\nbEnableTrace=1\r\nbLoadDebugInformation=1\r\n"
-        for start, line in ((dict(cell="SIRoom"), "sStartingCell=SIRoom\r\nbAlwaysActive=1"),
-                            (dict(cell="", save=Path("a.ess")), "bActivateFromSave=1\r\nbAlwaysActive=1")):
-            comment, _, rest = session._custom_ini(battery(ini=extra, **start), "SI_1").partition(b"\r\n")
-            self.assertTrue(comment.startswith(b";") and session.RECOVER.encode() in comment)
-            self.assertEqual(rest.decode(), f"[General]\r\nsLocalSavePath=SI_1\\\r\n{line}\r\n"
-                             f"sIntroSequence=\r\nuGridsToLoad=5\r\nbTest=1\r\n{logging}"
-                             "[Display]\r\niLocation X=0\r\n")
+        logging = ("[Camera]\r\nbDisableAutoVanityMode=1\r\n"
+                   "[Papyrus]\r\nbEnableLogging=1\r\nbEnableTrace=1\r\nbLoadDebugInformation=1\r\n")
+        comment, _, rest = session._custom_ini(battery(ini=extra, cell="SIRoom"), "SI_1").partition(b"\r\n")
+        self.assertTrue(comment.startswith(b";") and session.RECOVER.encode() in comment)
+        self.assertEqual(rest.decode(), "[General]\r\nsLocalSavePath=SI_1\\\r\nsStartingCell=SIRoom\r\n"
+                         f"bAlwaysActive=1\r\nsIntroSequence=\r\nuGridsToLoad=5\r\nbTest=1\r\n{logging}"
+                         "[Display]\r\niLocation X=0\r\n")
 
     def test_only_the_named_preferences_change(self):
         before = (b"[General]\r\niSize W=5\r\n[display]\r\n;iSize W=6\r\nISIZE W = 2560 \r\niSize Wide=7\n"

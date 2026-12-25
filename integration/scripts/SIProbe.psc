@@ -1,8 +1,9 @@
 Scriptname SIProbe extends Quest
 {Asks the running game what its files could not settle. integration/probe.py reads the answers.
 
-Runs by itself after a fresh start, and again after its own save is loaded. One log line
-per answer: probe, name, numbers. Opens no menu, so nobody needs to be present.}
+Runs by itself after a fresh start. Later it lets the player die, so that the game loads the
+probe's own save, and goes on in there. One log line per answer: probe, name, numbers. Opens
+no menu, so nobody needs to be present.}
 
 ObjectReference Property Marker Auto
 {Arrival point in the test room.}
@@ -260,18 +261,26 @@ Function Contents(String name)
     Say(name, NearBox.GetItemCount(Gold) + "," + HiddenBox.GetItemCount(Gold) + "," + FarBox.GetItemCount(Gold) + "," + LooseBox.GetItemCount(Gold))
 EndFunction
 
-; The save is made while this function waits. In the second session the same function
-; should carry on from here and end the run.
+; The save is made while this function waits. In its second life the same function should
+; carry on from there and end the run.
 Function Save()
     saved = 5
+    Float savedAt = Utility.GetCurrentRealTime()
     Say("save", Utility.GetCurrentGameTime() + "," + wakes)
     Game.RequestSave()
     Utility.Wait(8.0)
     Debug.OpenUserLog("SIProbe") ; Loaded opens it too, if the game reports the loading
-    Say("after_save", (resumed as Int) + "," + saved)
-    ; Not in the save
-    NearBox.AddItem(Gold, 1000, True)
+    Say("after_save", (resumed as Int) + "," + saved + "," + (Utility.GetCurrentRealTime() - savedAt))
+    If resumed || SIAlone.SecondLife(savedAt)
+        Return
+    EndIf
+    NearBox.AddItem(Gold, 1000, True) ; Not in the save
     saved = 6
+    Say("dying", 1)
+    Debug.CloseUserLog("SIProbe")
+    SIAlone.Die()
+    Debug.OpenUserLog("SIProbe")
+    Say("still_dead", 1)
 EndFunction
 
 Function Finish()
@@ -281,7 +290,7 @@ Function Finish()
     Debug.QuitGame()
 EndFunction
 
-; Second session. Gives the saved function time to finish the run.
+; The second life. Gives the saved function time to finish the run.
 Function Loaded()
     resumed = True
     Say("loaded_unopened", 1)

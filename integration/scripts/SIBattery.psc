@@ -62,11 +62,13 @@ Event OnUpdate()
         Forward(24)
     EndWhile
     Boxes()
+    Float savedAt = Utility.GetCurrentRealTime()
     Say("save", clock + "," + player.GetItemCount(Gold))
     Game.RequestSave()
     Utility.Wait(8.0)
-    ; A second session loads that save and goes on from this line. Each of the two games
-    ; then takes 100 out of the account that the save holds, once.
+    ; Everything from here on happens twice: in the game that saved, and in the one that is
+    ; loaded after the player's death. Each takes 100 out of the account that the save holds.
+    Bool second = SIAlone.SecondLife(savedAt)
     Debug.OpenUserLog("SkyrimIndustry") ; The branches open it too, if they learn of the loading
     Say("after", clock + "," + player.GetItemCount(Gold))
     Forward(24)
@@ -76,6 +78,12 @@ Event OnUpdate()
     EndWhile
     Boxes()
     Say("done", player.GetItemCount(Gold) + "," + player.GetItemCount(Iron) + "," + player.GetItemCount(Sword) + "," + late + "," + slowest)
+    If !second
+        Debug.CloseUserLog("SkyrimIndustry")
+        SIAlone.Die()
+        Debug.OpenUserLog("SkyrimIndustry")
+    EndIf
+    Say("finished", second as Int)
     Debug.CloseUserLog("SkyrimIndustry")
     Utility.Wait(2.0)
     Debug.QuitGame()
@@ -183,13 +191,16 @@ Function Crowd(Actor player)
     EndWhile
     Int until = clock + 72
     Float began = Utility.GetCurrentRealTime()
-    While !(Callers[0].Finished && Callers[1].Finished && Callers[2].Finished) && Utility.GetCurrentRealTime() - began < 100.0
+    While !Served() && Utility.GetCurrentRealTime() - began < 240.0
         If clock < until
             Forward(1)
         Else
             Utility.Wait(0.5)
         EndIf
     EndWhile
+    If !Served() ; They go on, so nothing after this can be compared
+        Say("unfinished", Utility.GetCurrentRealTime() - began)
+    EndIf
     Int paidIn = Callers[0].PaidIn + Callers[1].PaidIn + Callers[2].PaidIn
     Int takenOut = Callers[0].TakenOut + Callers[1].TakenOut + Callers[2].TakenOut
     Did(7, "deposit", paidIn)
@@ -198,6 +209,10 @@ Function Crowd(Actor player)
     While clock % 24 != 8
         Forward(1)
     EndWhile
+EndFunction
+
+Bool Function Served()
+    Return Callers[0].Finished && Callers[1].Finished && Callers[2].Finished
 EndFunction
 
 ; Do the boxes hold what the books say, with nothing left on the desk?

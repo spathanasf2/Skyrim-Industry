@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from branch import OPENING, Branch
-from integration.journal import BOOKS, BOXES, FIGURES, MISSING, join, main, outside, replay, rows
+from integration.journal import BOOKS, BOXES, FIGURES, MISSING, join, lives, main, outside, replay, rows
 
 STAMP = "[12/24/2026 - 01:02:03PM] "
 
@@ -173,10 +173,12 @@ class JournalTests(unittest.TestCase):
             with self.subTest(line):
                 self.assertIn(f"expected {len(BOOKS)}", replay(altered(page, line))["quiet"][0])
 
-    def test_second_log_continues_from_the_save(self):
+    def test_second_life_continues_from_the_save(self):
+        self.assertEqual(lives(rows(f"{FIRST}\n{SECOND}")), (rows(FIRST), rows(SECOND)))
+        self.assertEqual(lives(rows(FIRST)), (rows(FIRST), None))
         joined = join(rows(FIRST), rows(SECOND))
         self.assertEqual(joined, rows(FIRST))
-        # Whatever the first session did after saving is not part of the loaded game
+        # Whatever the first life did after saving is not part of the loaded game
         astray = FIRST.replace("quiet,164,books", "quiet,164,books,1")
         self.assertFalse(any(replay(join(rows(astray), rows(SECOND))).values()))
         with self.assertRaises(ValueError):
@@ -207,6 +209,8 @@ class OutsideTests(unittest.TestCase):
             "business without effect": ("battery,did,trader,sell_iron,5", "battery,did,trader,sell_iron,0",
                                         "not tested"),
             "no crowd at all": ("battery,crowd", "battery,cloud", "stopped"),
+            "crowd still busy": (STAMP + "battery,save", STAMP + "battery,unfinished,240.4\n" + STAMP + "battery,save",
+                                 "still busy after 240 seconds"),
             "stopped halfway": ("battery,done", "battery,dine", "stopped"),
             "save lost an hour": ("battery,after,", "battery,after,1", "loading it gave")}
         for name, (old, new, expected) in cases.items():
@@ -232,19 +236,17 @@ class OutsideTests(unittest.TestCase):
 
 
 class CommandTests(unittest.TestCase):
-    def report(self, *texts):
+    def report(self, text):
         with tempfile.TemporaryDirectory() as folder:
-            files = []
-            for i, text in enumerate(texts):
-                files.append(str(Path(folder, f"{i}.log")))
-                Path(files[-1]).write_text(text, encoding="utf-8")
-            screen = io.StringIO()
-            with patch("sys.argv", ["journal", *files]), redirect_stdout(screen), self.assertRaises(SystemExit) as end:
-                main()
+            log, screen = Path(folder, "battery.log"), io.StringIO()
+            log.write_text(text, encoding="utf-8")
+            with patch("sys.argv", ["journal", str(log)]), redirect_stdout(screen):
+                with self.assertRaises(SystemExit) as end:
+                    main()
         return end.exception.code, screen.getvalue()
 
     def test_exit_code_tells_whether_all_is_equal(self):
-        code, screen = self.report(FIRST, SECOND)
+        code, screen = self.report(f"{FIRST}\n{SECOND}")
         self.assertEqual(code, 0, screen)
         self.assertIn("robbed: 8 days, all equal", screen)
         # What the battery saw and what the journals say are judged separately

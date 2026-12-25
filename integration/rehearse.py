@@ -156,38 +156,39 @@ def world(files, scripts, **options):
 
 
 def finish(game, seconds=100_000):
-    """Let real time pass until a script quits the game."""
-    while not game.over:
-        if game.clocks["real"] > seconds:
-            raise ValueError(f"still running after {seconds} seconds")
-        if not game.turn():
-            game.pass_time()
+    """Let real time pass until a script quits the game. The player's death loads the last save.
+
+    Returns every line of each closed log, by its lower-case name, through all lives.
+    """
+    logs = {}
+    while True:
+        while not game.over:
+            if game.clocks["real"] > seconds:
+                raise ValueError(f"still running after {seconds} seconds")
+            if not game.turn():
+                game.pass_time()
+        for title, lines in game.closed_logs:
+            logs.setdefault(title, []).extend(lines)
+        if not game.dead:
+            return logs
+        game = game.revive()
 
 
 def play(name, **options):
-    """Run a live test with the simulated game in place of Skyrim. Returns its exit code and its logs."""
-    test, saves, logs = live.TESTS[name], {}, []
+    """Run a live test with the simulated game in place of Skyrim. Returns its exit code and its log."""
+    test, logs = live.TESTS[name], []
     scripts = compiled(test.scripts)
 
     def run(spec):
-        if spec.save:
-            game = saves[spec.save].load()
-        else:
-            game = world(spec.files, scripts, **{**OPTIONS.get(name, {}), **options}).game
-            game.player.values["carryweight"] = 300.0
-            game.choices.extend(ANSWERS.get(name, ()))
-        made = len(game.saves)
-        finish(game)
-        lines = [line for title, lines in game.closed_logs if title == spec.log.lower() for line in lines]
+        game = world(spec.files, scripts, **{**OPTIONS.get(name, {}), **options}).game
+        game.player.values["carryweight"] = 300.0
+        game.choices.extend(ANSWERS.get(name, ()))
+        lines = finish(game).get(spec.log.lower(), [])
         logs.append("\n".join(lines))
         done = bool(lines) and spec.sentinel in lines[-1].lower()
-        result = session.Result(spec.name, Path("simulated"), "finished" if done else "ended early", lines=lines)
-        if len(game.saves) > made:
-            result.saves = [Path(spec.name)]
-            saves[result.saves[0]] = game.saves[-1]
-        return result
+        return session.Result(spec.name, Path("simulated"), "finished" if done else "ended early", lines=lines)
 
-    return live.play(name, run, lambda test: test.files(scripts)), logs
+    return live.play(name, run, lambda test: test.files(scripts)), logs[0]
 
 
 def main():

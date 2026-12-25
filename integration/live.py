@@ -4,9 +4,10 @@
     python -m integration.live battery   eight branches on one clock, repeated in branch.py
     python -m integration.live tour      pictures of the finished mod, and what is in its place
 
-The first two are pairs of sessions. The first begins a new game, writes one save and ends by
-itself. The second loads that save and goes on. session.py starts and closes the game and puts
-every setting back. Ordinary saves are never opened. Logs and pictures stay in .local/sessions.
+Each is one start of the game. The first two save on the way and then let the player die. Skyrim
+loads that save by itself, and the test goes on in there. session.py starts and closes the game
+and puts every setting back. Ordinary saves are never opened. Logs and pictures stay in
+.local/sessions.
 """
 
 import argparse
@@ -25,33 +26,31 @@ START = "WhiterunBreezehome"  # A small stock house without people. The scripts 
 FEW = 6  # Differences of one branch that are printed
 
 
-def judge_tour(log, _=None):
+def judge_tour(log):
     lines, failures = probe.report(tour.met(json.loads(branch_plugin.SITE.read_text(encoding="utf-8")), log), {})
     print("\n".join(lines))
     return failures
 
 
-def judge_probe(first, second):
+def judge_probe(log):
     """Print every answer. Returns the number of assumptions that failed."""
-    failures = 0
-    for log, judge in ((first, probe.first), (second, probe.second)):
-        if log is not None:
-            found = probe.answers(log)
-            lines, failed = probe.report(judge(found), found)
-            print("\n".join(lines))
-            failures += failed
+    lines, failures = probe.judge(log)
+    print("\n".join(lines))
     return failures
 
 
-def judge_battery(first, second):
-    """Repeat both runs in the model. Returns the number of differences."""
-    logs = {"without loading": journal.rows(first)}
-    if second is not None:
+def judge_battery(log):
+    """Repeat both lives in the model. Returns the number of differences."""
+    first, second = journal.lives(journal.rows(log))
+    logs = {"without loading": first}
+    if second:
         try:
-            logs["through the save"] = journal.join(logs["without loading"], journal.rows(second))
+            logs["through the save"] = journal.join(first, second)
         except ValueError as error:
             print(error)
             return 1
+    else:
+        print("the save was never loaded")
     failures = 0
     for title, log in logs.items():
         problems, seen = journal.replay(log), journal.outside(log)
@@ -65,7 +64,7 @@ def judge_battery(first, second):
         for line in lines:
             print("  " + line)
         failures += count
-    return failures
+    return failures + (second is None)
 
 
 def tour_files(scripts, read="AccountBook"):
@@ -85,7 +84,6 @@ class Test:
     log: str
     sentinel: str
     judge: object
-    sessions: int = 2
     limit: int = 600  # Seconds from the start to the last line
 
 
@@ -93,9 +91,9 @@ TESTS = {
     "probe": Test(test_plugins.probe, test_plugins.PROBE_SCRIPTS, ("SIProbe.esp",), "SIProbe",
                   "probe,done", judge_probe),
     "battery": Test(test_plugins.battery, test_plugins.BATTERY_SCRIPTS, ("SIBattery.esp",), "SkyrimIndustry",
-                    "battery,done", judge_battery),
+                    "battery,finished", judge_battery),
     "tour": Test(tour_files, test_plugins.TOUR_SCRIPTS, (branch_plugin.NAME, branch_plugin.HEAVY_COIN, "SITour.esp"),
-                 "SITour", "tour,done", judge_tour, 1, 900)}
+                 "SITour", "tour,done", judge_tour, 900)}
 
 
 def files(test, output=BUILD, **choices):
@@ -106,49 +104,24 @@ def files(test, output=BUILD, **choices):
             **{f"Scripts/{name}.pex": (output / f"{name}.pex").read_bytes() for name in compiled}}
 
 
-def asked_for(saves):
-    """The save that the script asked for. Skyrim may add saves of its own, for example after a journey."""
-    own = ("autosave", "quicksave")
-    return ([path for path in saves if not path.name.lower().startswith(own)] or saves)[-1]
-
-
 def play(name, run=session.run, make=files, **choices):
-    """Play every session of a test and judge what they wrote. Returns 0 if every check held.
-
-    The second session needs the save of the first. If it cannot take place, the first one still counts.
-    """
+    """Play a test and judge what it wrote. Returns 0 if every check held."""
     test = TESTS[name]
-    parts, logs, start, complete = make(test, **choices), [], {"cell": START}, True
-    for title in (name, f"{name}-loaded")[:test.sessions]:
-        try:
-            result = run(session.Session(title, parts, test.plugins, test.log, test.sentinel,
-                                         total=test.limit, **start))
-        except ValueError as error:
-            if not logs:
-                raise  # Nothing has happened yet
-            print(f"{title}: {error}")
-            break
-        print(f"{title}: {f'{result.status} {result.reason}'.rstrip()}, {len(result.lines)} lines in {result.folder}")
-        for line in (*result.notes, *result.problems, *map(str, result.pictures)):
-            print("  " + line)
-        logs.append("\n".join(result.lines))
-        if result.missed:
-            print(f"  {result.missed} of the pictures are missing or show nothing")
-        complete = complete and result.status == "finished" and not (result.problems or result.missed)
-        if result.problems:
-            print(f"Settings are not all back. Follow the message above, then run {session.RECOVER}")
-            break
-        if result.status not in ("finished", "no exit") or not result.saves:  # Both end with the last line
-            break
-        start = {"save": asked_for(result.saves)}
-    failures = test.judge(logs[0], logs[1] if len(logs) > 1 else None)
-    if len(logs) < test.sessions:
-        complete = False
-        print("The second session did not take place, so loading the save is untested.")
+    result = run(session.Session(name, make(test, **choices), test.plugins, test.log, test.sentinel, START,
+                                 total=test.limit))
+    print(f"{name}: {f'{result.status} {result.reason}'.rstrip()}, {len(result.lines)} lines in {result.folder}")
+    for line in (*result.notes, *result.problems, *map(str, result.pictures)):
+        print("  " + line)
+    if result.missed:
+        print(f"  {result.missed} of the pictures are missing or show nothing")
+    if result.problems:
+        print(f"Settings are not all back. Follow the message above, then run {session.RECOVER}")
+    failures = test.judge("\n".join(result.lines))
     if failures:
         print(f"{failures} checks failed.")
-    print("Every check held." if complete and not failures else "This test has not passed.")
-    return int(bool(failures) or not complete)
+    passed = result.status == "finished" and not (failures or result.problems or result.missed)
+    print("Every check held." if passed else "This test has not passed.")
+    return int(not passed)
 
 
 def main():

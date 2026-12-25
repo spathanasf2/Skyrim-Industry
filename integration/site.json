@@ -204,7 +204,6 @@
    {"title": "gate", "near": "VaultDoor", "at": [36, 2, 63], "heading": 90, "pitch": 8, "sees": ["VaultBox"]},
    {"title": "strongroom", "near": "VaultDoor", "at": [172, -62, 63], "heading": 68, "pitch": 16, "sees": []},
    {"title": "looking back", "near": "VaultBox", "at": [246, -46, 63], "heading": 291, "pitch": 6, "sees": []},
-   {"title": "clerk", "near": "AccountBook", "at": [-512, -240, 63], "heading": 92, "pitch": 14, "sees": []},
    {"title": "desk", "near": "AccountBook", "at": [-505, -345, 63], "heading": 318, "pitch": 20, "sees": []},
    {"title": "ledgers", "near": "AccountBook", "at": [-330, -70, 63], "heading": 308, "pitch": 6, "sees": []},
    {"title": "store", "near": "ExitDoor", "at": [182, -578, 63], "heading": 22, "pitch": 6, "sees": []},

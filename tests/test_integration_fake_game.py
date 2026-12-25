@@ -9,7 +9,8 @@ from unittest.mock import patch
 
 from integration import pex
 from integration.build_counter import OUTPUT, installed_game
-from integration.fake_game import (CLASSES, Activator, Actor, ActorBase, Cell, Container, Debug, Door, FakeGame, Game,
+from integration.fake_game import (CLASSES, DYING, Activator, Actor, ActorBase, Cell, Container, Debug, Door,
+                                   FakeGame, Game,
                                    GlobalVariable, Math, Message, MiscObject, Move, ObjectReference, Quest,
                                    ReferenceAlias, Utility, Weapon)
 from integration.pex import Property, Variable
@@ -225,6 +226,17 @@ class EngineFunctions(World):
         self.assertLess(self.ask(first, "GetFormID"), 0)  # 0xFF000800 as a signed number
         self.refused("placing 1 of Gold001", self.lever, "PlaceAtMe", self.gold)
         self.refused("placing 0 of Chest", self.lever, "PlaceAtMe", self.chest, 0)
+
+    def test_the_players_death_loads_the_save_made_last(self):
+        """Read in SkyrimSE.exe: some seconds after the death the game loads what it saved or loaded last."""
+        self.game.clocks["real"] = 50
+        self.game.saves.append(self.game.save())
+        self.game.clocks["real"] = 70
+        self.ask(self.game.player, "Kill")
+        self.assertTrue(self.game.over and self.game.dead)
+        again = self.game.revive()
+        self.assertEqual((again.over, again.dead, again.clocks["real"]), (False, False, 70 + DYING))
+        self.refused("the death of", self.ask(self.lever, "PlaceAtMe", self.game.add(ActorBase("Guard"))), "Kill")
 
     def test_a_person_can_be_placed_and_sent_somewhere(self):
         person = self.ask(self.lever, "PlaceAtMe", self.game.add(ActorBase("Townsman")))

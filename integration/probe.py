@@ -6,6 +6,7 @@ must change. Lines marked with a dash only record what the game does, for the si
 
 import argparse
 from pathlib import Path
+import re
 
 if __package__:
     from .journal import rows
@@ -22,12 +23,18 @@ def answers(text):
     return found
 
 
+def lives(text):
+    """Split the log where the player dies. What follows was written after the save had been loaded."""
+    first, _, second = re.sub("(?i)probe,dying.*", "\0", text).partition("\0")
+    return first, second
+
+
 def close(value, expected, slack):
     return abs(value - expected) <= slack
 
 
 def first(found):
-    """Checks for the session that starts a new game. Yields (assumption, held, detail)."""
+    """Checks for the life that begins with a new game. Yields (assumption, held, detail)."""
     def one(name):
         return found[name][0]
 
@@ -79,20 +86,22 @@ def first(found):
         yield check(f"Boxes keep their coin for thirty-five days ({name})", name,
                     lambda *v: v == (700, 701, 702, 703))
     yield check("A script can ask for a save and go on", "after_save",
-                lambda resumed, saved: not resumed and saved == 5)
-    yield check("The run ends by itself", "done", lambda resumed: not resumed)
+                lambda resumed, saved, seconds: not resumed and saved == 5 and close(seconds, 8, 1))
 
 
 def second(found):
-    """Checks for the session that loads the save."""
+    """Checks for the life that begins with the save."""
+    yield "The player's death loads the save that was made last", bool(found) and "still_dead" not in found, ""
     loaded = found.get("loaded", [[]])[0]
     yield "The player alias hears that a save was loaded", len(loaded) == 6, " ".join(f"{v:g}" for v in loaded)
     yield "Script variables return to the save", loaded[:1] == [5], ""
     yield "Loading does not initialise the quest again", loaded[1:2] == [1], ""
     boxes = found.get("loaded_boxes", [[]])[0]
     yield "Boxes return to the save", boxes == [700, 701, 702, 703], " ".join(f"{v:g}" for v in boxes)
-    yield ("A function that was waiting when saved carries on", found.get("after_save", [[0, 0]])[0][1:] == [5]
-           and "not_resumed" not in found, "")
+    after = found.get("after_save", [[0, 0, 0]])[0]
+    yield ("A function that was waiting when saved carries on", after[1] == 5 and "not_resumed" not in found,
+           " ".join(f"{v:g}" for v in after))
+    yield "The run ends by itself", "done" in found, ""
 
 
 NOTES = ("start_unlisted", "start_repeating", "time", "player", "divide_by_zero", "remainder_by_zero", "minus_seven",
@@ -109,18 +118,21 @@ def report(checks, found):
     return lines, failed
 
 
+def judge(text):
+    """Both lives in one log. Returns the lines to print and the number of assumptions that failed."""
+    lines, failures = [], 0
+    for part, checks in zip(lives(text), (first, second)):
+        found = answers(part)
+        told, failed = report(checks(found), found)
+        lines, failures = lines + told, failures + failed
+    return lines, failures
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("log", type=Path)
-    parser.add_argument("later", type=Path, nargs="?", help="log of the session that loaded the save")
-    args = parser.parse_args()
-    failures = 0
-    for path, judge in ((args.log, first), (args.later, second)):
-        if path:
-            found = answers(path.read_text(encoding="utf-8", errors="replace"))
-            lines, failed = report(judge(found), found)
-            failures += failed
-            print("\n".join(lines))
+    lines, failures = judge(parser.parse_args().log.read_text(encoding="utf-8", errors="replace"))
+    print("\n".join(lines))
     print(f"{failures} assumptions failed" if failures else "every assumption held")
     raise SystemExit(bool(failures))
 

@@ -67,3 +67,4 @@ Compare a direct walk, a search of every container and a walk following the clue
 | 2026-12-24 | Put the branch into the stone gate between the market and the Gildergreen. | Everybody on the way to Dragonsreach passes it, its wall is wide and flat, and no house has to make room. |
 | 2026-12-24 | The strongroom shuts and locks itself after every visit. | The cell never resets, so one picked lock would have left it open for good. |
 | 2026-12-24 | Depend on `Skyrim.esm` alone and copy the bank's interior from the local installation while building. | Every official version of the Whiterun records agrees apart from data that belongs to each file. No game data enters the repository. |
+| 2026-12-25 | A test loads its own save by letting the player die. | Starting from a save froze the game. After a death Skyrim loads the save it made last without a menu, so one start tests both lives. |

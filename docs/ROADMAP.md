@@ -104,6 +104,6 @@ The [markets](MARKETS.md), [banking](BANKING.md) and [freight and timber](CORRID
 
 The pawn trade can come first, because it needs only the people of Whiterun and their purses. It is the other side of lending, so an own bank later competes with it. Riften's Pawned Prawn is a natural home for goods that nobody in Whiterun can afford.
 
-The last four build on several towns and an own bank. They are meant for the months after the pilot. The stock game already has the houses for them: the East Empire Company in Solitude, Shatter-Shield in Windhelm, Black-Briar in Riften, Silver-Blood in Markarth and Honningbrew at Whiterun.
+The last four build on several towns and an own bank. They are meant for the months after the pilot. A study of the installed game found a way to each of them without SKSE. A single famous piece cannot have a price of its own in every region, and rare gear and the captain's own masterwork can come early. The stock game already has the houses for them: the East Empire Company in Solitude, Shatter-Shield in Windhelm, Black-Briar in Riften, Silver-Blood in Markarth and Honningbrew at Whiterun.
 
 Keep free-form building and terrain excavation as separate experiments. Neither should delay opening a player-owned bank at a prepared site.

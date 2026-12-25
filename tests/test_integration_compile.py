@@ -145,7 +145,7 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((env["TEMP"], env["TMP"]), (str(cwd), str(cwd)))
         self.assertEqual(creationflags, getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self.assertEqual((stdin, stdout, stderr), (subprocess.DEVNULL, subprocess.PIPE, subprocess.STDOUT))
-        self.assertEqual((text, errors, timeout), (True, "replace", 120))
+        self.assertEqual((text, errors, timeout), (True, "replace", build.LIMIT))
         code, output = 0, ""
         if (tool, name) in self.faults:
             code, output = self.faults[tool, name](cwd)
@@ -215,7 +215,7 @@ class BuildTests(unittest.TestCase):
             return act
 
         def hangs(folder):
-            raise subprocess.TimeoutExpired(["C:\\Users\\someone\\tool.exe"], 120)
+            raise subprocess.TimeoutExpired(["C:\\Users\\someone\\tool.exe"], build.LIMIT)
 
         def blocked(folder):
             raise PermissionError(13, "Access is denied", "C:\\Users\\someone\\tool.exe")
@@ -229,7 +229,7 @@ class BuildTests(unittest.TestCase):
                 (COMPILER, says(0, "Compilation succeeded."), "could not make Second.pas"),
                 (COMPILER, writes("Second.pas", assembly("Second"), 1), "could not make Second.pas"),
                 (COMPILER, writes("Second.pas", b"nonsense"), "assembly header"),
-                (COMPILER, hangs, "stopped after two minutes without Second.pas"),
+                (COMPILER, hangs, "hung 3 times without Second.pas"),
                 (COMPILER, blocked, "^PapyrusCompiler did not start: Access is denied$"),
                 (ASSEMBLER, says(1, "Second.pas(37) : fatal: Error while reading"), r"\(37\) : fatal: Error"),
                 (ASSEMBLER, says(0, "Assembly succeeded"), "could not make Second.pex"),
@@ -244,6 +244,30 @@ class BuildTests(unittest.TestCase):
                 self.assertNotIn("someone", str(caught.exception))
                 self.assertIn((ASSEMBLER, "First"), self.runs)  # The first script had passed by then
                 self.assertEqual(self.published(), EARLIER)
+
+    def test_a_tool_that_hangs_or_writes_nothing_gets_another_try(self):
+        """Both happened to the stock tools on a busy PC."""
+        for tool, file in ((COMPILER, "First.pas"), (ASSEMBLER, "First.pex")):
+            for hangs in (True, False):
+                with self.subTest(tool=tool, hangs=hangs):
+                    self.runs = []
+
+                    def stumbles(folder):
+                        del self.faults[tool, "First"]  # Only this time
+                        if hangs:
+                            (folder / file).write_bytes(b"half a file")
+                            raise subprocess.TimeoutExpired([tool], build.LIMIT)
+                        return 0, ""
+
+                    self.faults[tool, "First"] = stumbles
+                    self.assertEqual(self.build("First")["First"].name, "First")
+                    self.assertEqual(self.runs.count((tool, "First")), 2)
+
+    def test_a_mistake_that_a_tool_names_is_final(self):
+        self.faults[COMPILER, "First"] = lambda folder: (1, "First.psc(3,9): variable nothing is undefined")
+        with self.assertRaisesRegex(ValueError, "nothing is undefined"):
+            self.build("First")
+        self.assertEqual(self.runs, [(COMPILER, "First")])
 
     def test_unusable_scripts_are_refused_before_any_tool_runs(self):
         (self.game / "Data" / "Source" / "Scripts" / "Stock.psc").touch()

@@ -136,6 +136,7 @@ Hour 0 is the night before a payday. `--before` moves the decision to a later ho
 
 ## Not there yet
 
+- The bank is a door in an archway, and its hall is larger than the gate could hold. Visitors look for a building. Later it moves into a real one, Severio Pelagia's house above the market.
 - The bank has no clerk and no guards. The account book does the clerk's work.
 - Its rooms have no walk map, so a companion may not be able to move inside.
 - The mine is only a notice, a cash box and a daily delivery. Nobody carries the iron or the coin through the streets.

@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCES = Path(__file__).resolve().with_name("scripts")
 AUTHOR, COMPUTER = "Skyrim Industry", "local"
 PATIENCE = 5  # Seconds to wait for a file that another program or build is using
+TRIES, LIMIT = 3, 40  # A stock tool needs about a second. On a busy PC it sometimes hangs or writes nothing
 # Enough of the language to find its numbers. Comments, documentation, text and names
 # come first, so digits inside them are not numbers. As in the stock compiler, a minus
 # sign belongs to a number only when it touches the first digit.
@@ -68,24 +69,34 @@ def check_literals(text, name):
 
 
 def _run(tool, *args, makes):
-    """Run one stock tool out of sight. It has to report success and write the expected file."""
+    """Run one stock tool out of sight. It has to report success and write the expected file.
+
+    If it hangs, or claims success without the file, it gets another try. A mistake that it names does not.
+    """
     work = makes.parent
     env = dict(os.environ, TEMP=str(work), TMP=str(work))
     env.pop("COMPLUS_VERSION", None)  # Python's spelling of a value set outside, which would win over ours
     env["COMPLUS_Version"] = "v4.0.30319"
-    try:
-        done = subprocess.run([str(tool), *map(str, args)], cwd=work, env=env, text=True, errors="replace",
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=120)
-    except subprocess.TimeoutExpired as error:
-        raise ValueError(f"{tool.stem} stopped after two minutes without {makes.name}") from error
-    except OSError as error:
-        raise ValueError(f"{tool.stem} did not start: {error.strerror}") from error
-    if done.returncode or not makes.is_file():
-        rows = done.stdout.splitlines()
-        rows = [row for row in rows if ".psc(" in row or ".pas(" in row] or rows
-        report = "\n".join([f"{tool.stem} could not make {makes.name} (code {done.returncode})", *rows[:20]])
-        raise ValueError(FOLDER.sub("", report))
+    for left in reversed(range(TRIES)):
+        makes.unlink(missing_ok=True)
+        try:
+            done = subprocess.run([str(tool), *map(str, args)], cwd=work, env=env, text=True, errors="replace",
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=LIMIT)
+        except subprocess.TimeoutExpired as error:
+            if left:
+                continue
+            raise ValueError(f"{tool.stem} hung {TRIES} times without {makes.name}") from error
+        except OSError as error:
+            raise ValueError(f"{tool.stem} did not start: {error.strerror}") from error
+        if not done.returncode and makes.is_file():
+            return
+        if done.returncode:
+            break
+    rows = done.stdout.splitlines()
+    rows = [row for row in rows if ".psc(" in row or ".pas(" in row] or rows
+    report = "\n".join([f"{tool.stem} could not make {makes.name} (code {done.returncode})", *rows[:20]])
+    raise ValueError(FOLDER.sub("", report))
 
 
 def _check(name, folder, imports):

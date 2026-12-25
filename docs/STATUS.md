@@ -29,6 +29,7 @@
 | The engine behaves as assumed | In game, unattended | All 49 checks of the probe held on 25 December 2026. Boxes in rooms that nobody has visited can be counted and filled. They kept their coin for 35 days away, through a save and through a death. |
 | The real scripts follow the rules in Skyrim | In game, unattended | The battery played eight branches for twelve days each on the same morning, before and after a death and a loaded save. No figure differed from the reference. |
 | Everything stands where it was planned | In game, unattended, and seen in pictures | The tour used both doors, found all 23 checked objects in their places and took 29 pictures. One of 28 stops failed, because the test’s own townsman stood on it. That stop is gone, and the next tour has to confirm it. |
+| The mod joins a game in progress | In game, unattended | A save made without the mod went on with it. The branch opened by itself with its full stock, the street door, a deposit and a withdrawal worked, and no hour of the next five days came late. The tools for this test are not in the repository yet. |
 | A player understands it | Open | Nobody has played it yet |
 
 The runs with 2,800 random players, with 1,500 random customers, with all 80 official files and with hundreds of random interruptions were made once, on 24 December 2026, with tools outside this repository. The tests repeat each of them in a smaller form. Repeat what needs no game with these commands. The second one needs the Creation Kit, the first one skips those parts without it.

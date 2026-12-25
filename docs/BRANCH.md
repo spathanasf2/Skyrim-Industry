@@ -30,7 +30,7 @@ This builds the mod from your own copy of Skyrim and writes two zips to `build/b
 python -B -m integration.branch_plugin
 ```
 
-Add `SkyrimIndustry.zip` in your mod manager and enable `SkyrimIndustry.esp`. Keep a save from before, because nobody has played the mod for long yet.
+Add `SkyrimIndustry.zip` in your mod manager and enable `SkyrimIndustry.esp`. It can join a game in progress. Keep a save from before, because nobody has played the mod for long yet.
 
 A short first visit:
 

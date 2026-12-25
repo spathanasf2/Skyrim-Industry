@@ -90,6 +90,7 @@ The [markets](MARKETS.md), [banking](BANKING.md) and [freight and timber](CORRID
 
 | Release | New choice | Proof that it earns its place |
 | --- | --- | --- |
+| A house for the bank | The bank leaves the arch and takes over Severio Pelagia's house on the hill above the market. He moves to his farm. | A stranger finds it from the road. The outside fits the inside. A strongbox full of coin moves with the bank, also in a game that is already running, and the battle for Whiterun does not lose it. |
 | Hard times · The pawn trade | When people run out of coin they sell or pawn what they own: tools first, then warm clothes, then keepsakes. Buy cheaply and sell dear, outbid the pawnbroker, redeem a neighbor's pickaxe, or lend at a fair rate. | Offers fall and interest rises with the number of hungry sellers, because the buyer's coin is finite and he knows it. A pawned pickaxe keeps a miner idle even after wages return, so a robbery lasts longer. Coin from outside, honest credit or a buyer who competes brings the prices back. |
 | 0.2 · Two markets | Haul iron, speculate or pay a carrier. Add a rival mine and a second market. | A shortage attracts imports only when the price difference covers time, freight and risk. Imports close the gap. |
 | 0.3 · Rival banks | Choose between two banking houses with different fees, local reserves, transfer times, loyalties and vault defenses. Add a third when it offers a distinct strategy. | Moving an account changes what can be bought, where cash is available and which risks the player takes. |

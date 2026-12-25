@@ -49,13 +49,15 @@ Each is one start of the game, and nobody has to touch the keyboard. Probe and b
 - **Battery** plays eight branches side by side on one clock. They differ only in what happens to them. Each writes a journal, which [journal.py](journal.py) repeats in the reference. It also compares boxes, purse and books, sends four threads at one branch at once, and withdraws 100 coins after loading a save.
 - **Tour** walks through both doors of the bank, checks that every object stands where the plan puts it, and takes a picture at each stop. [tour.py](tour.py) does the comparing. Somebody still has to look at the pictures. The last one shows the open account book. Add `--read OrderBook` or `--read MineNotice` for another page. The game shows only one page until somebody answers it. The tour also puts a townsman behind the counter and sends another from the smithy to the bank. This tells whether a later release can use a clerk and a courier. Neither belongs to the mod.
 
-[session.py](session.py) keeps the player's setup safe. Before its first change it writes the original bytes of every file to `.local/sessions`. It refuses to start while Skyrim or another Steam game is running. Saves go to a new folder, so ordinary saves are never opened. If the PC loses power, this command puts everything back:
+[session.py](session.py) keeps the player's setup safe. Before its first change it writes the original bytes of every file to `.local/sessions`. It refuses to start while Skyrim or another Steam game is running. Saves go to a new folder, so ordinary saves are never opened. The [installed mod](#install-the-mod-without-a-mod-manager) is out of the game during a test and comes back afterwards, byte for byte. No test starts if one of its files is missing or changed, or while it is being installed or removed. A worktree shares the `.local` folder of its main checkout, so its tests find the installed mod as well. If the PC loses power, this command puts everything back:
 
 ```powershell
 python -B -m integration.session recover
 ```
 
-A session takes two to five minutes. Start it where nothing cuts long commands short. `python -B -m integration.session status` tells whether one may start now. `recover --stop` first closes a game that a session left open. If something else changed a file in the meantime, `recover --keep` accepts that and keeps the original in the session's folder.
+**Run it before anybody plays.** Until the mod is back, a temporary `SkyrimCustom.ini` lets every game begin in the test's room and keeps ordinary saves out of reach. A save that is opened and written without the mod loses all it holds of it. Leave that file alone. The command removes it once everything is back. If it cannot, because `.local/sessions` has been cleaned, it says what to put right by hand.
+
+A session takes two to five minutes. Start it where nothing cuts long commands short. `python -B -m integration.session status` tells whether one may start now. `recover --stop` first closes a game that a session left open. If something else changed a file in the meantime, `recover --keep` accepts that and keeps the original in the session's folder. In the plugin list it keeps the changes of others, takes the test out and puts the mod back.
 
 # Install the mod without a mod manager
 
@@ -65,7 +67,7 @@ python -B -m integration.install --status
 python -B -m integration.install --remove
 ```
 
-[install.py](install.py) adds the plugin, its start list and the compiled scripts to Skyrim's Data folder and switches the plugin on. The optional weight of coin stays out. It keeps a checksum of each file in `.local/installed.json`, so an update replaces only its own files and `--remove` deletes only those. If a file of the same name came from somewhere else, it stops before it changes anything. After an interruption, repeat the command or remove the mod.
+[install.py](install.py) adds the plugin, its start list and the compiled scripts to Skyrim's Data folder and switches the plugin on. A plugin that is on already keeps its place in the load order. The optional weight of coin stays out. It keeps a checksum of each file in `.local/installed.json`, so an update replaces only its own files and `--remove` deletes only those. If a file of the same name came from somewhere else, it stops before it changes anything. After an interruption, repeat the command or remove the mod before anybody plays. `--status` lists the files of an update that was cut short.
 
 # M0 · One account at the test counter
 

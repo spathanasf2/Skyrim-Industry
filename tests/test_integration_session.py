@@ -18,7 +18,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from integration import session, window
+from integration import install, session, window
+from integration.esp import Plugin
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +33,11 @@ PREFS = (b"[Display]\r\niSize H=1440\r\niSize W=2560\r\nbFull Screen=1\r\nbBorde
 LISTED = b"# This file is used by the game.\n*Liked.esp\n"
 FILES = {"SITest.esp": b"TES4 plugin", "Scripts/SITest.pex": b"\xfa\x57script",
          "SEQ/SITest.seq": b"\0\x08\0\x01"}
+# The mod of the person who plays here. The test brings the last file, too, in a version of its own.
+MOD = {"SIMod.esp": b"TES4 mod", "SEQ/SIMod.seq": b"\1\x08\0\0", "Scripts/SIMod.pex": b"\xfa\x57mod",
+       "Scripts/SITest.pex": b"\xfa\x57older"}
+NEWER = {name: content + b" newer" for name, content in MOD.items()}
+DATA = "steamapps/common/Game/Data/"
 CRASH = ("<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><EventData>"
          "<Data Name='AppName'>SkyrimSE.exe</Data><Data Name='ModuleName'>d3d11.dll</Data>"
          "<Data Name='ExceptionCode'>c0000005</Data><Data Name='FaultingOffset'>1a2b</Data>"
@@ -335,7 +341,8 @@ def watch(root):
         path = Path(str(args[1 if event == "os.rename" else 0]))
         if root / "profile" / "Saves" in (path, *path.parents):
             broken.append(f"{event} looked at {path.name}")
-        reads = event in ("os.listdir", "os.scandir") or event == "open" and set(args[1] or "r") <= set("rb")
+        reads = (event in ("os.listdir", "os.scandir") or event == "open" and set(args[1] or "r") <= set("rb")
+                 or event == "os.mkdir" and path.is_dir())
         if not reads and any(root / part in path.parents for part in ("steamapps", "profile", "lists")):
             planned = json.loads(journal.read_bytes().split(b"\n")[-1]).get("path", "")
             # New content goes into a copy beside the file, which then takes its place.
@@ -361,8 +368,9 @@ def battery(**changes):
 
 def pc(root):
     """Every folder and byte that a session must leave as it found it."""
+    paths = [path for part in ("steamapps", "profile", "lists") for path in (root / part).rglob("*")]
     return {path.relative_to(root).as_posix(): path.read_bytes() if path.is_file() else None
-            for part in ("steamapps", "profile", "lists") for path in (root / part).rglob("*")}
+            for path in (*paths, *root.glob(session.RECORD))}
 
 
 def lay_out(root, state):
@@ -397,8 +405,12 @@ class ScratchCase(unittest.TestCase):
         self.root = Path(temp.name).resolve() / "Spiele für Ж"  # Paths are not always plain
         self.root.mkdir()
 
-    def pc(self, name="pc"):
-        return furnish(self.root / name)
+    def pc(self, name="pc", mod=None):
+        root = furnish(self.root / name)
+        if mod:
+            with rehearsal(root) as places:
+                install.install(mod, places)
+        return root
 
     def alone(self, function, *args):
         """Call a function of this module in a new process."""
@@ -417,13 +429,52 @@ class ScratchCase(unittest.TestCase):
             self.assertLess(time.monotonic(), give_up)
             time.sleep(0.01)
 
-    def steps(self):
+    def steps(self, mod=None):
         """The journal steps of one whole session, in order."""
-        root = self.pc("whole")
+        root = self.pc("whole", mod)
         with rehearsal(root, "brisk") as places:
             result = session.run(battery(), places)
         with open(result.folder / "journal.jsonl", "rb") as journal:
             return [row["step"] for row in session._read(journal)[1]]
+
+    def die_everywhere(self, mod=None, look=lambda left: None):
+        """Kill the runner at every step and recover each time. look sees what each death left behind."""
+        steps = self.steps(mod)
+        deaths = [(0, "before"), *((at, "recorded") for at in range(len(steps))),
+                  *((at, "half") for at, step in enumerate(steps) if step == "write")]
+        roots = [self.pc("%s-%s" % death, mod) for death in deaths]
+        before = [pc(root) for root in roots]
+        with ThreadPoolExecutor(2) as pool:  # Each runner also starts a game
+            list(pool.map(lambda root, death: self.kill(root, *death), roots, deaths))
+        for (at, how), root, was in zip(deaths, roots, before):
+            with self.subTest(step=steps[at], at=at, how=how), rehearsal(root) as places:
+                look(pc(root))
+                self.assertEqual(session.recover(places.private).problems, [])
+                self.check_clean(root, was)
+                self.assertIsNone(session.recover(places.private))
+                self.check_clean(root, was)
+        return steps
+
+    def cut_everywhere(self, mod=None):
+        """Recover with every beginning of a journal, as if a power cut had taken the rest."""
+        steps = self.steps(mod)
+        for last in ("start", "ended"):  # Before the game has run, and afterwards
+            root = self.pc(last, mod)
+            before = pc(root)
+            self.kill(root, steps.index(last))
+            journal, staged = root / "private" / session.JOURNAL, pc(root)
+            whole = journal.read_bytes()
+            ends = [at for at in range(whole.index(b"\n") + 1, len(whole)) if whole[at] == ord("\n")]
+            for number, end in enumerate((*ends, len(whole))):
+                left = session._read(io.BytesIO(whole[:end]))[1]
+                self.assertEqual(len(left), number)
+                # A power cut may leave zeros in place of the next step.
+                self.assertEqual(session._read(io.BytesIO(whole[:end] + b"\0" * 99))[1], left)
+                with self.subTest(last=last, steps=number), rehearsal(root) as places:
+                    lay_out(root, staged)
+                    journal.write_bytes(whole[:end] + b'\n{"step": "wri')
+                    self.assertEqual(session.recover(places.private).problems, [])
+                    self.check_clean(root, before)
 
     def command(self, root, *args):
         """The exit code and the output of the command line."""
@@ -447,8 +498,8 @@ class SessionTests(ScratchCase):
             self.assertEqual(window.stay_awake.__self__, [True, False])  # What the PC was asked, in order
         self.assertEqual((result.status, result.exit_code, result.crash), ("finished", 0, None))
         self.assertEqual(result.reason, "the last line arrived, then the game closed by itself")
-        self.assertEqual((result.problems, result.notes), ([], [changed(result, "SkyrimPrefs.ini"),
-                                                                changed(result, "Plugins.txt")]))
+        self.assertEqual((result.problems, result.notes), ([], [changed(result, "Plugins.txt"),
+                                                                changed(result, "SkyrimPrefs.ini")]))
         self.assertEqual(result.lines, [
             "SITest log opened (PC)", "1|start|SIRoom", "2|window|0 0 1280 720",
             "3|sound|0.0000, unfocused 1", "4|plugins|*Liked.esp *SITest.esp",
@@ -471,12 +522,12 @@ class SessionTests(ScratchCase):
         self.assertEqual(stored["saves"], ["saves/Save1_new.ess", "saves/Save2_new.ess"])
         self.assertNotIn(str(self.root.parent), (folder / "result.json").read_text())
 
-        # The file that begins every game in the test cell is there for as short a time as possible.
+        # The file that keeps ordinary saves out of reach comes before the plugins change and goes after they are back.
         with open(folder / "journal.jsonl", "rb") as journal:
             steps = session._read(journal)[1]
-        for step, place in (("write", -1), ("restore", 0)):
-            paths = [Path(row["path"]).name for row in steps if row["step"] == step]
-            self.assertEqual((len(paths), paths[place]), (6, "SkyrimCustom.ini"))
+        for step, order in (("write", 1), ("restore", -1)):
+            paths = [Path(row["path"]).name for row in steps if row["step"] == step][::order]
+            self.assertEqual((len(paths), paths[:3]), (6, ["SkyrimPrefs.ini", "SkyrimCustom.ini", "Plugins.txt"]))
 
         times = result.timings
         self.assertEqual(len(result.arrived), len(result.lines))
@@ -640,7 +691,7 @@ class SessionTests(ScratchCase):
             with patch.object(session, "_picture", rewrite):
                 result = session.run(battery(), places)
             self.assertEqual((result.status, result.problems), ("finished", []))
-            self.assertEqual(result.notes[0], changed(result, "SkyrimCustom.ini"))
+            self.assertIn(changed(result, "SkyrimCustom.ini"), result.notes)
             self.assertIn(b"[Added]", (result.folder / "after" / "SkyrimCustom.ini").read_bytes())
             self.check_clean(root, before)
             # The game may also delete it.
@@ -681,17 +732,18 @@ class SessionTests(ScratchCase):
             for path in (places.profile / "SkyrimPrefs.ini", places.lists / "Plugins.txt"):
                 plain = path.read_bytes()
                 path.write_bytes(plain.decode().encode("utf-16"))
-                with self.subTest(path=path.name), self.assertRaisesRegex(ValueError, "not plain text"):
+                # What begins with "not started" is what the status command says, too.
+                with self.subTest(path=path.name), self.assertRaisesRegex(ValueError, "not started: .*not plain text"):
                     session.run(battery(), places)
                 path.write_bytes(plain)
                 os.link(path, root / "second name")
-                with self.subTest(path=path.name), self.assertRaisesRegex(ValueError, "is a link"):
+                with self.subTest(path=path.name), self.assertRaisesRegex(ValueError, "not started: .* is a link"):
                     session.run(battery(), places)
                 self.assertTrue(os.path.samefile(path, root / "second name"))
                 (root / "second name").unlink()
                 if WINDOWS:
                     os.chmod(path, stat.S_IREAD)
-                    with self.subTest(path=path.name), self.assertRaisesRegex(ValueError, "write-protected"):
+                    with self.subTest(path=path.name), self.assertRaisesRegex(ValueError, "started: .*write-protected"):
                         session.run(battery(), places)
                     os.chmod(path, stat.S_IWRITE)
 
@@ -787,7 +839,7 @@ class SessionTests(ScratchCase):
                 path.write_bytes(b"somebody's")
                 before = pc(root)
                 with self.subTest(path=path.name):
-                    with self.assertRaisesRegex(ValueError, "already there|in the way"):
+                    with self.assertRaisesRegex(ValueError, "already there|in the way|started: .*interruption"):
                         session.run(battery(), places)
                 self.check_clean(root, before)
                 shutil.rmtree(path.parent) if made else path.unlink()
@@ -826,40 +878,11 @@ class SessionTests(ScratchCase):
 
 class RecoveryTests(ScratchCase):
     def test_every_byte_returns_wherever_the_runner_dies(self):
-        steps = self.steps()
-        self.assertEqual(list(dict.fromkeys(steps)), ["make folder", "write", "start", "started", "ended",
-                                                      "restore", "collect", "remove folder", "finish"])
-        before = pc(self.root / "whole")
-        deaths = [(0, "before"), *((at, "recorded") for at in range(len(steps))),
-                  *((at, "half") for at, step in enumerate(steps) if step == "write")]
-        with ThreadPoolExecutor(2) as pool:  # Each runner also starts a game
-            dead = list(pool.map(lambda death: self.kill(self.pc("%s-%s" % death), *death), deaths))
-        for (at, how), root in zip(deaths, dead):
-            with self.subTest(step=steps[at], at=at, how=how), rehearsal(root) as places:
-                self.assertEqual(session.recover(places.private).problems, [])
-                self.check_clean(root, before)
-                self.assertIsNone(session.recover(places.private))
-                self.check_clean(root, before)
+        self.assertEqual(list(dict.fromkeys(self.die_everywhere())), [
+            "make folder", "write", "start", "started", "ended", "restore", "collect", "remove folder", "finish"])
 
     def test_every_byte_returns_wherever_the_journal_was_cut(self):
-        steps = self.steps()
-        for last in ("start", "ended"):  # Before the game has run, and afterwards
-            root = self.pc(last)
-            before = pc(root)
-            self.kill(root, steps.index(last))
-            journal, staged = root / "private" / session.JOURNAL, pc(root)
-            whole = journal.read_bytes()
-            ends = [at for at in range(whole.index(b"\n") + 1, len(whole)) if whole[at] == ord("\n")]
-            for number, end in enumerate((*ends, len(whole))):
-                left = session._read(io.BytesIO(whole[:end]))[1]
-                self.assertEqual(len(left), number)
-                # A power cut may leave zeros in place of the next step.
-                self.assertEqual(session._read(io.BytesIO(whole[:end] + b"\0" * 99))[1], left)
-                with self.subTest(last=last, steps=number), rehearsal(root) as places:
-                    lay_out(root, staged)
-                    journal.write_bytes(whole[:end] + b'\n{"step": "wri')
-                    self.assertEqual(session.recover(places.private).problems, [])
-                    self.check_clean(root, before)
+        self.cut_everywhere()
 
     def test_recovery_works_after_the_checkout_has_moved(self):
         root = self.pc()
@@ -993,6 +1016,18 @@ class RecoveryTests(ScratchCase):
                 self.assertEqual(session._still_ours(plan, [], row, later), same)
                 self.assertTrue(session._still_ours(plan, [{"left": session._hash(later)}], row, later))
 
+    def test_settings_that_a_power_cut_left_empty_are_put_back(self):
+        ended = self.steps().index("ended")
+        for name, content in (("empty", b""), ("zeros", b"\0" * 99)):  # The game was writing them when the power went
+            root = self.pc(name)
+            before = pc(root)
+            self.kill(root, ended)
+            for path in (root / "profile" / "SkyrimPrefs.ini", root / "lists" / "Plugins.txt"):
+                path.write_bytes(content)
+            with self.subTest(name), rehearsal(root) as places:
+                self.assertEqual(session.recover(places.private).problems, [])
+                self.check_clean(root, before)
+
     def test_files_that_were_never_written_are_nobodys_problem(self):
         root = self.kill(self.pc(), 0)  # The first folder was planned but not even made
         logs, prefs = root / "profile" / "Logs", root / "profile" / "SkyrimPrefs.ini"
@@ -1048,11 +1083,12 @@ class RecoveryTests(ScratchCase):
         self.assertTrue((places.private / session.JOURNAL).exists())
 
     def test_each_step_is_on_disk_before_its_change_and_ordinary_saves_stay_closed(self):
-        done = self.alone("watch", self.pc())
-        self.assertEqual((done.returncode, done.stderr), (0, ""))
-        status, flushed, broken = json.loads(done.stdout)
-        self.assertEqual((status, broken), ("finished", []))
-        self.assertGreater(flushed, 10)
+        for name, mod in (("plain", None), ("with the mod", MOD)):
+            done = self.alone("watch", self.pc(name, mod))
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            status, flushed, broken = json.loads(done.stdout)
+            self.assertEqual((status, broken), ("finished", []))
+            self.assertGreater(flushed, 10)
 
     def test_a_journal_cut_short_or_damaged_does_no_harm(self):
         root = self.pc()
@@ -1102,13 +1138,294 @@ class RecoveryTests(ScratchCase):
         self.check_clean(root, before)
 
 
+class InstalledTests(ScratchCase):
+    """Somebody plays with the mod on this PC, so install.py has put it into the game."""
+
+    def test_the_game_sees_the_test_in_place_of_the_mod(self):
+        same = {"SITest.esp": b"TES4 older", "Scripts/SITest.pex": b"older", "Scripts/SIGone.pex": b"gone"}
+        cases = [("another plugin", MOD, "SITest.esp"), ("the same plugin", same, "SITest.esp")]
+        if WINDOWS:  # Elsewhere other letter case means another file
+            cases.append(("another spelling", same, "sitest.ESP"))
+        for name, mod, plugin in cases:
+            root, seen = self.pc(name, mod), []
+            before = pc(root)
+
+            def look(*_):
+                seen.append(pc(root))
+                (next(places.profile.glob("SI_*")) / "Save3_cut.ess").touch()  # What a dying game may leave
+
+            with self.subTest(mod=name), rehearsal(root) as places:
+                with patch.object(session, "_picture", look):
+                    result = session.run(battery(plugins=(plugin,)), places)
+                self.assertEqual((result.status, result.problems, len(result.saves)), ("finished", [], 3))
+                self.assertEqual(result.notes, [changed(result, "Plugins.txt"), changed(result, "SkyrimPrefs.ini")])
+                self.assertIn(f"4|plugins|*Liked.esp *{plugin}", result.lines)
+                there = {name[len(DATA):]: content for name, content in seen[0].items()
+                         if name.startswith(DATA) and content is not None}
+                self.assertEqual(there, {**FILES, "Skyrim.esm": b"TES4"})
+                self.check_clean(root, before)
+                self.assertEqual(install.status(places)[1:], [f"  {next(iter(mod))} is switched on"])
+
+    def test_a_test_that_names_the_installed_plugin_meets_the_mod_as_it_is(self):
+        mod, seen, plugins = {**MOD, "SIMore.esp": b"TES4 more"}, [], ("SIMod.esp", "SITest.esp")
+        root, files = self.pc(mod=mod), {name: content for name, content in FILES.items() if name not in MOD}
+        (root / "lists" / "Plugins.txt").write_bytes(b"*SIMod.esp\n*Liked.esp\n*SIMore.esp\n")  # Sorted by the person
+        before = pc(root)
+        with rehearsal(root) as places, patch.object(session, "_picture", lambda *_: seen.append(pc(root))):
+            with self.assertRaisesRegex(ValueError, "SITest.pex is already there"):  # Never a mixture of both
+                session.run(battery(plugins=plugins), places)
+            self.check_clean(root, before)
+            result = session.run(battery(plugins=plugins, files=files), places)
+        self.assertEqual((result.status, result.problems), ("finished", []))
+        self.assertIn("4|plugins|*SIMod.esp *Liked.esp *SIMore.esp *SITest.esp", result.lines)
+        self.assertEqual(result.notes[0], "SIMod.esp was not among the files, so the test met the installed one")
+        self.assertEqual({name: seen[0].get(DATA + name) for name in {**mod, **files}}, {**mod, **files})
+        self.check_clean(root, before)
+
+    def test_what_belongs_to_the_mod_is_off_even_without_a_record(self):
+        """An earlier test or a mod manager may have left a plugin of this project. Another one may need the mod."""
+        root, stock = self.pc(mod=MOD), "Skyrim.esm"
+        for plugin in (Plugin("SIOld.esp", (stock,), session.AUTHOR), Plugin("Other.esp", (stock,), "Somebody else"),
+                       Plugin("Patch.esp", (stock, "SIMOD.esp"), "Somebody else")):
+            (root / DATA / plugin.name).write_bytes(plugin.files()[plugin.name])
+            with open(root / "lists" / "Plugins.txt", "a") as listed:
+                listed.write(f"*{plugin.name}\n")
+        before = pc(root)
+        with rehearsal(root) as places:
+            result = session.run(battery(), places)
+        self.assertEqual((result.status, result.problems), ("finished", []))
+        self.assertIn("4|plugins|*Liked.esp *Other.esp *SITest.esp", result.lines)
+        self.check_clean(root, before)
+
+    def test_every_byte_returns_wherever_the_runner_dies(self):
+        def look(left):
+            """Whoever starts Skyrim now has the whole mod, or else no way to an ordinary save."""
+            if "profile/SkyrimCustom.ini" not in left:
+                self.assertIn(b"*SIMod.esp", left["lists/Plugins.txt"])
+                self.assertEqual({name: left.get(DATA + name) for name in MOD}, MOD)
+
+        self.assertEqual(self.die_everywhere(MOD, look).count("restore"), 9)
+
+    def test_every_byte_returns_wherever_the_journal_was_cut(self):
+        self.cut_everywhere(MOD)
+
+    def test_folders_that_somebody_has_tidied_away_are_made_again(self):
+        root = self.pc(mod=MOD)
+        before = pc(root)
+        self.kill(root, self.steps(MOD).index("ended"))
+        for name in ("SEQ", "Scripts"):  # They held nothing but files of the test
+            shutil.rmtree(root / DATA / name)
+        with rehearsal(root) as places:
+            self.assertEqual(session.recover(places.private).problems, [])
+        self.check_clean(root, before)
+
+    def test_ordinary_saves_stay_out_of_reach_until_the_mod_is_back(self):
+        root, replace, held = self.pc(mod=MOD), os.replace, True
+        before, script, custom = pc(root), root / DATA / "Scripts" / "SIMod.pex", root / "profile" / "SkyrimCustom.ini"
+
+        def swap(source, target):
+            if held and target == script:
+                raise PermissionError(13, "in use")
+            replace(source, target)
+
+        with rehearsal(root) as places, patch.object(session, "HOLD", 0), patch.object(os, "replace", swap):
+            result = session.run(battery(), places)
+            self.assertEqual([text.split()[0] for text in result.problems], ["SIMod.pex", "SkyrimCustom.ini"])
+            self.assertIn(result.folder.name.encode(), custom.read_bytes())
+            guard = custom.read_bytes()
+            for others in (b"[General]\r\nuGridsToLoad=5\r\n", None):  # Now nothing keeps the saves out of reach
+                custom.unlink()
+                if others:
+                    custom.write_bytes(others)
+                self.assertEqual(session.recover(places.private).problems[1:], [
+                    "Nobody should open a save until then, because the mod may be out of the game"])
+            custom.write_bytes(guard)
+            held = False
+            self.assertEqual(session.recover(places.private).problems, [])
+        self.check_clean(root, before)
+
+    def test_the_way_out_of_a_damaged_journal_brings_the_mod_back(self):
+        root = self.kill(self.pc(mod=MOD), self.steps(MOD).index("ended"))
+        journal, listed = root / "private" / session.JOURNAL, root / "lists" / "Plugins.txt"
+        journal.write_bytes(journal.read_bytes().replace(b'"was": "', b'"was": "AAAA', 1))
+        with rehearsal(root) as places:
+            with self.assertRaisesRegex(ValueError, "private/unfinished.jsonl is damaged.* Finally delete Skyrim"
+                                        ".* small silent window"):
+                session.recover(places.private)
+            journal.unlink()
+            # From now on it is as if somebody had cleaned the private folder. Status says the same.
+            advice = " ".join(session.refusals(places))
+            self.assertRegex(advice, f"^a test left SkyrimCustom.ini, .* run {session.RECOVER} in the other folder")
+            self.assertTrue(advice.endswith(session.BY_HAND), advice)
+            listed.write_bytes(session._switched_off(listed.read_bytes(), ["SITest.esp"]))
+            with self.assertRaisesRegex(ValueError, "not from this command: Scripts/SITest.pex in"):
+                install.install(MOD, places)
+            (root / DATA / "Scripts" / "SITest.pex").unlink()
+            install.install(MOD, places)
+            (places.profile / "SkyrimCustom.ini").unlink()
+            self.assertEqual(install.status(places)[1:], ["  SIMod.esp is switched on"])
+
+    def test_an_accepted_plugin_list_has_the_mod_on_and_the_test_off(self):
+        root = self.kill(self.pc(mod=MOD), self.steps(MOD).index("ended"))
+        listed, custom = root / "lists" / "Plugins.txt", root / "profile" / "SkyrimCustom.ini"
+        listed.write_bytes(listed.read_bytes() + b"*Another.esp\n")
+        with rehearsal(root) as places:
+            self.assertEqual(session.refusals(places), [f"an earlier session is unfinished, run {session.RECOVER}"])
+            result = session.recover(places.private)
+            self.assertEqual([text.split()[0] for text in result.problems], ["Plugins.txt", "SkyrimCustom.ini"])
+            self.assertTrue(custom.exists())  # The mod is still off, so ordinary saves stay out of reach
+            self.assertEqual(session.recover(places.private, keep=True).problems, [])
+            self.assertFalse(custom.exists())
+            self.assertEqual(listed.read_bytes(), b"# Rewritten\n*Liked.esp\n*Another.esp\n*SIMod.esp\r\n")
+
+    def test_a_file_that_somebody_else_changes_is_kept_and_reported(self):
+        root = self.kill(self.pc(mod=MOD), self.steps(MOD).index("ended"))
+        scripts, custom = root / DATA / "Scripts", root / "profile" / "SkyrimCustom.ini"
+        edits = {scripts / "SITest.pex": b"edited", scripts / "SIMod.pex": b"theirs"}
+        for path, content in edits.items():
+            path.write_bytes(content)
+        with rehearsal(root) as places:
+            for _ in range(2):  # Asking again changes nothing
+                result = session.recover(places.private)
+                self.assertEqual({text.split()[0] for text in result.problems},
+                                 {custom.name, *(path.name for path in edits)})
+                self.assertTrue(custom.exists())
+                self.assertEqual({path: path.read_bytes() for path in edits}, edits)
+                for path in edits:
+                    self.assertEqual((result.folder / "before" / path.name).read_bytes(), MOD[f"Scripts/{path.name}"])
+            # The person puts one file right and keeps the other. Then the mod is not whole any more.
+            (scripts / "SITest.pex").write_bytes(MOD["Scripts/SITest.pex"])
+            result = session.recover(places.private, keep=True)
+            self.assertEqual((result.problems, custom.exists()), ([], False))
+            self.assertIn("SIMod.pex was changed by something else", " ".join(result.notes))
+            self.assertEqual({name: (root / DATA / name).read_bytes() for name in MOD},
+                             {**MOD, "Scripts/SIMod.pex": b"theirs"})
+            with self.assertRaisesRegex(ValueError, "not whole: Scripts/SIMod.pex"):
+                session.run(battery(), places)
+
+    def test_an_edit_that_comes_just_before_the_change_is_kept(self):
+        root, note = self.pc(mod=MOD), session._note
+        before, script = pc(root), root / DATA / "Scripts" / "SIMod.pex"
+
+        def edit(journal, step, **details):
+            note(journal, step, **details)
+            script.write_bytes(b"edited")
+
+        with rehearsal(root) as places, patch.object(session, "_note", edit):
+            result = session.run(battery(), places)
+        self.assertEqual((result.status, result.problems), ("not started", []))
+        self.assertEqual(result.reason, "SIMod.pex changed while the session was being prepared")
+        self.check_clean(root, {**before, DATA + "Scripts/SIMod.pex": b"edited"})
+
+    def test_a_mod_that_is_not_whole_stops_the_session_with_advice_that_helps(self):
+        def cut_short(root):  # The record and the plugin are already new, the other files are not
+            left = iter((session._write, session._write))
+            with rehearsal(root) as places, patch.object(session, "_write", lambda *args: next(left)(*args)):
+                self.assertRaises(StopIteration, install.install, NEWER, places)
+
+        script = DATA + "Scripts/SIMod.pex"
+        wrong = json.dumps({"when": "today", "folders": [], "files": {"SIMod.esp": None}}).encode()
+        cases = [("missing", lambda root: (root / script).unlink(), "Scripts/SIMod.pex is missing", ()),
+                 ("changed", lambda root: (root / script).write_bytes(b"edited"), "SIMod.pex is changed", (script,)),
+                 ("cut short", cut_short, "SIMod.esp is half updated", ())]
+        for number, record in enumerate((b"", b"\0" * 50, b'{"files": {', b"{}", b"[]", wrong)):
+            cases.append((f"damaged {number}", lambda root, record=record: (root / session.RECORD).write_bytes(record),
+                          "installed.json is damaged", (session.RECORD,)))
+        for name, harm, reason, away in cases:
+            root = self.pc(name, MOD)
+            harm(root)
+            before = pc(root)
+            with self.subTest(case=name), rehearsal(root) as places:
+                with self.assertRaisesRegex(ValueError, f"not started: .*{reason}.*{session.INSTALL}"):
+                    session.run(battery(), places)
+                with patch.object(session, "refusals", lambda places: []):  # It was whole a moment ago
+                    with self.assertRaisesRegex(ValueError, reason):
+                        session.run(battery(), places)
+                self.assertRegex(self.command(root, "status")[1], f"Not ready: .*{reason}")
+                self.check_clean(root, before)
+                if away:  # What the advice says to move away or to delete, because install.py refuses it, too
+                    with self.assertRaises(ValueError):
+                        install.install(MOD, places)
+                    self.check_clean(root, before)
+                    for file in away:
+                        (root / file).unlink()
+                install.install(MOD, places)
+                self.assertEqual(session.refusals(places), [])
+
+    def test_only_what_the_record_knows_is_replaced(self):
+        root = self.pc(mod=MOD)
+        data, extra = root / DATA, root / DATA / "SEQ" / "SITest.seq"
+        with rehearsal(root) as places:
+            extra.write_bytes(FILES["SEQ/SITest.seq"])  # Even the very same bytes
+            before = pc(root)
+            with self.assertRaisesRegex(ValueError, "SITest.seq is already there"):
+                session.run(battery(), places)
+            self.check_clean(root, before)
+            extra.unlink()
+            os.link(data / "SIMod.esp", root / "second name")
+            with self.assertRaisesRegex(ValueError, "SIMod.esp is a link"):
+                session.run(battery(), places)
+            self.assertTrue(os.path.samefile(data / "SIMod.esp", root / "second name"))
+
+    def test_a_session_and_an_installation_never_work_at_the_same_time(self):
+        root, refusals = self.pc(mod=MOD), []
+
+        def attempt(others):
+            now = pc(root)
+            for other in others:
+                with self.assertRaises(ValueError) as refused:
+                    other()
+                refusals.append(str(refused.exception).split(".")[0])
+            self.assertEqual(pc(root), now)
+
+        def disturbed(function, *others):
+            """The same function, but the others try to work just before and just after it."""
+            def call(*args, **more):
+                attempt(others)
+                answer = function(*args, **more)
+                attempt(others)
+                return answer
+            return call
+
+        def installing():
+            install.install(NEWER, places)
+
+        def removing():
+            install.remove(places)
+
+        def playing():
+            with patch.object(session, "refusals", lambda places: []):  # It looked a moment ago
+                session.run(battery(), places)
+
+        everybody = installing, removing, playing
+        busy = "the mod is being installed or a session is beginning right now"
+        with rehearsal(root) as places:
+            before = pc(root)
+            with patch.multiple(session, _plan=disturbed(session._plan, *everybody),
+                                _begin=disturbed(session._begin, *everybody),
+                                _add=disturbed(session._add, installing, removing)):
+                self.assertEqual(session.run(battery(), places).problems, [])
+            self.check_clean(root, before)
+            self.assertEqual(set(refusals), {busy, "a test session is not finished"})
+            for work, left in ((installing, NEWER), (removing, dict.fromkeys(NEWER))):
+                refusals.clear()
+                with patch.object(install, "_ready", disturbed(install._ready, *everybody)), patch.multiple(
+                        session, _write=disturbed(session._write, *everybody),
+                        _delete=disturbed(session._delete, *everybody)):
+                    work()
+                self.assertEqual(set(refusals), {busy})
+                self.assertEqual({name: pc(root).get(DATA + name) for name in NEWER}, left)
+
+
 class DetailTests(ScratchCase):
     def test_the_temporary_settings_file_holds_exactly_what_was_asked(self):
         extra = {"GENERAL": {"uGridsToLoad": 5, "bTest": True}, "Display": {"iLocation X": 0}}
         logging = ("[Camera]\r\nbDisableAutoVanityMode=1\r\n"
                    "[Papyrus]\r\nbEnableLogging=1\r\nbEnableTrace=1\r\nbLoadDebugInformation=1\r\n")
         comment, _, rest = session._custom_ini(battery(ini=extra, cell="SIRoom"), "SI_1").partition(b"\r\n")
-        self.assertTrue(comment.startswith(b";") and session.RECOVER.encode() in comment)
+        # Without this file the next game would open ordinary saves while the mod is away.
+        self.assertRegex(comment.decode(), f"^; .* run {session.RECOVER} in the project folder and do what it says.*"
+                         " Do not just delete it$")
         self.assertEqual(rest.decode(), "[General]\r\nsLocalSavePath=SI_1\\\r\nsStartingCell=SIRoom\r\n"
                          f"bAlwaysActive=1\r\nsIntroSequence=\r\nuGridsToLoad=5\r\nbTest=1\r\n{logging}"
                          "[Display]\r\niLocation X=0\r\n")
@@ -1128,6 +1445,14 @@ class DetailTests(ScratchCase):
             with self.subTest(before=before):
                 self.assertEqual(session._switched_on(before, ("B.esp", "A.esp")),
                                  after + b"*B.esp\r\n*A.esp\r\n")
+                self.assertEqual(session._switched_on(b"*MOD.esp\r\nMod.esp\n" + before, ("B.esp", "A.esp"),
+                                                      instead_of=("Mod.esp", "a.esp")),
+                                 after + b"*B.esp\r\n*A.esp\r\n")
+
+    def test_an_accepted_list_keeps_what_others_have_changed(self):
+        was, now = b"*Mod.esp\n*Liked.esp\nOff.esp", b"# new\n*New.esp\n*Liked.esp\n*off.ESP"
+        self.assertEqual(session._as_before(now, was, ("MOD.esp", "Off.esp")),
+                         b"# new\n*New.esp\n*Liked.esp\n*Mod.esp\nOff.esp")
 
     def test_plugin_lists_are_compared_by_the_plugins_of_others(self):
         before = "\ufeff# note\r\n*Liked.esp\r\nMüller.esp\r\n".encode()
@@ -1137,6 +1462,15 @@ class DetailTests(ScratchCase):
             with self.subTest(after=after):
                 others = session._others(after.encode(), ["SITest.esp"])
                 self.assertEqual(others == session._others(before, ["SITest.esp"]), same)
+
+    def test_a_worktree_shares_the_private_folder_of_its_main_checkout(self):
+        main = self.root / "main"
+        tree, copy = main / ".local" / "next", self.root / "copy"
+        for folder in (main / ".git", tree, copy):
+            folder.mkdir(parents=True)
+        (tree / ".git").write_text(f"gitdir: {main.as_posix()}/.git/worktrees/next\n", encoding="utf-8")
+        self.assertEqual([session._private(checkout) for checkout in (main, tree, copy)],
+                         [folder / ".local" / "sessions" for folder in (main, main, copy)])
 
     def test_collected_files_never_replace_earlier_ones(self):
         source, target = self.root / "made", self.root / "kept" / "SITest.0.log"
@@ -1228,7 +1562,10 @@ class DetailTests(ScratchCase):
         self.assertTrue(text.isascii())  # So that it can be printed anywhere
         self.assertEqual(self.command(root, "status"), (0, ready))
         self.check_clean(root, before)
-        # The journal is gone, but something is left over.
-        custom.write_bytes(b"; Temporary")
-        for words in ("status", "recover"):
-            self.assertRegex(self.command(root, words)[1], "Not ready: SkyrimCustom.ini is already there")
+        # Without a journal, only the file itself can tell where it comes from.
+        left = session._custom_ini(battery(), "SI_20261225-120000-test")
+        for content, answer in ((b"[General]\r\nuGridsToLoad=5\r\n", "SkyrimCustom.ini is already there, and no test"),
+                                (left, "a test left SkyrimCustom.ini")):
+            custom.write_bytes(content)
+            for words in ("status", "recover"):
+                self.assertRegex(self.command(root, words)[1], f"Not ready: {answer}")

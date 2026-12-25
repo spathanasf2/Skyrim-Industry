@@ -57,6 +57,16 @@ python -B -m integration.session recover
 
 A session takes two to five minutes. Start it where nothing cuts long commands short. `python -B -m integration.session status` tells whether one may start now. `recover --stop` first closes a game that a session left open. If something else changed a file in the meantime, `recover --keep` accepts that and keeps the original in the session's folder.
 
+# Install the mod without a mod manager
+
+```powershell
+python -B -m integration.install
+python -B -m integration.install --status
+python -B -m integration.install --remove
+```
+
+[install.py](install.py) adds the plugin, its start list and the compiled scripts to Skyrim's Data folder and switches the plugin on. The optional weight of coin stays out. It keeps a checksum of each file in `.local/installed.json`, so an update replaces only its own files and `--remove` deletes only those. If a file of the same name came from somewhere else, it stops before it changes anything. After an interruption, repeat the command or remove the mod.
+
 # M0 · One account at the test counter
 
 This local prototype tests whether a single account and two real inventories follow the selected Skyrim SE save. The counter opens from the developer console. The [offline counter](../counter.py) remains the reference for the economic rules. **The game session and deployment still need verification.**

@@ -24,13 +24,17 @@ A visitor who never enters the bank can still trace a shortage back to it. The o
 
 ## Try it
 
-This builds the mod from your own copy of Skyrim and writes two zips to `build/branch`. It installs nothing. It needs Python 3.10 or later and the free Creation Kit from Steam, whose `Data\Scripts.zip` has to be unpacked into the Data folder. Run it from the project folder.
+This builds the mod from your own copy of Skyrim, adds its nine files and switches it on. It needs Python 3.10 or later and the free Creation Kit from Steam, whose `Data\Scripts.zip` has to be unpacked into the Data folder. Close Skyrim first and run it from the project folder.
 
 ```powershell
-python -B -m integration.branch_plugin
+python -B -m integration.install
 ```
 
-Add `SkyrimIndustry.zip` in your mod manager and enable `SkyrimIndustry.esp`. It can join a game in progress. Keep a save from before, because nobody has played the mod for long yet.
+The same command with `--remove` takes everything out again. If you use a mod manager, run `python -B -m integration.branch_plugin` instead. It writes `SkyrimIndustry.zip` to `build/branch` and installs nothing.
+
+While any mod is on, Skyrim gives no achievements and asks about that when you load a save. Answer yes.
+
+The mod can join a game in progress. Keep a save from before, because nobody has played the mod for long yet.
 
 A short first visit:
 

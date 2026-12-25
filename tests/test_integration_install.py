@@ -1,7 +1,10 @@
 import contextlib
 import io
 from pathlib import Path
+import stat
+import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 import zipfile
@@ -97,17 +100,38 @@ class InstallTests(unittest.TestCase):
         self.assertEqual({name: self.game().get(f"game/Data/{name}") for name in newer}, newer)
         self.assertFalse((self.data / "Scripts" / "SIGate.pex").exists())
         self.assertEqual(self.listed.read_bytes(), LIST + b"*SkyrimIndustry.esp\r\n")
+        install.install({"SITown.esp": b"renamed"}, self.places)
+        self.assertEqual(self.listed.read_bytes(), LIST + b"*SITown.esp\r\n")
         install.remove(self.places)
         self.assertEqual(self.listed.read_bytes(), LIST)
         self.assertEqual(list(self.data.iterdir()), [self.data / "Skyrim.esm"])
 
-    def test_refuses_a_file_that_belongs_to_somebody_else(self):
+    def test_an_update_leaves_a_plugin_that_is_on_in_its_place(self):
+        install.install(FILES, self.places)
+        first, last = b"*SKYRIMINDUSTRY.esp\r\n*Other.esp\r\n", b"*Other.esp\r\n*SkyrimIndustry.esp\r\n"
+        for listed, after in ((first, first), (first.replace(b"*SKY", b"SKY"), last)):
+            self.listed.write_bytes(listed)
+            install.install({**FILES, "Scripts/SIBranch.pex": b"newer"}, self.places)
+            self.assertEqual(self.listed.read_bytes(), after)
+
+    def test_a_lost_record_is_made_again(self):
+        install.install(FILES, self.places)
+        before = self.game()
+        session._record_path(self.places).unlink()
+        install.install(FILES, self.places)
+        self.assertEqual(self.game(), before)
+        self.assertEqual(install.remove(self.places), [])
+        self.assertEqual(self.listed.read_bytes(), LIST)
+
+    def test_refuses_files_that_belong_to_somebody_else(self):
         (self.data / "Scripts").mkdir()
-        (self.data / "Scripts" / "sibranch.pex").write_bytes(b"another mod")
-        before = tree(self.root)
-        with self.assertRaisesRegex(ValueError, "SIBranch.pex .* not from this command"):
+        for name in ("sibranch.pex", "SIGate.pex"):
+            (self.data / "Scripts" / name).write_bytes(b"another mod")
+        before = self.game()
+        with self.assertRaisesRegex(ValueError, "not from this command: Scripts/SIBranch.pex, Scripts/SIGate.pex in"):
             install.install(FILES, self.places)
-        self.assertEqual(tree(self.root), before)
+        self.assertEqual(self.game(), before)
+        self.assertEqual(install.status(self.places), ["The mod is not installed."])
 
     def test_a_file_that_was_changed_is_neither_replaced_nor_deleted(self):
         install.install(FILES, self.places)
@@ -122,18 +146,66 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(changed.read_bytes(), b"edited by hand")
         self.assertFalse((self.data / "SkyrimIndustry.esp").exists())
 
+    @unittest.skipUnless(sys.platform == "win32", "only Windows refuses to replace what is read-only")
+    def test_a_write_protected_file_stops_the_command_before_it_begins(self):
+        install.install(FILES, self.places)
+        for path in (self.data / "Scripts" / "SIGate.pex", self.listed):
+            path.chmod(stat.S_IREAD)
+            self.addCleanup(path.chmod, stat.S_IWRITE)
+            before = tree(self.root)
+            with self.subTest(path=path.name), self.assertRaisesRegex(ValueError, f"{path.name} is write-protected"):
+                install.install({name: b"newer" for name in FILES}, self.places)
+            self.assertEqual(tree(self.root), before)
+        with self.assertRaisesRegex(ValueError, "Plugins.txt is write-protected"):
+            install.remove(self.places)
+        self.assertEqual(tree(self.root), before)
+
+    def test_a_file_that_somebody_is_reading_is_waited_for(self):
+        install.install(FILES, self.places)
+        with open(self.data / "Scripts" / "SIGate.pex", "rb") as reader:
+            threading.Timer(0.3, reader.close).start()
+            self.assertEqual(install.remove(self.places), [])
+        self.assertEqual(self.listed.read_bytes(), LIST)
+
     def test_waits_for_the_game_and_for_test_sessions(self):
         self.running.return_value = ["SkyrimSE.exe"]
         before = tree(self.root)
         with self.assertRaisesRegex(ValueError, "close SkyrimSE.exe first"):
             install.install(FILES, self.places)
-        self.running.return_value = []
         self.places.private.mkdir(parents=True)
         (self.places.private / session.JOURNAL).write_bytes(b"")
-        with self.assertRaisesRegex(ValueError, "not finished"):
-            install.install(FILES, self.places)
+        for running in (["SkyrimSE.exe"], []):  # Nobody should close the game that a test has started
+            self.running.return_value = running
+            with self.assertRaisesRegex(ValueError, "not finished"):
+                install.install(FILES, self.places)
         (self.places.private / session.JOURNAL).unlink()
         self.assertEqual({name: value for name, value in tree(self.root).items() if name in before}, before)
+
+    def test_status_tells_that_a_test_session_may_have_taken_the_mod_out(self):
+        install.install(FILES, self.places)
+        self.places.private.mkdir(parents=True)
+        (self.places.private / session.JOURNAL).write_bytes(b"")
+        (self.data / "SkyrimIndustry.esp").unlink()
+        self.assertRegex("\n".join(install.status(self.places)),
+                         f"test session is not finished.*{session.RECOVER}\n  SkyrimIndustry.esp is missing")
+
+    def test_status_tells_of_an_update_that_was_cut_short(self):
+        install.install(FILES, self.places)
+        left = iter((session._write, session._write))  # The record and the plugin. Then the power goes
+        with mock.patch.object(session, "_write", lambda *args: next(left)(*args)):
+            self.assertRaises(StopIteration, install.install, {**FILES, "SkyrimIndustry.esp": b"newer"}, self.places)
+        self.assertEqual(install.status(self.places)[1:], ["  SkyrimIndustry.esp is half updated",
+                                                           "  SkyrimIndustry.esp is switched on"])
+
+    def test_a_damaged_record_is_explained_and_nothing_changes(self):
+        install.install(FILES, self.places)
+        session._record_path(self.places).write_bytes(b'{"when": "today"')
+        before = tree(self.root)
+        for action in (lambda: install.install(FILES, self.places), lambda: install.remove(self.places),
+                       lambda: install.status(self.places)):
+            with self.assertRaisesRegex(ValueError, "installed.json is damaged. Delete it and"):
+                action()
+        self.assertEqual(tree(self.root), before)
 
     def test_an_interruption_at_any_step_can_be_finished_or_undone(self):
         """Every write, deletion and new folder may be the last thing that happens."""
@@ -154,9 +226,12 @@ class InstallTests(unittest.TestCase):
             places = (session, "_write"), (session, "_delete"), (session.os, "replace"), (Path, "mkdir")
             return [mock.patch.object(owner, name, guarded(getattr(owner, name))) for owner, name in places]
 
+        def plain(files):
+            """Windows takes names in other letter case for the same."""
+            return {name.casefold(): content for name, content in files.items() if content is not None}
+
         start = self.game()
-        newer = {**FILES, "Scripts/SIBranch.pex": b"newer"}
-        del newer["Scripts/SIGate.pex"]
+        newer = {"SkyrimIndustry.esp": b"plugin", "SEQ/skyrimindustry.SEQ": b"\0\1", "Scripts/SIbranch.pex": b"newer"}
         for name, first, action in (("a first install", None, lambda: install.install(FILES, self.places)),
                                     ("an update", FILES, lambda: install.install(newer, self.places)),
                                     ("a removal", FILES, lambda: install.remove(self.places))):
@@ -176,10 +251,9 @@ class InstallTests(unittest.TestCase):
                         if then == "finish":
                             install.install(newer, self.places)
                             self.assertEqual([key for key in tree(self.root) if key.endswith(".si-new")], [])
-                            self.assertEqual({key: self.game().get(f"game/Data/{key}") for key in newer}, newer)
-                            self.assertFalse((self.data / "Scripts" / "SIGate.pex").exists())
+                            self.assertEqual(plain(tree(self.data)), plain({**newer, "Skyrim.esm": b"stock"}))
                             self.assertEqual(self.listed.read_bytes(), LIST + b"*SkyrimIndustry.esp\r\n")
-                        if install.record(self.places):
+                        if session.record(self.places):
                             self.assertEqual(install.remove(self.places), [])
                         self.assertEqual(self.game(), start)
                     if done:
@@ -187,18 +261,23 @@ class InstallTests(unittest.TestCase):
                 else:
                     self.fail("never got to the end")
 
-    def test_package_leaves_the_script_texts_out(self):
-        package = self.root / "mod.zip"
-        with zipfile.ZipFile(package, "w") as archive:
-            for name, data in {**FILES, "Source/Scripts/SIBranch.psc": b"text"}.items():
+    def package(self, files):
+        with zipfile.ZipFile(self.root / "mod.zip", "w") as archive:
+            for name, data in files.items():
                 archive.writestr(name, data)
+        return self.root / "mod.zip"
+
+    def test_package_leaves_script_texts_and_folders_out(self):
+        package = self.package({"Scripts/": b"", **FILES, "Source/Scripts/SIBranch.psc": b"text"})
         self.assertEqual(install.contents(package), FILES)
 
+    def test_refuses_a_package_without_the_mod_at_its_top(self):
+        for files in ({"SIHeavyCoin.esp": b"coin"}, {f"SkyrimIndustry/{name}": data for name, data in FILES.items()}):
+            with self.subTest(files=list(files)), self.assertRaisesRegex(ValueError, "mod.zip is not a package of"):
+                install.contents(self.package(files))
+
     def test_command_reports_in_plain_words(self):
-        package = self.root / "mod.zip"
-        with zipfile.ZipFile(package, "w") as archive:
-            for name, data in FILES.items():
-                archive.writestr(name, data)
+        package = self.package(FILES)
 
         def run(*args):
             screen = io.StringIO()

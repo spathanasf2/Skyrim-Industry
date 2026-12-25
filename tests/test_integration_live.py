@@ -6,8 +6,10 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from integration import live
+from integration import live, session
 from integration.session import Result
+from integration.test_plugins import Workshop
+from tests.test_integration_branch_plugin import COMPILED, SITE, build, invented
 from tests.test_integration_journal import FIRST, SECOND, STAMP
 
 
@@ -111,6 +113,12 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(code, 1)  # Most answers are missing here
         self.assertIn("holds A listed start-enabled quest starts and is initialised", screen)
         self.assertIn("FAILS Boxes return to the save", screen)
+
+    def test_every_plugin_of_this_project_names_its_author(self):
+        """By that name session.py finds one that is still switched on, and keeps it out of the next test."""
+        for files in (build(SITE, invented(), COMPILED), Workshop("SIOld.esp", "").plugin.files()):
+            plugin = next(content for name, content in files.items() if name.endswith(".esp"))
+            self.assertIn(session.AUTHOR.encode() + b"\0", plugin[:200])
 
     def test_nothing_starts_if_the_runner_refuses(self):
         def run(_):

@@ -4,6 +4,8 @@ run(Session(...)) places the test files, starts the game and returns a Result. A
 the original bytes is on disk before the first change. After a crash or a power cut,
 `python -m integration.session recover` restores the PC from that journal alone.
 Ordinary saves are never opened. Each session saves into a new folder, moved away afterwards.
+The mod that install.py has installed is out of the game until then. Only a session that names its
+plugin without bringing one plays with the installed mod, just as it is.
 """
 
 import argparse
@@ -22,11 +24,25 @@ from integration import window
 from integration.build_counter import installed_game
 
 
-PRIVATE = Path(__file__).resolve().parents[1] / ".local" / "sessions"
+def _private(checkout):
+    """The folder for sessions. A worktree shares that of its main checkout, because both test the same Skyrim."""
+    link = checkout / ".git"  # In a worktree this is a file: gitdir: <main checkout>/.git/worktrees/<name>
+    found = link.is_file() and re.match(r"gitdir: (.+)/\.git/worktrees/", link.read_text(encoding="utf-8"))
+    return Path(found.group(1) if found else checkout) / ".local" / "sessions"
+
+
+PRIVATE = _private(Path(__file__).resolve().parents[1])
 JOURNAL = "unfinished.jsonl"
+RECORD, LOCK = "installed.json", "busy.lock"  # Beside the private folder. install.py uses both.
 RECOVER = "python -m integration.session recover"
+INSTALL = "python -m integration.install"
+BY_HAND = ("Nobody should play before everything is put right by hand. Take the test's plugins out of Plugins.txt and"
+           f" its files out of Data. If the mod was installed, run {INSTALL}. If that refuses a file, move it away"
+           " first. Finally delete SkyrimCustom.ini beside SkyrimPrefs.ini. Skyrim may then still run in a small silent"
+           " window until somebody changes its settings")
 GAME, LAUNCHER, EDITOR = "SkyrimSE.exe", "SkyrimSELauncher.exe", "CreationKit.exe"
 VERSION, STEAM_APP = "1.7.104.0", "489830"
+AUTHOR = "Skyrim Industry"  # In the header of every plugin of this project but the two oldest, made for tests
 STEAM_BUSY = "Steam reports a running game"
 QUIET = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Known to Windows only
 # Seconds
@@ -47,7 +63,7 @@ class Session:
     """What to place, how to begin and how the log ends. Times are in seconds."""
     name: str
     files: dict  # path under Data with forward slashes -> bytes
-    plugins: tuple  # switched on after those that already are, in this order
+    plugins: tuple  # switched on after those of other mods, in this order
     log: str  # name given to Debug.OpenUserLog. In "Papyrus", the main log, the engine writes too.
     sentinel: str  # text that only the last line contains, in any letter case
     cell: str  # begin in this cell, by editor ID
@@ -153,9 +169,18 @@ def refusals(places):
     if found != VERSION:
         reasons.append(f"{GAME} is version {found} instead of {VERSION}")
     if (places.private / JOURNAL).exists():
-        reasons.append(f"an earlier session is unfinished, run {RECOVER}")
-    elif (places.profile / "SkyrimCustom.ini").exists():
-        reasons.append("SkyrimCustom.ini is already there. Its first line tells whether a test left it")
+        return [*reasons, f"an earlier session is unfinished, run {RECOVER}"]
+    try:
+        custom = _content(places.profile / "SkyrimCustom.ini")
+        if custom is not None:
+            return [*reasons, "a test left SkyrimCustom.ini, but its journal is not in .local/sessions. If this project"
+                    f" lies on the PC twice, run {RECOVER} in the other folder. If not: {BY_HAND}"
+                    if re.search(rb"(?i)sLocalSavePath *= *SI_\d{8}-", custom) else
+                    "SkyrimCustom.ini is already there, and no test has left it. Move it away during the tests"]
+        with _alone(places):  # As in run(). What stops a test without files stops every other, too
+            _plan(Session("any", {}, (), "any", "any", "any"), places)
+    except (OSError, ValueError) as error:
+        reasons.append(str(error))
     return reasons
 
 
@@ -209,7 +234,9 @@ def _custom_ini(session, saves):
             if re.search(r"[][=;\r\n]", title + key) or re.search(r"[\r\n]", str(value)):
                 raise ValueError(f"{key!r} is not one plain setting")
             section[key] = int(value) if isinstance(value, bool) else value  # The game reads True as 0
-    lines = [f"; Temporary, from an unattended Skyrim Industry test. Run {RECOVER} or delete this file"]
+    lines = [f"; Temporary, from an unattended Skyrim Industry test. Before anybody plays, run {RECOVER}"
+             " in the project folder and do what it says. That puts the installed mod back and removes this file."
+             " Do not just delete it"]
     for title, section in rows.items():
         lines += [f"[{title}]", *(f"{key}={value}" for key, value in section.items())]
     return ("\r\n".join(lines) + "\r\n").encode("ascii")
@@ -250,18 +277,42 @@ def _has_values(data, values):
 
 def _others(data, plugins):
     """The lines of a plugin list that name a plugin other than these."""
-    skip = {name.casefold() for name in plugins}
-    lines = [line.strip() for line in data.decode("utf-8-sig", "replace").splitlines()]
-    return [line for line in lines if line and line[0] != "#" and line.lstrip("*").casefold() not in skip]
+    lines = [line.strip() for line in _switched_off(data, plugins).decode("utf-8-sig", "replace").splitlines()]
+    return [line for line in lines if line and line[0] != "#"]
 
 
-def _switched_on(data, plugins):
-    """The plugin list with these active and last, in this order."""
+def _switched_off(data, plugins):
+    """The plugin list without these."""
     skip = {name.casefold().encode() for name in plugins}
-    text = b"".join(line for line in data.splitlines(True) if line.strip().lstrip(b"*").lower() not in skip)
+    return b"".join(line for line in data.splitlines(True) if line.strip().lstrip(b"*").lower() not in skip)
+
+
+def _switched_on(data, plugins, instead_of=()):
+    """The plugin list with these active and last, in this order, and without those they replace."""
+    text = _switched_off(data, (*plugins, *instead_of))
     if text and not text.endswith(b"\n"):
         text += b"\r\n"
     return text + b"".join(b"*" + name.encode() + b"\r\n" for name in plugins)
+
+
+def _is_on(data, name):
+    """Whether a plugin list has this plugin switched on."""
+    return b"*" + name.lower().encode() in [line.strip().lower() for line in data.splitlines()]
+
+
+def _as_before(data, was, plugins):
+    """A plugin list that others have changed, but with the lines for these plugins as they were."""
+    lines = [line for line in was.splitlines(True) if not _switched_off(line, plugins)]
+    return _switched_on(data, (), instead_of=plugins) + b"".join(lines)
+
+
+def _belongs(path, plugins):
+    """Whether a plugin is from this project or needs one of these. Its header names the author and the masters."""
+    if not path.is_file():
+        return False
+    with open(path, "rb") as plugin:
+        head = plugin.read(1 << 16).lower()
+    return any(name.lower().encode() + b"\0" in head for name in (AUTHOR, *plugins))
 
 
 # --- Files that survive a crash
@@ -295,7 +346,9 @@ def _beside(path):
 
 
 def _write(path, data):
-    """Finish a copy beside the file, then swap. A crash leaves either the old or the new one whole."""
+    """Finish a copy beside the file, then swap. A crash leaves the old or the new one whole. None deletes it."""
+    if data is None:
+        return _delete(path)
     with open(_beside(path), "wb") as stream:
         stream.write(data)
         stream.flush()
@@ -306,11 +359,22 @@ def _write(path, data):
 def _delete(path):
     """Remove a file or an empty folder, even a read-only one. OneDrive marks folders like that."""
     os.chmod(path, 0o700)
-    (os.rmdir if os.path.isdir(path) else os.unlink)(path)
+    _patiently(os.rmdir if os.path.isdir(path) else os.unlink, path)
+
+
+def _need_swappable(path, text=True):
+    """Raise ValueError if a new version should not take the place of this file, or if it is no text but should be."""
+    there = path.exists()
+    if path.is_symlink() or there and path.stat().st_nlink > 1:
+        raise ValueError(f"{path.name} is a link. Put a plain copy in its place first")
+    if there and not os.access(path, os.W_OK):
+        raise ValueError(f"{path.name} is write-protected. Take that off first")
+    if text and b"\0" in (_content(path) or b""):
+        raise ValueError(f"{path.name} is not plain text")
 
 
 def _keep(path, data):
-    """Write into the private folder of a session."""
+    """Write a file and make the folders above it."""
     path.parent.mkdir(parents=True, exist_ok=True)
     _write(path, data)
 
@@ -322,31 +386,83 @@ def _move(source, target):
     target = next(name for name in names if _content(name) in (None, data))
     _keep(target, data)
     os.utime(target, ns=(times.st_atime_ns, times.st_mtime_ns))
-    _patiently(_delete, source)
+    _delete(source)
+
+
+# --- The mod that install.py has put into the game
+
+def _record_path(places):
+    return places.private.with_name(RECORD)
+
+
+def record(places):
+    """What install.py has noted about the installed mod, or None."""
+    data = _content(_record_path(places))
+    if data is None:
+        return None
+    try:
+        known = json.loads(data)
+        return {"when": known["when"], "folders": list(known["folders"]),
+                "files": {name: list(sums) for name, sums in dict(known["files"]).items()}}
+    except (ValueError, KeyError, TypeError):
+        raise ValueError(f".local/{RECORD} is damaged. Delete it and run {INSTALL} again") from None
+
+
+def _plugins(names):
+    return tuple(name for name in names if name.lower().endswith((".esp", ".esm", ".esl")))
+
+
+def _state(data, sums):
+    """What has become of a file with these checksums on record. Until an update is finished, there are two."""
+    return ("missing" if data is None else "changed" if _hash(data) not in sums
+            else "ours" if len(set(sums)) == 1 else "half updated")
+
+
+def _mod(places):
+    """{path: bytes} of the installed mod. Raises ValueError if it is not whole."""
+    known, mod = record(places), {}
+    for name, sums in known["files"].items() if known else ():
+        path = places.game / "Data" / name
+        mod[path] = _content(path)
+        if (state := _state(mod[path], sums)) != "ours":
+            raise ValueError(f"the installed mod is not whole: {name} is {state}. Repeat {INSTALL} or remove the mod."
+                             " If that refuses the file, move it away first")
+    return mod
 
 
 # --- The journal. Its first line is the plan. One line per step follows, each written before the
-# step is taken: make folder, write, start, started, ended, discard, restore, collect, remove
-# folder and at last finish, or stopped if something is left to do.
+# step is taken: make folder, write (or take out), start, started, ended, discard, restore,
+# collect, remove folder and at last finish, or stopped if something is left to do.
 
-def _hold(path, mode):
-    """Open the journal for this process alone. The hold ends with the process, however that ends.
+def _hold(path, mode, busy="a session is being played or put back right now"):
+    """Open the journal or the lock for this process alone. The hold ends with the process, however that ends.
 
     Windows also refuses to delete a file that is open.
     """
-    journal = _patiently(open, path, mode, 0)
+    file = _patiently(open, path, mode, 0)
     try:
         if sys.platform == "win32":
             import msvcrt
-            journal.seek(1 << 30)  # Far behind the text, which others may still read
-            msvcrt.locking(journal.fileno(), msvcrt.LK_NBLCK, 1)
+            file.seek(1 << 30)  # Far behind the text, which others may still read
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             import fcntl
-            fcntl.flock(journal, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
-        journal.close()
-        raise ValueError("a session is being played or put back right now") from None
-    return journal
+        file.close()
+        raise ValueError(busy) from None
+    return file
+
+
+def _alone(places):
+    """Keep everybody else away from the game's files until the returned file is closed.
+
+    install.py does this for as long as it works. A session does it only while it makes its plan and
+    puts its journal on disk, because install.py stops if there is a journal.
+    """
+    path = places.private.with_name(LOCK)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return _hold(path, "ab", "the mod is being installed or a session is beginning right now. Try again afterwards")
 
 
 def _add(journal, data):
@@ -367,7 +483,7 @@ def _begin(path, plan):
         _add(journal, json.dumps(plan).encode() + b"\n")
     except OSError:
         journal.close()
-        _patiently(_delete, path)  # Nothing has been changed yet
+        _delete(path)  # Nothing has been changed yet
         raise
     return journal
 
@@ -409,8 +525,8 @@ def _read(journal):
         if any(row["was"] is not None and _hash(_original(row)) != row["was_hash"] for row in plan["files"]):
             raise ValueError
     except (ValueError, KeyError, TypeError):
-        raise ValueError(f"the journal {journal.name} is damaged. Nothing was touched. Before anybody plays,"
-                         " delete SkyrimCustom.ini from the folder that holds SkyrimPrefs.ini") from None
+        raise ValueError(f"the journal {'/'.join(Path(journal.name).parts[-3:])} is damaged, so nothing was put back."
+                         f" Move it away. {BY_HAND}") from None
     for line in rest.split(b"\n"):
         try:
             steps.append(json.loads(line.strip(b"\0")))  # A power cut can leave zeros behind the last step
@@ -429,39 +545,53 @@ def _plan(session, places):
     values = [("Display", "bFull Screen", "0"), ("Display", "bBorderless", "0"),
               ("Display", "iSize W", str(session.size[0])), ("Display", "iSize H", str(session.size[1])),
               ("AudioMenu", "fAudioMasterVolume", "0.0000")]
-    for name in session.plugins:
-        if name not in session.files and not (data / name).is_file():
+    mod, brought = _mod(places), {data / name: content for name, content in session.files.items()}
+    met = [name for name in session.plugins if data / name not in brought]  # The test meets these as they are
+    for name in met:
+        if not (data / name).is_file():
             raise ValueError(f"{name} is neither among the files nor installed")
-    contents = {data / name: content for name, content in session.files.items()}
-    for path in (listed, prefs):
-        if (path.is_symlink() or path.exists() and (path.stat().st_nlink > 1 or not os.access(path, os.W_OK))
-                or b"\0" in (_content(path) or b"")):
-            raise ValueError(f"{path.name} is a link, write-protected or not plain text")
-    contents[listed] = _switched_on(_content(listed) or b"", session.plugins)
-    contents[prefs] = _with_values(_content(prefs) or b"", values)
-    # The most disruptive file comes last and goes first: with it, every start skips the menu.
-    contents[places.profile / "SkyrimCustom.ini"] = _custom_ini(session, saves.name)
+    before, off = _content(listed) or b"", []
+    if any(data / name in mod for name in met):
+        mod = {}  # So nothing of the installed mod may change
+    else:
+        off += _plugins(path.name for path in mod)
+        for line in _others(before, (*session.plugins, *off)):
+            if _belongs(data / line.lstrip("*"), off):
+                off.append(line.lstrip("*"))
+    add = [name for name in session.plugins if name not in met or not _is_on(before, name)]
+    for path in (listed, prefs, *mod):
+        _need_swappable(path, text=path not in mod)
+    # With SkyrimCustom.ini every game begins in the test cell, and ordinary saves are out of reach. So it comes
+    # before the mod goes and leaves after the mod is back. A save that is opened and written without the mod
+    # loses all it holds of it. None means that a file goes away. The game finds scripts and start lists by name,
+    # so one that the mod left there would stand in for one that the test forgot.
+    contents = {prefs: _with_values(_content(prefs) or b"", values),
+                places.profile / "SkyrimCustom.ini": _custom_ini(session, saves.name),
+                listed: _switched_on(before, add, instead_of=off), **dict.fromkeys(mod), **brought}
 
     old_logs = [path.relative_to(logs).as_posix() for path in logs.rglob("*") if path.is_file()]
     for name in old_logs:  # The game would push these aside and in the end delete them
         if PurePosixPath(name).name.casefold().startswith(("papyrus.", f"{session.log.casefold()}.")):
             raise ValueError(f"the log {name} from another session is in the way")
-    new = [path for path in contents if path not in (listed, prefs)]
-    for path in (places.private / ident, saves, *new, *map(_beside, contents)):
+    for path in (places.private / ident, saves, *(path for path in contents if path not in (listed, prefs, *mod))):
         if os.path.lexists(path):
             raise ValueError(f"{path.name} is already there")
+    for path in map(_beside, contents):
+        if os.path.lexists(path):
+            raise ValueError(f"{path.name} is left over from an interruption. Repeat what was interrupted or delete it")
     folders = []
     for path in (*contents, saves / "any", logs / "User" / "any"):
         folders += [parent for parent in reversed(path.parents)
                     if not parent.exists() and parent not in folders]
     rows = []
     for path, content in contents.items():
-        was = _content(path)
+        was = mod[path] if path in mod else _content(path)
         rows.append({"path": str(path), "was": None if was is None else base64.b64encode(was).decode(),
-                     "was_hash": None if was is None else _hash(was), "ours": _hash(content)})
+                     "was_hash": None if was is None else _hash(was), "ours": _hash(content or b"")})
     plan = {"name": session.name, "folder": ident, "folders": [str(path) for path in folders],
             "files": rows, "prefs": str(prefs), "values": values, "list": str(listed),
-            "plugins": list(session.plugins), "saves": str(saves), "logs": str(logs),
+            "plugins": [*session.plugins, *off], "met": met, "saves": str(saves), "logs": str(logs),
+            "saves_need_mod": any(_is_on(before, name) for name in (*session.plugins, *off)),
             "old_logs": old_logs, "log": log,
             "untouched": {str(path): _changed_at(path)
                           for path in (places.profile / "Saves", places.profile / "Skyrim.ini")}}
@@ -503,6 +633,11 @@ def _busy(steps):
     return _running(GAME, LAUNCHER) or [GAME for step in steps if _alive(step)]
 
 
+def _guards(plan, custom):
+    """Whether a game with this SkyrimCustom.ini keeps to the session's own folder for saves."""
+    return Path(plan["saves"]).name.lower().encode() in custom.lower()
+
+
 def _still_ours(plan, steps, row, now):
     """Whether a file that has changed since is still the session's to undo.
 
@@ -512,13 +647,22 @@ def _still_ours(plan, steps, row, now):
     our folder for saves. Left alone, it would begin every game there.
     """
     was = _original(row) or b""
+    if not now.strip(b"\0\r\n "):
+        return True  # Nobody's edit. The power went while the game was writing the file
     if row["path"] == plan["list"]:
         return _others(now, plan["plugins"]) == _others(was, plan["plugins"])
     if row["path"] == plan["prefs"]:
         ours = [value for value in plan["values"] if not value[1].startswith("iSize")]
         return (any(step.get("left") == _hash(now) for step in steps)
                 or _has_values(now, ours) and not _has_values(was, ours))
-    return Path(plan["saves"]).name.lower().encode() in now.lower()
+    return _guards(plan, now)
+
+
+def _keep_guard(plan, row, result):
+    """Leave SkyrimCustom.ini alone while the mod is not back yet, and say who has to watch the saves until then."""
+    result.problems.append("SkyrimCustom.ini stays until then, so that nobody opens an ordinary save without the mod"
+                           if _guards(plan, _content(row["path"]) or b"") else
+                           "Nobody should open a save until then, because the mod may be out of the game")
 
 
 def _put_back(journal, plan, steps, row, result, keep):
@@ -526,7 +670,7 @@ def _put_back(journal, plan, steps, row, result, keep):
     path, was, now = Path(row["path"]), _original(row), _content(row["path"])
     if _beside(path).exists():
         _try_note(journal, "discard", path=str(_beside(path)))
-        _patiently(_delete, _beside(path))
+        _delete(_beside(path))
     if now == was:
         return
     if now is not None and _hash(now) != row["ours"]:
@@ -539,17 +683,16 @@ def _put_back(journal, plan, steps, row, result, keep):
             if was is not None:
                 _keep(result.folder / "before" / path.name, was)
                 origin, cure = f"The original is {result.folder.name}/before/{path.name}", "Copy that back"
-            text = f"{path.name} was changed by something else and left alone. {origin}"
-            if keep:
-                result.notes.append(text)
-            else:
-                result.problems.append(f"{text}. {cure}, or accept the change with recover --keep")
-            return
+            if not keep:
+                result.problems.append(f"{path.name} was changed by something else and left alone. {origin}."
+                                       f" {cure}, or accept the change with recover --keep")
+                return
+            result.notes.append(f"{path.name} was changed by something else, and that stays. {origin}")
+            if row["path"] != plan["list"]:
+                return
+            was = _as_before(now, was or b"", plan["plugins"])  # The session still undoes its own change
     _try_note(journal, "restore", path=str(path))
-    if was is None:
-        _patiently(_delete, path)
-    else:
-        _write(path, was)
+    _keep(path, was)  # Somebody may have tidied the folder away
     if _content(path) != was:
         raise OSError("the original bytes did not arrive whole")
 
@@ -578,10 +721,14 @@ def _restore(journal, plan, steps, result, recovering, keep):
     if recovering and _lost_its_end(plan, done):  # Then every planned step may have been taken
         done = {("start", None), *(("write", row["path"]) for row in plan["files"]),
                 *(("make folder", name) for name in plan["folders"])}
-    rows = [row for row in reversed(plan["files"])  # The folder for saves is moved as a whole
-            if ("write", row["path"]) in done and Path(row["path"]).parent != Path(plan["saves"])]
-    for row in sorted(rows, key=lambda row: row["was"] is not None):  # Deleting first makes room
-        attempt(Path(row["path"]).name, _put_back, journal, plan, steps, row, result, keep)
+    for row in reversed(plan["files"]):  # What the test has added goes first and makes room
+        name = Path(row["path"]).name
+        if ("write", row["path"]) not in done:
+            continue
+        if name == "SkyrimCustom.ini" and result.problems and plan.get("saves_need_mod"):  # Unknown to old journals
+            attempt(name, _keep_guard, plan, row, result)
+        else:
+            attempt(name, _put_back, journal, plan, steps, row, result, keep)
     moves = [(plan["saves"], "saves", "*", [])]
     if ("start", None) in done:
         moves.append((plan["logs"], "logs", "*.log", plan["old_logs"]))
@@ -595,7 +742,7 @@ def _restore(journal, plan, steps, result, recovering, keep):
         if ("make folder", name) in done and os.path.isdir(name):
             _try_note(journal, "remove folder", path=name)
             try:
-                _patiently(_delete, name)
+                _delete(name)
             except OSError as error:  # An empty folder too many harms nobody
                 result.notes.append(f"the folder {Path(name).name} was kept: {error.strerror}")
 
@@ -609,9 +756,7 @@ def _lines(data):
 
 def _store(plan, result, name):
     """Add what the collected files tell, then write the result beside them."""
-    placed = {row["ours"] for row in plan["files"]}
-    saves = sorted((result.folder / "saves").rglob("*.ess"), key=lambda path: (path.stat().st_mtime_ns, path))
-    result.saves = [path for path in saves if _hash(path.read_bytes()) not in placed]
+    result.saves = sorted((result.folder / "saves").rglob("*.ess"), key=lambda path: (path.stat().st_mtime_ns, path))
     whole, rest = _lines(_content(result.folder / "logs" / plan["log"]) or b"")
     result.lines = result.lines or whole
     if rest:
@@ -853,11 +998,13 @@ def run(session, places=None):
     if reasons:
         raise ValueError("not started: " + ", ".join(reasons))
     try:
-        plan, contents = _plan(session, places)
-        journal = _begin(places.private / JOURNAL, plan)
+        with _alone(places):
+            plan, contents = _plan(session, places)
+            journal = _begin(places.private / JOURNAL, plan)
     except OSError as error:
         raise ValueError(f"not started: {error}") from error
     result = Result(session.name, places.private / plan["folder"])
+    result.notes += [f"{name} was not among the files, so the test met the installed one" for name in plan["met"]]
     with journal:
         try:
             window.stay_awake(True)  # On battery, Windows sleeps after minutes without a key press
@@ -875,8 +1022,9 @@ def recover(private=PRIVATE, *, stop=False, keep=False, seconds=60):
     """Finish an interrupted session from its journal. Returns its Result, or None without one.
 
     Waits this many seconds for the game to close. With stop, first closes the game that the
-    session started. With keep, accepts files that something else has changed. Raises ValueError
-    if the session is being played or put back right now, or if its journal is damaged.
+    session started. With keep, accepts files that something else has changed. In the plugin list
+    only the lines of others then stay changed. Raises ValueError if the session is being played or
+    put back right now, or if its journal is damaged.
     """
     path = Path(private) / JOURNAL
     try:

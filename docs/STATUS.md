@@ -6,7 +6,7 @@
 
 ## Next action
 
-1. Somebody plays. Rob the strongbox before a payday, wait a week and ask at the smithy what happened. Is the cause clear without reading the code? [How to try it](BRANCH.md#try-it).
+1. Somebody plays. Rob the strongbox before a payday, wait a week and look at the smithy. [How to try it](BRANCH.md#try-it). The first attempt ended before it began: on a rainy evening the bank could not be found, because its door is almost black and hidden inside the arch. The door needs light and a sign that can be seen from the market.
 
 2. After every change to a script, a record or a place, let Skyrim repeat its three tests. They take two to six minutes each. The PC has to be free, and Steam signed in to the account that owns Skyrim. Ask before the first run of a day, because the game window opens and takes the keyboard for a moment. The commands refuse to start if another game is running or the account is a different one.
 
@@ -30,7 +30,7 @@
 | The real scripts follow the rules in Skyrim | In game, unattended | The battery played eight branches for twelve days each on the same morning, before and after a death and a loaded save. No figure differed from the reference. |
 | Everything stands where it was planned | In game, unattended, and seen in pictures | The tour used both doors, found all 23 checked objects in their places and took 29 pictures. One of 28 stops failed, because the test’s own townsman stood on it. That stop is gone, and the next tour has to confirm it. |
 | The mod joins a game in progress | In game, unattended | A save made without the mod went on with it. The branch opened by itself with its full stock, the street door, a deposit and a withdrawal worked, and no hour of the next five days came late. The tools for this test are not in the repository yet. |
-| A player understands it | Open | Nobody has played it yet |
+| A player finds and understands it | Failed at the first step | On 25 December 2026 the first player did not find the bank within a few minutes. In a copy of that saved game the door was in its place, visible and unlocked, but almost black. |
 
 The runs with 2,800 random players, with 1,500 random customers, with all 80 official files and with hundreds of random interruptions were made once, on 24 December 2026, with tools outside this repository. The tests repeat each of them in a smaller form. Repeat what needs no game with these commands. The second one needs the Creation Kit, the first one skips those parts without it.
 

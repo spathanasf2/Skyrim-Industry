@@ -25,7 +25,7 @@ The current task is in [STATUS.md](STATUS.md). The first release plan below foll
 
 The mine foreman comes to the bank to collect a cash payroll. The clerk opens the vault and finds it short. The foreman posts a rush job to bring in coin. If nobody takes it, the smith spends two days working through stored iron. The smith starts bidding more for iron as stocks fall. A guard captain who ordered swords eventually gets an incomplete delivery.
 
-The player can see the warning signs at the counter, on the job board and at the forge. A player who never visited the bank should be able to trace the shortage back to it. A player who planned the theft should be able to anticipate the effects.
+No board explains any of this. The effects travel. A few days later the shops ask several times the usual price for a sword and have hardly any. The inn is quiet on the evening after a payday, because the miners are out on the plain looking for food. The player should run into these things first and wonder. A player who then asks around, and who never visited the bank, should be able to trace the shortage back to it. A player who planned the theft should be able to anticipate the effects.
 
 ## Six milestones
 

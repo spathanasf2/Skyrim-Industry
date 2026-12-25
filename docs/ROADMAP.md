@@ -90,10 +90,13 @@ The [markets](MARKETS.md), [banking](BANKING.md) and [freight and timber](CORRID
 
 | Release | New choice | Proof that it earns its place |
 | --- | --- | --- |
+| Hard times · The pawn trade | When people run out of coin they sell or pawn what they own: tools first, then warm clothes, then keepsakes. Buy cheaply and sell dear, outbid the pawnbroker, redeem a neighbor's pickaxe, or lend at a fair rate. | Offers fall and interest rises with the number of hungry sellers, because the buyer's coin is finite and he knows it. A pawned pickaxe keeps a miner idle even after wages return, so a robbery lasts longer. Coin from outside, honest credit or a buyer who competes brings the prices back. |
 | 0.2 · Two markets | Haul iron, speculate or pay a carrier. Add a rival mine and a second market. | A shortage attracts imports only when the price difference covers time, freight and risk. Imports close the gap. |
 | 0.3 · Rival banks | Choose between two banking houses with different fees, local reserves, transfer times, loyalties and vault defenses. Add a third when it offers a distinct strategy. | Moving an account changes what can be bought, where cash is available and which risks the player takes. |
 | 0.4 · Your own bank | Convert a cave or building, hire guards and a clerk, keep books, attract deposits and lend to businesses. | A profitable bank can still miss withdrawals after lending too much. An owner can recover by recalling loans, selling assets or bringing in cash. |
 | 0.5 · Freight and insurance | Own wagons, hire escorts, insure cargo or underwrite other people's shipments. | A lost load affects both markets. A claim transfers the loss to an insurer with finite reserves. Guard costs compete with expected losses. |
 | 0.6 · Timber and expansion | Add logging, mills, construction and wagon repairs. Expand to more holds and introduce wartime demand. | Timber shortages affect freight and mine expansion through actual input requirements. New regions primarily need data and world content. |
+
+The pawn trade can come first, because it needs only the people of Whiterun and their purses. It is the other side of lending, so an own bank later competes with it. Riften's Pawned Prawn is a natural home for goods that nobody in Whiterun can afford.
 
 Keep free-form building and terrain excavation as separate experiments. Neither should delay opening a player-owned bank at a prepared site.

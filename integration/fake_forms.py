@@ -73,7 +73,8 @@ class Quest(Form):
 
     figures are the globals that sentences show, each with the quest's own copy of its value. aliases are
     kept by their number. asks are the conditions for everything that is said in it, see fake_talk.py. Of
-    several quests the one with the highest priority speaks first."""
+    several quests the one with the highest priority speaks first. goals is what the player's journal says about
+    each objective: shown, completed or failed."""
 
     asks, priority = (), 0
 
@@ -81,7 +82,7 @@ class Quest(Form):
         super().__init__(name)
         self.running, self.run_once, self.stopped = running, run_once, False
         self.stages, self.done = set(stages), set()
-        self.figures, self.aliases = {}, {}
+        self.figures, self.aliases, self.goals = {}, {}, {}
 
     def known(self):
         """This quest, unless its state is unknown. A test can set running and done."""
@@ -140,6 +141,32 @@ class Quest(Form):
         if stage in self.stages:
             self.done.add(stage)
         return stage in self.stages
+
+    @native
+    def IsObjectiveDisplayed(self, game, number: "Int") -> "Bool":
+        return number in self.goals
+
+    @native
+    def SetObjectiveDisplayed(self, game, number: "Int", shown: "Bool" = True, again: "Bool" = False):
+        """again tells the player once more about one that is shown already."""
+        if not shown:
+            self.goals.pop(number, None)
+        elif again or number not in self.goals:
+            self.goals[number] = "shown"
+
+    def settle(self, number, how, sure):
+        if sure:
+            self.goals[number] = how
+        elif self.goals.get(number) == how:
+            self.goals[number] = "shown"
+
+    @native
+    def SetObjectiveCompleted(self, game, number: "Int", done: "Bool" = True):
+        self.settle(number, "completed", done)
+
+    @native
+    def SetObjectiveFailed(self, game, number: "Int", failed: "Bool" = True):
+        self.settle(number, "failed", failed)
 
 
 class GlobalVariable(Form):
@@ -265,6 +292,10 @@ class Weapon(Item):
 
 
 class Keyword(Form):
+    pass
+
+
+class Perk(Form):
     pass
 
 
@@ -595,3 +626,23 @@ class ReferenceAlias(Alias):
         if reference is None or not self.quest.running:
             raise ValueError(f"{self} cannot be filled with {reference} now")
         self.reference = reference
+
+
+class WICourierScript(Quest):
+    """The stock quest with the courier. He brings what lies in his box once the player is outdoors."""
+
+    box, waiting = None, 0
+
+    @native
+    def get_pCourierContainer(self, game) -> "ObjectReference":
+        self.box = self.box or game.add(ObjectReference("the courier's box", game.add(Container("a courier's box"))))
+        return self.box
+
+    @native
+    def AddItemToContainer(self, game, item: "Form", count: "Int" = 1):
+        game.move(item, count, None, type(self).get_pCourierContainer(self, game))
+        self.waiting += 1
+
+    @native
+    def decrementItemCount(self, game):
+        self.waiting -= 1

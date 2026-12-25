@@ -48,6 +48,18 @@ TEMPLATES = {
     "Patrol": (0x017723, 3, 0x09, [
         (0, "from", "SingleRef", None), (1, "radius", "Float", 150), (2, "repeat", "Bool", 1),
         (4, "nearest", "Bool", 1), (6, "ride", "Bool", 0), (8, "static", "Bool", 0)])}
+_ANY = lambda kind: numbers("iIi", 2, kind, 0)
+TEMPLATES.update({
+    "Eat": (0x019714, 8, 0x24, [
+        (0, "place", "Location", None), (21, "unlock", "Bool", 1), (1, "food", "TargetSelector", 15), (4, "found", "ObjectList", 0),
+        (5, "seats", "TargetSelector", 27), (6, "seat", "ObjectList", 0), (10, "pieces", "Int", 1), (12, "own_food", "Bool", 1), (16, "ride", "Bool", 0),
+        (14, "never", "Bool", 0), (23, "pretend", "Bool", 1), (25, "eat", "Bool", 1), (26, "sleep", "Bool", 0), (27, "talk", "Bool", 1), (28, "idles", "Bool", 1),
+        (33, "special", "Bool", 1), (29, "sit", "Bool", 1), (30, "wander", "Bool", 1), (35, "far", "Float", 300), (8, "roads", "Bool", 0), (32, "energy", "Float", 0)]),
+    "Sleep": (0x019717, 6, 0x1B, [
+        (0, "place", "Location", None), (1, "beds", "TargetSelector", 26), (15, "lock", "Bool", 1), (13, "warn", "Bool", 1), (11, "ride", "Bool", 0),
+        (2, "bed", "ObjectList", 0), (8, "never", "Bool", 0), (17, "eat", "Bool", 0), (18, "sleep", "Bool", 1), (19, "talk", "Bool", 1), (20, "idles", "Bool", 1),
+        (21, "sit", "Bool", 1), (25, "special", "Bool", 1), (22, "wander", "Bool", 1), (26, "far", "Float", 300), (6, "roads", "Bool", 0), (24, "energy", "Float", 50)]),
+    "SitTarget": (0x0A9277, 2, 0x11, [(16, "seat", "SingleRef", None), (3, "wait", "Float", 0), (4, "stop", "Bool", 0)])})
 # Ways to name a place or somebody, each as [way, form, radius]. The form of a link is its keyword, if it has one.
 # near_start is around the spot where the plugin puts the person.
 PLACES = {"Location": (b"PLDT", {"near": 0, "in_cell": 1, "near_start": 3, "near_link": 6}),
@@ -63,6 +75,12 @@ def _value(name, sort, value):
     """The field that hands over one value."""
     if sort == "Bool" and value in (0, 1):
         return b"CNAM", numbers("B", value)
+    if sort == "Int":
+        return b"CNAM", numbers("i", value)
+    if sort == "TargetSelector":
+        return b"PTDA", _ANY(value)
+    if sort == "ObjectList":
+        return b"CNAM", bytes(4)
     if sort == "Float" and isinstance(value, (int, float)):
         return b"CNAM", numbers("f", value)
     if sort in PLACES and value and isinstance(value, (list, tuple)):
@@ -77,7 +95,10 @@ def _value(name, sort, value):
     raise ValueError(f"{name} needs {expected}, not {value}")
 
 
-def package_fields(template, values, start=None, hours=0, conditions=(), speed=None):
+PACKAGE_FLAGS = {"unarmed": 0x200000, "drawn": 0x800000}
+
+
+def package_fields(template, values, start=None, hours=0, conditions=(), speed=None, more=()):
     """The fields of a package. values gives numbers and places under the names in TEMPLATES.
 
     start is the full hour at which it begins, for up to 24 hours. Without it the package fits at any time. Of all
@@ -97,6 +118,7 @@ def package_fields(template, values, start=None, hours=0, conditions=(), speed=N
              for row in ((b"ANAM", text(sort)), _value(name, sort, values.get(name, default)))]
     nothing = [(b"INAM", bytes(4)), (b"PDTO", bytes(8))]  # No gesture and no words at the beginning, end or change
     flags, pace = (OWN_SPEED, SPEEDS[speed]) if speed else (0, SPEEDS["run"])
+    flags |= sum(PACKAGE_FLAGS[flag] for flag in more)
     return [(b"PKDT", numbers("IBBBBHH", flags, INSTANCE, 0, pace, 0, CHATTY, 0)),
             (b"PSDT", numbers("bbBbb3xi", -1, -1, 0, -1 if start is None else start, -1, hours * 60)), *conditions,
             (b"PKCU", numbers("III", len(inputs), base, version)), *given,
@@ -125,7 +147,7 @@ class People:
 
     def __init__(self, builder, plan):
         self.builder, self.plugin, self.raw, self.plan = builder, builder.plugin, builder.raw, plan
-        lists = "globals", "outfits", "cells", "markers", "packages", "people"
+        lists = "globals", "outfits", "cells", "markers", "things", "packages", "people"
         rows = [row for key in lists for row in plan.get(key, ())]
         rows += [row["placed"] for row in plan.get("people", ()) if "placed" in row]
         builder.learn([row for row in rows if "name" in row])
@@ -133,9 +155,9 @@ class People:
     def add(self):
         self.builder.each([self.plan], self.fill)
 
-    def fill(self, globals=(), outfits=(), cells=(), markers=(), packages=(), people=()):
+    def fill(self, globals=(), outfits=(), cells=(), markers=(), things=(), packages=(), people=(), food=(), where=()):
         for rows, make in ((globals, self.builder.figure), (outfits, self.outfit), (cells, self.open),
-                           (markers, self.marker), (packages, self.package), (people, self.person)):
+                           (markers, self.marker), (things, self.thing), (packages, self.package), (people, self.person)):
             self.builder.each(rows, make)
 
     def record(self, digits):
@@ -176,8 +198,13 @@ class People:
         self.plugin.place(self.raw(cell), int(id, 16), self.raw(form), at, (0, 0, radians(heading) % tau),
                           persistent=persistent or wait is not None, extra=extra)
 
+    def thing(self, name, id, form, cell, at, turn, owner, follows):
+        """Something with an owner that is there as long as another one is."""
+        self.plugin.place(self.raw(cell), int(id, 16), self.raw(form), at, turn, persistent=True, extra=[
+            esp.owner(self.raw(owner)), (b"XESP", numbers("II", self.raw(follows), 0))])
+
     def package(self, name, id, template, values, start=None, hours=0, when=(), speed=None, scripts=(), begin=None,
-                end=None, change=None):
+                end=None, change=None, flags=()):
         """What somebody does at some time of the day.
 
         package_fields() tells about values, start, hours and speed, and Builder.conditions() about when. begin, end
@@ -193,7 +220,7 @@ class People:
             return place
 
         fields = package_fields(template, {key: value(given) for key, given in values.items()}, start, hours,
-                                self.builder.conditions(when), speed)
+                                self.builder.conditions(when), speed, flags)
         self.plugin.add(b"PACK", int(id, 16), name, fields, **self.builder.attach(scripts, begin, end, change))
 
     def person(self, name, id, called, face, outfit, crime, factions, packages, placed, short=None, job=None,
@@ -395,6 +422,8 @@ def check(data, skyrim):
             continue
         fields, crime = known[row.id], row.number(b"CRIF")
         try:
+            if row.kind == b"NPC_" and struct.unpack_from("<I", row.first(b"ACBS"))[0] & 0x08:
+                continue  # A nameless guard. The game rolls one
             if row.kind == b"NPC_":
                 _check_face(fields, known, files)
                 _check_day(fields, known, links.get(row.id, ()), switches)

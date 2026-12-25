@@ -197,7 +197,7 @@ class Actor(fake_forms.Actor):
 
     def __init__(self, name, base=None, cell=None, values=(), level=1):
         super().__init__(name, base, cell, {**{f"Variable{n:02}": 0.0 for n in range(1, 11)}, **dict(values)}, level)
-        self.way, self.factions, self.ranks, self.worn = [], {}, {}, []
+        self.way, self.factions, self.ranks, self.worn, self.perks = [], {}, {}, [], set()
 
     @property
     def called(self):
@@ -460,6 +460,14 @@ class Actor(fake_forms.Actor):
     @native
     def IsEquipped(self, game, item: "Form") -> "Bool":
         return item in self.worn and self.items.get(item, 0) > 0
+
+    @native
+    def HasPerk(self, game, perk: "Perk") -> "Bool":
+        return perk in self.perks
+
+    @native
+    def AddPerk(self, game, perk: "Perk"):
+        self.perks.add(perk)
 
     @native
     def ShowGiftMenu(self, game, giving: "Bool", kinds: "FormList" = None, stolen: "Bool" = False,

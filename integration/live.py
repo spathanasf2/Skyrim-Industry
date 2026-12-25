@@ -1,20 +1,23 @@
 """Let Skyrim test itself, with nobody at the keyboard.
 
     python -m integration.live probe     what the engine really does
-    python -m integration.live battery   eight branches on one clock, repeated in branch.py
+    python -m integration.live battery   ten branches on one clock, repeated in branch.py
     python -m integration.live tour      pictures of the finished mod, and what is in its place
 
-Each is one start of the game. The first two save on the way and then let the player die. Skyrim
+The stories (days, errand, heist, takeover, removed) live in modules of their own, session_<name>.py.
+Each test is one start of the game. The first two save on the way and then let the player die. Skyrim
 loads that save by itself, and the test goes on in there. session.py starts and closes the game
 and puts every setting back. Ordinary saves are never opened. Logs and pictures stay in
 .local/sessions.
 """
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from importlib import import_module
 import json
 from pathlib import Path
 import sys
+import threading
 
 from integration import branch_plugin, journal, probe, session, test_plugins, tour
 from integration.build_counter import installed_game
@@ -69,9 +72,10 @@ def judge_battery(log):
 
 def tour_files(scripts, read="AccountBook"):
     """The mod, its optional plugin and the one that visits it. read is the page to open at the end."""
-    site = json.loads(branch_plugin.SITE.read_text(encoding="utf-8"))
-    found = branch_plugin.stock(installed_game() / "Data", site)
-    mod = branch_plugin.build(site, found, scripts)
+    from integration import assembly  # Imports rehearse.py, which imports this module
+
+    site, data = json.loads(branch_plugin.SITE.read_text(encoding="utf-8")), installed_game() / "Data"
+    found, mod = branch_plugin.stock(data, site), assembly.build(data, scripts, pictures=True)
     return {**mod, **branch_plugin.heavy_coin(found["Gold"]),
             **test_plugins.tour(scripts, site, mod[branch_plugin.NAME], read)}
 
@@ -85,6 +89,11 @@ class Test:
     sentinel: str
     judge: object
     limit: int = 600  # Seconds from the start to the last line
+    start: str = START  # The cell to begin in
+    ini: dict = field(default_factory=dict)  # More settings for SkyrimCustom.ini: section -> {key: value}
+    during: object = None  # Runs beside the real game: during(folder of its saves, event that is set at the end)
+    simulated: dict = field(default_factory=dict)  # Options for the simulated game in rehearse.py
+    answers: tuple = ()  # The buttons that somebody presses there
 
 
 TESTS = {
@@ -94,6 +103,12 @@ TESTS = {
                     "battery,finished", judge_battery),
     "tour": Test(tour_files, test_plugins.TOUR_SCRIPTS, (branch_plugin.NAME, branch_plugin.HEAVY_COIN, "SITour.esp"),
                  "SITour", "tour,done", judge_tour, 900)}
+STORIES = ("days", "errand", "heist", "takeover", "removed")  # Each is the TEST of integration/session_<name>.py
+
+
+def find(name):
+    """A test by its name. The module of a story is read when somebody asks for it, because it imports this one."""
+    return TESTS[name] if name in TESTS else import_module(f"integration.session_{name}").TEST
 
 
 def files(test, output=BUILD, **choices):
@@ -104,11 +119,24 @@ def files(test, output=BUILD, **choices):
             **{f"Scripts/{name}.pex": (output / f"{name}.pex").read_bytes() for name in compiled}}
 
 
+def _beside(test, name, over):
+    profile = session.installed().profile
+    while not over.wait(0.2):
+        if found := sorted(profile.glob(f"SI_*-{name}")):
+            return test.during(found[-1], over)
+
+
 def play(name, run=session.run, make=files, **choices):
     """Play a test and judge what it wrote. Returns 0 if every check held."""
-    test = TESTS[name]
-    result = run(session.Session(name, make(test, **choices), test.plugins, test.log, test.sentinel, START,
-                                 total=test.limit))
+    test, over = find(name), threading.Event()
+    spec = session.Session(name, make(test, **choices), test.plugins, test.log, test.sentinel, test.start,
+                           ini=test.ini, total=test.limit)
+    if test.during and run is session.run:
+        threading.Thread(target=_beside, args=(test, name, over), daemon=True).start()
+    try:
+        result = run(spec)
+    finally:
+        over.set()
     print(f"{name}: {f'{result.status} {result.reason}'.rstrip()}, {len(result.lines)} lines in {result.folder}")
     for line in (*result.notes, *result.problems, *map(str, result.pictures)):
         print("  " + line)
@@ -126,7 +154,7 @@ def play(name, run=session.run, make=files, **choices):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("test", choices=TESTS)
+    parser.add_argument("test", choices=(*TESTS, *STORIES))
     parser.add_argument("--build", action="store_true", help="only compile and build, without starting the game")
     parser.add_argument("--read", choices=test_plugins.PAGES, help="the page that the tour opens at the end")
     args = parser.parse_args()
@@ -135,7 +163,7 @@ def main():
     choices = {"read": args.read} if args.read else {}
     try:
         if args.build:
-            made = files(TESTS[args.test], **choices)
+            made = files(find(args.test), **choices)
             print("\n".join(f"{len(data):7} {path}" for path, data in sorted(made.items())))
             return 0
         return play(args.test, **choices)

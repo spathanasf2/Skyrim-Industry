@@ -109,15 +109,16 @@ class BatteryTests(unittest.TestCase):
             cells = {self.found.cell(row.properties[name]) for name in ("VaultBox", "MineBox", "ForgeBox", "Desk")}
             self.assertEqual(len(cells), 1)
 
-    def test_half_of_the_branches_are_never_visited(self):
+    def test_most_of_the_branches_are_never_visited(self):
         room = self.found.cell(self.given["Marker"])
         near = [self.found.cell(row.properties["VaultBox"]) == room for row in self.branches]
-        self.assertEqual(near, [True] * 4 + [False] * 4)
+        self.assertEqual(near, [True] * 4 + [False] * (len(BRANCHES) - 4))
 
-    def test_strangers_crowd_the_last_branch(self):
+    def test_strangers_crowd_one_branch(self):
         callers = [self.found.script(self.found.name(form)) for form in self.given["Callers"]]
         self.assertEqual(len(callers), STRANGERS)
-        self.assertEqual({row.properties["Branch"] for row in callers}, {self.given["Branches"][-1]})
+        self.assertEqual({row.properties["Branch"] for row in callers},
+                         {self.given["Branches"][BRANCHES.index("crowd")]})
 
     def test_every_quest_starts_and_every_branch_hears_of_a_loaded_save(self):
         quests = [row for row in self.found.rows.values() if row.kind == b"QUST"]

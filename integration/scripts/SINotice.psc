@@ -35,14 +35,13 @@ Function Read()
     If !Branch.Refresh()
         Return
     EndIf
-    Int posted = Branch.NoticeFrom
-    If posted == 0
+    If Branch.NoticeFrom == 0
         Opening.Show()
-    ElseIf Branch.Notice != 0
-        VaultShort.Show(posted, Branch.Shortfall, Branch.VaultCoin)
-    ElseIf Branch.Recovering
-        After.Show(posted, Branch.StrikeDay, Branch.StrikeGap, Branch.DaysLost, Branch.CaptainPaid, Branch.Overdue, Branch.DaysToPayroll, Branch.MissingTakings)
+    ElseIf Branch.CrewState == 2
+        VaultShort.Show()
+    ElseIf Branch.Recovering && Branch.NoticeFrom - (Branch.StrikeDay + Branch.DaysLost - 1) <= 4
+        After.Show()
     Else
-        Working.Show(posted, Branch.DaysToPayroll, Branch.MineAccount, Branch.MissingTakings)
+        Working.Show()
     EndIf
 EndFunction

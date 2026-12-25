@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from branch import OPENING, Branch
-from integration.journal import BOOKS, BOXES, FIGURES, MISSING, join, lives, main, outside, replay, rows
+from integration.journal import BOOKS, BOXES, FIGURES, LOSSES, MISSING, join, lives, main, outside, replay, rows
 
 STAMP = "[12/24/2026 - 01:02:03PM] "
 
@@ -18,7 +18,7 @@ class Game:
     """Several branches on one clock, writing the lines that the real scripts write."""
 
     def __init__(self, *names):
-        self.branches, self.missing, self.lines = {name: Branch() for name in names}, Counter(), []
+        self.branches, self.missing, self.lines = {name: Branch(people=False) for name in names}, Counter(), []
         self.purse, self.hours = [3000, 60, 12], 0
         self.say("begin", *self.purse, 18.5)
 
@@ -51,8 +51,8 @@ class Game:
                     for loss in set(MISSING.values()):
                         self.missing[name, loss] = max(0, self.missing[name, loss])
                 if hour % 24 == 20:
-                    page = [int(branch._row[key]) for key in FIGURES] + [getattr(branch, key) for key in OPENING]
-                    page += [self.missing[name, loss] for loss in dict.fromkeys(MISSING.values())]
+                    page = [int(branch._row[key] if key in branch._row else getattr(branch, key)) for key in FIGURES]
+                    page += [getattr(branch, key) for key in OPENING] + [self.missing[name, loss] for loss in LOSSES]
                     self.lines.append(",".join([name, str(hour), "books", *map(str, page)]))
 
     def boxes(self):
@@ -66,16 +66,18 @@ def battery():
     game = Game("quiet", "robbed", "trader", "crowd")
     game.do("robbed", "vault", -800)
     game.do("robbed", "deposit", 200)
+    game.do("trader", "vault", -1000)  # The smith buys from strangers only while wages are late
     game.forward(60)
-    game.do("trader", "forge_iron", -15)
+    game.do("trader", "forge_iron", -25)
     game.do("trader", "sell_iron", 5)
     game.do("trader", "deposit", 500)
-    game.do("trader", "vault", -900)
+    game.do("trader", "vault", -300)
     game.forward(20)
     game.do("trader", "buy_sword")
     game.do("trader", "withdraw", 300)
     game.forward(6)
-    game.do("trader", "forge_iron", -game.branches["trader"].forge_iron)
+    for goods in ("forge_iron", "forge_sword"):  # The captain takes swords only when some are late
+        game.do("trader", goods, -getattr(game.branches["trader"], goods))
     game.forward(14)
     game.do("trader", "deliver_swords", 12)
     before = game.purse[0]
@@ -120,9 +122,9 @@ class JournalTests(unittest.TestCase):
         game.forward(20)
         text = "\n".join(game.lines)
         self.assertEqual(replay(rows(text)), {"town": []})
-        self.assertEqual([line.split(",")[-3] for line in game.lines if ",books," in line], ["-200", "0", "70"])
+        self.assertEqual([line.split(",")[-len(LOSSES)] for line in game.lines if ",books," in line], ["-200", "0", "70"])
         # The real script marks what happened before the first midnight
-        early = text.replace("town,0,", "town,-1,").replace(",-200,0,0", ",0,0,0")
+        early = text.replace("town,0,", "town,-1,").replace(",-200,0,0,0", ",0,0,0,0")
         self.assertEqual(replay(rows(early)), {"town": []})
 
     def test_letter_case_does_not_matter(self):

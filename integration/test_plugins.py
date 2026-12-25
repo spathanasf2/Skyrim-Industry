@@ -1,12 +1,12 @@
 """Build the plugins that let Skyrim test itself. None of them is part of the mod.
 
 SIProbe.esp asks the engine what its files could not settle. probe.py reads the answers.
-SIBattery.esp plays eight copies of the branch on one clock. journal.py checks the outcome.
+SIBattery.esp plays ten copies of the branch on one clock. journal.py checks the outcome.
 SITour.esp visits the finished mod with a camera. tour.py compares what it met with the plan.
 All start by themselves, open no menu, write a log and quit.
 """
 
-from integration.branch_plugin import (BORROWED, IDS, MASTER, NAME, NO_RESPAWN, STARTS_DISABLED, borrowed,
+from integration.branch_plugin import (BORROWED, IDS, MASTER, NAME, NO_RESPAWN, SCRIPTS, STARTS_DISABLED, borrowed,
                                        check_scripts)
 from integration.esp import PLAYER, Alias, Form, Plugin, Script, bounds, load, model, numbers, text
 
@@ -18,11 +18,10 @@ KINDS = {**{raw: kind for raw, kind in BORROWED.values()}, **dict.fromkeys(CLOCK
          TOWNSMAN: b"NPC_"}
 PROBE_SCRIPTS = ("SIProbe", "SIProbeStart", "SIProbeLoad", "SIAlone")
 BATTERY_SCRIPTS = ("SIBattery", "SICaller", "SIBranch", "SIPlayer", "SIAlone")
-TOUR_SCRIPTS = ("SITour", "SIErrand", "SIAlone", "SIBranch", "SIPlayer", "SITeller", "SINotice", "SIForgeBook",
-                "SIShelf", "SIGate")
+TOUR_SCRIPTS = ("SITour", "SIErrand", "SIAlone", *SCRIPTS)
 # What happens to each branch of the battery, in the order that SIBattery expects
-BRANCHES = ("quiet", "take400", "take800", "customer800", "rescue", "take1200", "trader", "crowd")
-STRANGERS = 3  # Customers of the last branch who act at the same time
+BRANCHES = ("quiet", "take400", "take800", "customer800", "rescue", "take1200", "trader", "crowd", "half", "runaway")
+STRANGERS = 3  # Customers of the crowded branch who act at the same time
 PAGES = ("AccountBook", "OrderBook", "MineNotice")  # What the tour can open at its end
 
 
@@ -94,9 +93,9 @@ def probe(scripts):
 
 def battery(scripts):
     """Files of the branch battery. The first four branches keep their boxes in the visited room."""
-    shop = Workshop("SIBattery.esp", "Plays eight branches by itself. Not part of the mod.")
+    shop = Workshop("SIBattery.esp", "Plays ten branches by itself. Not part of the mod.")
     kind = shop.crate("SIBatteryBox")
-    rooms = [shop.room("SIBatteryRoom", 6), shop.room("SIBatteryStore", 6)]
+    rooms = [shop.room(name, 6) for name in ("SIBatteryRoom", "SIBatteryStore", "SIBatteryAttic")]
     gold, iron, sword = (Form(borrowed(shop.plugin, name)) for name in ("Gold", "Iron", "Sword"))
     branches = []
     for i, name in enumerate(BRANCHES):
@@ -106,7 +105,8 @@ def battery(scripts):
         script = Script("SIBranch", dict(VaultBox=vault, MineBox=mine, ForgeBox=forge, Desk=desk, Gold=gold,
                                          Iron=iron, Sword=sword, Tag=name))
         branches.append(Form(shop.quest(f"SIBattery{name.title()}", script, shop.player("SIPlayer"))))
-    callers = [Form(shop.quest(f"SIBatteryStranger{i}", Script("SICaller", dict(Branch=branches[-1]))))
+    crowd = branches[BRANCHES.index("crowd")]
+    callers = [Form(shop.quest(f"SIBatteryStranger{i}", Script("SICaller", dict(Branch=crowd))))
                for i in range(STRANGERS)]
     shop.quest("SIBatteryQuest", Script("SIBattery", dict(
         Branches=branches, Callers=callers, Marker=Form(rooms[0][1]), Gold=gold, Iron=iron, Sword=sword,
@@ -133,7 +133,8 @@ def tour(scripts, site, mod, read=PAGES[0]):
         Things=[form(number) for number, _ in things], ThingStops=[i for _, i in things],
         Branch=form(IDS["SIBranchQuest"]),
         **{prop: form(numbers_of[name]) for prop, name in (
-            ("StreetDoor", "StreetDoor"), ("ExitDoor", "ExitDoor"), ("Gate", "VaultDoor"))},
+            ("StreetDoor", "StreetDoor"), ("ExitDoor", "ExitDoor"),
+            ("Gate", "StrongroomGate" if "StrongroomGate" in numbers_of else "VaultDoor"))},
         ReadLast=form(numbers_of[read]), Gold=Form(borrowed(plugin, "Gold")), Errand=Form(errand),
         Townsman=Form(plugin.ref(f"{MASTER}:{TOWNSMAN:08X}")),
         ClerkAt=[float(value) for value in (*site["clerk"]["at"], site["clerk"]["heading"])],

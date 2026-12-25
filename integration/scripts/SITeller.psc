@@ -6,7 +6,7 @@ MiscObject Property Gold Auto
 Message Property Counter Auto
 {Purse, account, days to payroll. Deposit 100, 500, all. Withdraw 100, 500, all. Report. Leave.}
 Message Property Report Auto
-{Day, strongbox, loans, owed to depositors, the branch's own money, missing coin. Yesterday's page. Back.}
+{Day, strongbox, loans, owed to depositors, the bank's own money, missing coin, wages earned. Yesterday's page. Back.}
 Message Property Ledger Auto
 {Yesterday: coin at midnight, takings, wages, loans and profits, paid in, paid out, difference, coin left.}
 
@@ -56,7 +56,7 @@ Function Serve(Actor who)
 EndFunction
 
 Function Books()
-    If Report.Show(Branch.DayNumber, Branch.VaultCoin, Branch.Loans, Branch.Claims, Branch.OwnMoney, Branch.MissingCoin) == 0
+    If Report.Show(Branch.DayNumber, Branch.VaultCoin, Branch.Loans, Branch.Claims, Branch.OwnMoney, Branch.MissingCoin, Branch.OwedWages) == 0
         Ledger.Show(Branch.Entry(0), Branch.Entry(1), Branch.Entry(2), Branch.Entry(3), Branch.Entry(4), Branch.Entry(5), Branch.Entry(6), Branch.Entry(7))
     EndIf
 EndFunction

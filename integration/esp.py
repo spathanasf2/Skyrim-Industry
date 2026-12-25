@@ -275,6 +275,11 @@ def teleport(door, position, rotation=(0, 0, 0)):
     return b"XTEL", numbers("I", door) + _spot(position, rotation) + bytes(4)
 
 
+def portal(walk_map, triangle):
+    """The triangle in front of a door, for the field right after teleport(). navmesh.py finds it."""
+    return b"XNDP", numbers("IHH", walk_map, triangle, 0)
+
+
 def lock(level, key=0):
     """A lock to pick, from 1 (novice) over 25, 50 and 75 to 100, or 255 for one that needs its key."""
     if level not in (1, 25, 50, 75, 100, 255):
@@ -885,8 +890,8 @@ class Plugin:
     up are free for the plugin's own records. own() gives the Form of one that comes later.
     """
 
-    def __init__(self, name, masters=("Skyrim.esm",), author="", description=""):
-        self.name, self.masters = name, tuple(masters)
+    def __init__(self, name, masters=("Skyrim.esm",), author="", description="", version=1.71):
+        self.name, self.masters, self.version = name, tuple(masters), version
         files = [*self.masters, name]
         if not all(re.fullmatch(r"[\w' -]+\.es[mpl]", file, re.ASCII | re.IGNORECASE) for file in files):
             raise ValueError("expected plain file names without a folder")
@@ -1061,8 +1066,8 @@ class Plugin:
         flags |= PERSISTENT_FLAG if persistent else 0
         if world and not flags & PERSISTENT_FLAG:
             raise ValueError("this cell of a world holds persistent references only")
-        if scale is not None and not 0.01 <= round(scale, 4) <= 10:  # Stored, 0.01 is slightly less than that
-            raise ValueError("the scale runs from 0.01 to 10")
+        if scale is not None and not 0.01 <= round(scale, 4) <= 20:  # Stored, 0.01 is slightly less than that
+            raise ValueError("the scale runs from 0.01 to 20")
         extra = list(extra)
         if {tag for tag, _ in extra} & {b"EDID", b"VMAD", b"NAME", b"XSCL", b"DATA"}:
             raise ValueError("extra repeats a field that has its own argument")
@@ -1071,6 +1076,18 @@ class Plugin:
         fields += [(b"DATA", _spot(position, rotation))]
         raw = self._new(kind, form, editor_id, fields, flags)
         contents.append(self.records[raw])
+        return raw
+
+    def walk_map(self, cell, form, payload):
+        """Tell people where they can walk in a cell of this plugin. navmesh.py makes the payload.
+
+        form is a number of our own, or ref() of a map in a master that this one replaces.
+        """
+        if cell not in self.cells:
+            raise ValueError("expected a cell that this plugin defines or replaces")
+        raw = form if isinstance(form, Form) else self.own(form)
+        self._store(Record(b"NAVM", raw, [(b"NVNM", payload)], COMPRESSED))
+        self.cells[cell][1].append(self.records[raw])
         return raw
 
     def _groups(self):
@@ -1103,7 +1120,7 @@ class Plugin:
         groups = self._groups()
         used = [raw & 0xFFFFFF for raw in self.records if raw >> 24 == len(self.masters)]
         next_id = max(used, default=FIRST_ID - 1) + 1
-        fields = [(b"HEDR", numbers("fII", 1.71, _count(groups), next_id)), (b"CNAM", text(self.author))]
+        fields = [(b"HEDR", numbers("fII", self.version, _count(groups), next_id)), (b"CNAM", text(self.author))]
         fields += [(b"SNAM", text(self.description))] if self.description else []
         for master in self.masters:
             fields += [(b"MAST", text(master)), (b"DATA", bytes(8))]

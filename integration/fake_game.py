@@ -27,8 +27,8 @@ import random
 import re
 
 from .fake_forms import (Activator, Actor, ActorBase, Alias, Cell, Container, Door, Form, FormList, GlobalVariable,
-                         Item, Keyword, Message, MiscObject, ObjectReference, Quest, ReferenceAlias, Weapon,
-                         WorldSpace, listed, milliseconds)
+                         Item, Keyword, Message, MiscObject, ObjectReference, Perk, Quest, ReferenceAlias, Weapon,
+                         WICourierScript, WorldSpace, listed, milliseconds)
 from .vm import Machine, Pause, Program, Thing, native, single
 
 
@@ -222,7 +222,8 @@ class Math:
 
 
 CLASSES = (Form, Quest, GlobalVariable, Message, WorldSpace, Cell, ActorBase, Container, Activator, Door, MiscObject,
-           Weapon, Keyword, FormList, ObjectReference, Actor, Alias, ReferenceAlias, Game, Debug, Utility, Math)
+           Weapon, Keyword, Perk, FormList, ObjectReference, Actor, Alias, ReferenceAlias, WICourierScript, Game, Debug,
+           Utility, Math)
 
 
 class FakeGame(Machine):

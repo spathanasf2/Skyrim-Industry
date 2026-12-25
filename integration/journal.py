@@ -15,20 +15,26 @@ from pathlib import Path
 import re
 
 if __package__:
-    from branch import OPENING, Branch
+    from branch import OPENING, PAID, Branch
 else:
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from branch import OPENING, Branch
+    from branch import OPENING, PAID, Branch
 
 
-FIGURES = ("shift_cash", "shift_claim", "prepaid", "delivered", "paid", "notice", "short",
-           "strike_first", "strike_short", "strike_lost", "rescue", "ordered", "made", "sold")
-MISSING = {"vault": "missing", "mine": "missing_takings", "forge_iron": "missing_goods", "forge_sword": "missing_goods"}
-BOOKS = FIGURES + tuple(OPENING) + ("missing", "missing_takings", "missing_goods")
+FIGURES = ("shift_cash", "shift_claim", "delivered", "paid", "notice", "short", "strike_first", "strike_short",
+           "strike_lost", "rescue", "ordered", "made", "sold", "inn")
+MISSING = {"vault": "missing", "mine": "missing_takings", "forge_iron": "missing_goods", "forge_sword": "missing_goods",
+           "mine_iron": "missing_pit"}
+LOSSES = tuple(dict.fromkeys(MISSING.values()))
+BOOKS = FIGURES + tuple(OPENING) + LOSSES
 BOXES = tuple(MISSING)
+# The holding that each count changes. Brokk's pocket holds wages only, the other three share the crew's purse
+COUNTS = {**{box: box for box in BOXES}, "pack": "pack", "meals": "meals", "till": "town", "pocket0": "pouch",
+          **dict.fromkeys(("pocket1", "pocket2", "pocket3"), "crew")}
 SALES = ("sell_iron", "deliver_swords")
 PURCHASES = ("buy_sword", "buy_on_account")
+ACCOUNTS = ("deposit", "withdraw", "customer_withdraws", "hand_over")
 STAMP = re.compile(r"^\[[^\]]*\]\s*")
 
 
@@ -52,8 +58,37 @@ def join(first, second):
     return first[:marks[0] + 1] + second
 
 
-def replay(log):
-    """Return {branch name: [differences]}. An empty list means every figure matched."""
+def _notice(branch, what, amount):
+    """What the script learns when it counts people and their pockets. Returns False for a word that it never writes."""
+    if what == "people":  # From now on this town has people. The counts that follow give them their pickaxes
+        branch.people, branch.trader, branch.tools = True, False, [0] * len(branch.tools)
+    elif re.fullmatch("picks[1-3]", what):
+        branch.tools[int(what[-1])] += amount
+    elif what == "gift":
+        branch.gift = True
+    elif what == "dies":
+        branch.kill(amount - 1)
+    elif what == "porter_dies":
+        branch.kill_porter()
+    elif what == "shelf":
+        branch.shelf += amount
+    elif what == "trader":
+        branch.trader = amount > 0
+    elif what == "heard":
+        branch.heard = amount
+    elif what == "window_swords":  # Sold in an ordinary shop window. The coin follows on the next line
+        branch.forge_sword -= amount
+        branch.sword_in -= amount
+    elif what == "window_coin":
+        branch.forge += amount
+        branch.coin_in += amount
+    else:
+        return False
+    return True
+
+
+def _repeat(log):
+    """Make every change of the log in the model. Returns the branches and their differences, both by name."""
     branches, clocks, missing, problems, pages = {}, {}, Counter(), {}, Counter()
     for row in log:
         if row[0] == "battery":
@@ -64,13 +99,16 @@ def replay(log):
             problems.setdefault(row[0], []).append(f"unreadable line: {','.join(row)}")
             continue
         found = problems.setdefault(name, [])
-        branch, clock = branches.setdefault(name, Branch()), clocks.setdefault(name, -1)
+        branch, clock = branches.setdefault(name, Branch(people=False)), clocks.setdefault(name, -1)
         if hour < clock:
             found.append(f"hour {hour}: the journal went back from hour {clock}")
             continue
-        if hour // 24 > clock // 24:  # The books forget at midnight what somebody has put in unasked
-            missing.update({(name, loss): -missing[name, loss] for loss in set(MISSING.values())
-                            if missing[name, loss] < 0})
+        for day in range(clock // 24 + 1, hour // 24 + 1):
+            branch.advance_to(24 * day)
+            for loss in LOSSES:  # The books forget at midnight what somebody has put in unasked
+                missing[name, loss] = max(0, missing[name, loss])
+            if branch.due_day == day + 1 and branch.notice == PAID and branch.sword_at == 100:
+                missing[name, "missing_takings"] = missing[name, "missing_pit"] = 0  # And small thefts with a payday
         clocks[name] = hour
         branch.advance_to(max(0, hour))  # -1 is the evening before the branch opens
         if what == "books":
@@ -80,7 +118,7 @@ def replay(log):
             if len(values) != len(BOOKS):
                 found.append(f"hour {hour}: {len(values)} figures, expected {len(BOOKS)}")
                 continue
-            expected = {**branch._row, **{loss: missing[name, loss] for loss in MISSING.values()}}
+            expected = {**branch._row, **{loss: missing[name, loss] for loss in LOSSES}}
             for key, value in zip(BOOKS, values):
                 model = int(expected[key] if key in expected and key not in OPENING else getattr(branch, key))
                 if value != model:
@@ -89,18 +127,19 @@ def replay(log):
         amount = values[0] if len(values) == 1 else None
         if amount is None or not amount:
             found.append(f"hour {hour}: unreadable change: {','.join(row)}")
-        elif what in BOXES:
-            branch.outside(what, amount)
-            loss = name, MISSING[what]
-            missing[loss] -= amount
-        elif amount < 0:
-            found.append(f"hour {hour}: {what} of {amount}")
-        elif what in (*SALES, *PURCHASES, "deposit", "withdraw", "customer_withdraws"):
-            done = getattr(branch, what)() if what in PURCHASES else getattr(branch, what)(amount)
-            done = done[0] if what in SALES else done
+        elif what in COUNTS:
+            branch.outside(COUNTS[what], amount)
+            if what in MISSING:
+                missing[name, MISSING[what]] -= amount
+        elif what in (*SALES, *PURCHASES, *ACCOUNTS, "entrust"):
+            if amount < 0:
+                found.append(f"hour {hour}: {what} of {amount}")
+                continue
+            done = getattr(branch, what)() if what in (*PURCHASES, "entrust") else getattr(branch, what)(amount)
+            done = done[0] if isinstance(done, tuple) else done
             if done != amount:
                 found.append(f"hour {hour}: {what} was {amount} in the game, {done} in the model")
-        else:
+        elif not _notice(branch, what, amount):
             found.append(f"hour {hour}: unknown change {what}")
     for name, branch in branches.items():
         try:
@@ -108,7 +147,12 @@ def replay(log):
         except ValueError as error:
             if "below zero" not in str(error):
                 problems[name].append(str(error))
-    return problems
+    return branches, problems
+
+
+def replay(log):
+    """Return {branch name: [differences]}. An empty list means every figure matched."""
+    return _repeat(log)[1]
 
 
 def outside(log):
@@ -155,6 +199,8 @@ def outside(log):
     # Nobody but the player crossed the town's boundary
     for i, key in enumerate(("coin_in", "iron_in", "sword_in")):
         lost, gained = marks["begin"][i] - marks["done"][i], sum(page.get(key, 0) for page in books.values())
+        if key == "coin_in":  # What the Jarl's steward sent came from nobody's purse
+            gained -= sum(branch.granted for branch in _repeat(log)[0].values())
         if lost != gained:
             found.append(f"the player is {lost:g} short, but {key} adds up to {gained}")
     before, after, paid_in, taken_out, refused = marks["crowd"]

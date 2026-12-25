@@ -287,13 +287,17 @@ class PackageTests(unittest.TestCase):
                     (output / f"{name}.pex").write_bytes(b"")
                 return COMPILED
 
-            with patch.multiple(branch_plugin, SITE=root / "site.json", build_scripts=compiled,
-                                stock=lambda data, site: dict(invented(), Gold=GOLD)):
+            def assembled(data, scripts, pictures):
+                return {**build(SITE, invented(), scripts), "Textures/Sign.dds": b"DDS "}
+
+            with patch("integration.assembly.build", assembled), patch.multiple(
+                    branch_plugin, SITE=root / "site.json", build_scripts=compiled,
+                    stock=lambda data, site: dict(invented(), Gold=GOLD)):
                 branch_plugin.package(root / "game", root / "out", 0.1)
                 self.assertEqual(asked, [root / "game"])
                 with zipfile.ZipFile(root / "out" / "SkyrimIndustry.zip") as made:
                     self.assertEqual({name.split("/")[0] for name in made.namelist()},
-                                     {NAME, "SEQ", "Scripts", "Source"})
+                                     {NAME, "SEQ", "Scripts", "Source", "Textures"})
                 without = {number: row for number, row in GAME.items() if number != 0x00D00D}
                 (root / "game" / "Data" / "Skyrim.esm").write_bytes(game(without))
                 with self.assertRaisesRegex(ValueError, "missing form 0000D00D in b'NAME'"):
@@ -377,7 +381,7 @@ class TourTests(unittest.TestCase):
         self.assertEqual(found.starts, {"SITourQuest", "SITourErrand"})
 
     LOG = """tour,branch,1,1200,20,2
-tour,coin,100
+tour,coin,10
 tour,clerk,1,-58,3,2
 tour,in,0,-500,4,1
 tour,out,5100,6000,4,0
@@ -416,7 +420,7 @@ tour,done,2"""
         for old, new, title in (
                 ("tour,branch,1,1200,", "tour,branch,1,0,", "The branch opened"),
                 ("tour,done,2", "", "The tour reached its end"),
-                ("tour,coin,100", "tour,coin,0", "The optional plugin gives coin its weight"),
+                ("tour,coin,10", "tour,coin,0", "The optional plugin gives coin its weight"),
                 ("tour,in,0,-500,4,1", "tour,in,0,-500,4,0", "The door leads in"),
                 ("tour,in,0,-500,4,1", "", "The door leads in"),
                 ("tour,out,5100,6000,4", "tour,out,5000,6000,4", "The door leads out"),

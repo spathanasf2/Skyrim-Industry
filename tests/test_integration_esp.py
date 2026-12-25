@@ -810,7 +810,7 @@ class RoomTests(unittest.TestCase):
             "endless position": lambda: plugin.place(cell, 0x801, box, (0, 0, float("inf"))),
             "angle in degrees": lambda: plugin.place(cell, 0x801, box, (0, 0, 0), (0, 0, 90)),
             "too small": lambda: plugin.place(cell, 0x801, box, (0, 0, 0), scale=0.0099),
-            "too large": lambda: plugin.place(cell, 0x801, box, (0, 0, 0), scale=10.01),
+            "too large": lambda: plugin.place(cell, 0x801, box, (0, 0, 0), scale=20.01),
             "two words": lambda: plugin.place(cell, 0x801, box, (0, 0, 0), editor_id="My Box"),
             **{f"{tag} as an extra": lambda tag=tag: plugin.place(
                 cell, 0x801, box, (0, 0, 0), extra=[(tag, b"")])

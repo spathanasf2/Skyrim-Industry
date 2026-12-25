@@ -13,18 +13,22 @@ import re
 import struct
 import zipfile
 
+from integration import navmesh, signpaint, texts
 from integration.build_counter import installed_game
 from integration.compile import SOURCES, build_scripts
-from integration.esp import (BEGIN, CHANGE, COMPARE, END, PERSISTENT_FLAG, PLAYER, Alias, Attachment, Form, Fragments,
-                             Plugin, Script, bounds, check, condition, lock, model, numbers, owner, read_scripts,
-                             teleport, text)
+from integration.esp import (BEGIN, CHANGE, COMPARE, END, PERSISTENT_FLAG, PLAYER, Alias, AliasOf, Attachment, Form,
+                             Fragments, Plugin, Script, bounds, check, condition, lock, model, numbers, owner, portal,
+                             read_scripts, teleport, text, write_scripts)
 from records import DELETED, iter_records
 
 
 NAME, MASTER = "SkyrimIndustry.esp", "Skyrim.esm"
-HEAVY_COIN, COIN_WEIGHT = "SIHeavyCoin.esp", 0.1  # An optional plugin that nothing else needs
+HEAVY_COIN, COIN_WEIGHT = "SIHeavyCoin.esp", 0.01  # An optional plugin that nothing else needs
 SITE = Path(__file__).with_name("site.json")
-SCRIPTS = ("SIBranch", "SIPlayer", "SITeller", "SINotice", "SIForgeBook", "SIShelf", "SIGate")
+WALK = Path(__file__).with_name("bank_map.json")
+STREET_MAP, STREET_TRIANGLE = 0x0664BF, 412
+SCRIPTS = ("SIBranch", "SIPlayer", "SITeller", "SINotice", "SIForgeBook", "SIShelf", "SIGate", "SISheet", "SICrew", "SIPlace",
+           "SIStory", "SILetter", "SITalk", "SIAnswer", "SISpeaker", "SIWatch", "SIOwned", "SIPurse", "SIShops", "SIShopkeeper")
 
 IDS = {
     "SIBranchQuest": 0x800, "SIBankers": 0x801,
@@ -35,7 +39,7 @@ IDS = {
     "SICounterText": 0x820, "SIReportText": 0x821, "SILedgerText": 0x822, "SIOrdersText": 0x823,
     "SIOpeningText": 0x824, "SIWorkingText": 0x825, "SIAfterText": 0x826, "SIVaultShortText": 0x827,
     # Cells, and the one reference that is not in site.json
-    "SIWhiterunBranch": 0x830, "SIBackOffice": 0x831, "Desk": 0x832}
+    "SIWhiterunBranch": 0x830, "SIBackOffice": 0x831, "Desk": 0x832, "WalkMap": 0x833}
 COPIED = 0xA00000  # A copied reference keeps its own number, moved up by this. Numbers in site.json stay below
 
 # What the plugin borrows from the game, with the kind of record that it has to be.
@@ -73,72 +77,8 @@ LEDGER = r"Clutter\Quest\TGRBusinessLedger.nif", (-31, -20, -3), (31, 20, 3)
 PLANKS = r"Dungeons\Mines\Clutter\MineWoodplanks03.nif", (-4, -62, -37), (4, 67, 36)
 BOARD = r"Furniture\Noble\NobleChestBack.nif", (-56, 6, 63), (56, 15, 156)
 
-# Each text says what a number measures and why it matters. The scripts fill in the numbers
-# in this order and act on the place of a button, so change both together. The game's box puts
-# all buttons in one row, wraps the text after about 45 letters and shrinks it from 14 lines on.
-TEXTS = {
-    "SICounterText": ("""Whiterun Branch
-
-You carry %.0f gold. Your account holds %.0f.
-
-Deposits go into the strongbox behind the barred gate. The mine's wages come out of the same box, so it has to hold enough on payday.
-
-Mornings until payday: %.0f""", (
-        "Deposit 100", "Deposit 500", "Deposit all", "Withdraw 100", "Withdraw 500", "Withdraw all",
-        "Read the books", "Leave")),
-    "SIReportText": ("""The branch's books, day %.0f
-
-Coin in the strongbox: %.0f
-Lent out: %.0f
-Owed to depositors: %.0f
-The branch's own money: %.0f
-Coin found missing: %.0f
-
-Every fourth morning at eight the mine needs 600 in coin, or nobody digs. If the branch's own money falls below zero, the clerk holds back that much of your account.""", (
-        "Yesterday's page", "Back")),
-    "SILedgerText": ("""Yesterday in the strongbox
-
-At midnight: %.0f
-The mine's takings: %.0f
-Wages for the crew: %.0f
-Loans and profits: %.0f
-Paid in at the counter: %.0f
-Paid out at the counter: %.0f
-Difference when counted: %.0f
-At the next midnight: %.0f""", ()),
-    "SIOrdersText": ("""The smith's order book
-
-Ingots in the crate: %.0f. Missing: %.0f
-The smith pays for one: %.0f
-Swords the guard still waits for: %.0f
-Swords for sale: %.0f, at %.0f each
-The captain had coin for %.0f of 5 swords
-Made on the last two days: %.0f, %.0f
-
-A sword takes two ingots. Below twenty the smith pays 20, not 17, and buys from you too. The captain pays 50 for a late one.""", (
-        "Sell 5 ingots", "Sell all", "Buy a sword", "Buy on account", "Deliver one", "Deliver all",
-        "The mine", "Leave")),
-    "SIOpeningText": ("""To the crew
-
-The branch hands out the first wages at eight in the morning. Digging starts as soon as everyone is paid.""", ()),
-    "SIWorkingText": ("""To the crew, day %.0f
-
-Wages are paid. Everyone is digging. Iron goes to the smith at noon.
-
-Mornings until the next payday: %.0f
-The mine's account holds %.0f gold. Takings stay in the cash box until seven in the evening. Missing from it so far: %.0f gold.""", ()),
-    "SIAfterText": ("""To the crew, day %.0f
-
-Everyone is digging again. On day %.0f the branch's strongbox was %.0f gold short of our wages. We lost %.0f days. The guard captain paid %.0f of the last 600.
-
-Swords the guard still waits for: %.0f
-Mornings until the next payday: %.0f
-Missing from our cash box so far: %.0f gold""", ()),
-    "SIVaultShortText": ("""To the crew, day %.0f
-
-No wages, no digging. At eight the branch's strongbox was %.0f gold short of our 600. It holds %.0f now.
-
-We ask again every morning at eight. Anyone who deposits gold at the branch can get us digging.""", ())}
+TEXTS = {name: (body, buttons) for name, (_, body, buttons) in texts.PAGES.items()}
+IDS.update({name: number for name, (number, *_) in texts.PAGES.items()}, SIHoursSheet=0x886)
 
 
 def borrowed(plugin, name):
@@ -154,13 +94,13 @@ class Builder:
     """
 
     def __init__(self, site, stock):
-        self.site, self.stock, self.plan = site, stock, {}
+        self.site, self.stock, self.plan, self.portals = site, stock, {}, {}
         self.learn([*site["models"], *site["inside"], *site["outside"]])
         for name, row in self.plan.items():
             if "leads_to" in row and self.plan.get(row["leads_to"], {}).get("leads_to") != name:
                 raise ValueError(f"{row['leads_to']} does not lead back to {name}")
         self.plugin = Plugin(NAME, (MASTER,), "Skyrim Industry",
-                             "A bank branch, a mine and a smith in Whiterun share one supply of coin.")
+                             "A bank branch, a mine and a smith in Whiterun share one supply of coin.", version=1.7)
 
     def learn(self, rows):
         """Make the names in these rows known to every plan. id is a number in our plugin, cell one in Skyrim.esm."""
@@ -277,7 +217,18 @@ class Builder:
         kind = row["kind"].encode()
         if kind == b"TXST":
             fields = [(b"OBND", bytes(12)), (b"TX00", text(row["colour"])), (b"TX01", text(row["relief"])),
+                      *((tag, text(row[key])) for tag, key in ((b"TX03", "rim"), (b"TX07", "back")) if key in row),
                       (b"DNAM", bytes(2))]
+        elif kind == b"LIGH":
+            fields = [bounds((-38, -40, -74), (38, 40, 48)),
+                      (b"DATA", numbers("iI4BI6fIf", -1, row["radius"], *row["colour"], 0, 0x0009, 1.0, 90.0, 1.0,
+                                        0.3333, 0.2, 8.0, 0, 0.0)), (b"FNAM", numbers("f", row["fade"]))]
+        elif "pictures" in row:
+            swaps = b"".join(numbers("I", len(part)) + part.encode("ascii") + numbers("Ii", self.raw(name), place)
+                             for part, place, name in row["pictures"])
+            fields = [bounds(row["low"], row["high"]), model(row["mesh"]),
+                      (b"MODS", numbers("I", len(row["pictures"])) + swaps),
+                      (b"DATA", bytes(1)) if kind == b"MSTT" else (b"DNAM", numbers("fII", 90, 0, 0))]
         else:
             fields = [bounds(row["low"], row["high"]), *([(b"FULL", text(row["title"]))] if "title" in row else ()),
                       model(row["mesh"])]
@@ -313,6 +264,7 @@ class Builder:
                              Working="SIWorkingText", After="SIAfterText", VaultShort="SIVaultShortText")
         self.page("SINoticeSheet", "Notice from the Mine", "NoteOpens", notice, *PLANKS)
         self.page("SINoticeBoard", "Notice from the Mine", "NoteOpens", notice, *BOARD)
+        self.page("SIHoursSheet", "Opening Hours", "NoteOpens", self.script("SISheet", Page="SIHoursText"), *PLANKS)
         self.plugin.quest(
             IDS["SIBranchQuest"], "SIBranchQuest", start=True, once=True,
             scripts=[self.script("SIBranch", VaultBox="VaultBox", MineBox="MineBox", ForgeBox="ForgeBox", Desk="Desk",
@@ -324,18 +276,25 @@ class Builder:
     def put(self, cell, row):
         """Place one thing as site.json describes it."""
         extra, scripts, base = [], [], row["form"]
+        if "marker" in row:  # A place on the map and on the compass, as Dragonsreach, 000C44AD. Hidden until it is found
+            mark = row["marker"]
+            extra += [(b"XMRK", b""), (b"FNAM", bytes(1)), (b"FULL", text(mark["title"])),
+                      (b"TNAM", numbers("H", mark["type"])), (b"XRDS", numbers("f", mark["radius"])),
+                      (b"XLKR", numbers("II", 0, self.raw(mark["arrive"])))]  # Whoever travels there arrives here
         if "leads_to" in row:
             at, turn = self.plan[row["leads_to"]]["arrive"]
             extra.append(teleport(self.raw(row["leads_to"]), at, turn))
+            extra += [portal(*self.portals[row["name"]])] if row["name"] in self.portals else []
         if "daylight" in row:  # The window glows with the light of this region
             extra.append((b"XEMI", numbers("I", self.plugin.ref(f"{MASTER}:00{row['daylight']}"))))
         if "follows" in row:  # Appears and disappears together with that one, so it needs no flag of its own
             extra.append((b"XESP", numbers("II", self.raw(row["follows"]), 0)))
+        if "lock" in row:
+            extra.append(lock(row["lock"], self.raw(row["key"]) if "key" in row else 0))
+            if "leads_to" not in row:  # The watch looks after the door to the street
+                scripts.append(self.script("SIGate"))
         if "owner" in row:
             extra.append(owner(self.raw(row["owner"])))
-        if "lock" in row:
-            extra.append(lock(row["lock"]))
-            scripts.append(self.script("SIGate"))
         flags = NO_RESPAWN * ("owner" in row) | STARTS_DISABLED * row.get("disabled", False)
         self.plugin.place(cell, int(row["id"], 16), self.raw(base), row["at"], row["turn"], scale=row.get("scale"),
                           persistent=row.get("persistent", False), scripts=scripts, extra=extra, flags=flags)
@@ -343,9 +302,10 @@ class Builder:
     def inside(self):
         """The bank: a bare copy of a stock building, then what site.json adds."""
         source = self.stock["cell"].fields
-        cell = self.plugin.interior(IDS["SIWhiterunBranch"], "SIWhiterunBranch", "Whiterun Branch", [
+        cell = self.plugin.interior(IDS["SIWhiterunBranch"], "SIWhiterunBranch", "Gildergate Bank", [
             (b"DATA", numbers("H", INTERIOR | PUBLIC | SHOWS_SKY)),
             *((tag, source[tag][0]) for tag in CELL_FIELDS if tag in source), self.link(b"XEZN", "NeverResets")])
+        walk = self.walk_map(cell) if "walk" in self.stock else None
         for key in self.site["shell"]["keep"]:
             fields = self.stock["shell"][key].fields
             base, place = int.from_bytes(fields[b"NAME"][0], "little"), struct.unpack("<6f", fields[b"DATA"][0])
@@ -354,6 +314,29 @@ class Builder:
                               extra=[(tag, fields[tag][0]) for tag in LIGHT_FIELDS if tag in fields])
         for row in self.site["inside"]:
             self.put(cell, row)
+        if walk:
+            raw, stock = self.plugin.walk_map(cell, IDS["WalkMap"], navmesh.encode(walk)), self.stock["maps"]
+            street = navmesh.decode_info(next(row for row in stock.fields[b"NVMI"]
+                                              if int.from_bytes(row[:4], "little") == STREET_MAP))
+            street.doors.append(self.raw("StreetDoor"))
+            self.plugin.override(stock, fields=navmesh.listing([navmesh.info(walk, raw), street],
+                                                               stock.fields[b"NVPP"][0]))
+
+    def walk_map(self, cell):
+        """Where people can walk. A door belongs to the triangle on which its user arrives."""
+        doors = [(*row["arrive"][0], self.raw(row["name"])) for row in self.site["inside"] if "leads_to" in row]
+        walk = navmesh.geometry(self.stock["walk"]["corners"], self.stock["walk"]["triangles"], cell, doors)
+        names = {self.raw(row["name"]): row["name"] for row in self.site["inside"]}
+        self.portals.update({names[door]: (self.raw("WalkMap"), triangle) for triangle, door in walk.doors})
+        return walk
+
+    def extend(self, name, script, **properties):
+        """Give a script that is attached already more properties. For the assembly, when every name is known."""
+        record = self.plugin.records[self.raw(name)]
+        at = next(i for i, (tag, _) in enumerate(record.fields) if tag == b"VMAD")
+        found = read_scripts(record.kind, record.fields[at][1])
+        next(row for row in found.scripts if row.name == script).properties.update(self.script(script, **properties).properties)
+        record.fields[at] = b"VMAD", write_scripts(record.kind, found)
 
     def outside(self):
         streets = self.plugin.open(self.stock["Streets"], self.stock["Whiterun"])
@@ -361,6 +344,8 @@ class Builder:
             self.put(streets, dict(row, persistent=True))
 
     def build(self):
+        if "walk" in self.stock:
+            self.portals["StreetDoor"] = self.plugin.ref(f"{MASTER}:{STREET_MAP:08X}"), STREET_TRIANGLE
         self.objects()
         self.outside()
         self.inside()
@@ -388,7 +373,7 @@ def stock(data, site, more=()):
     names = {**BORROWED, **dict(more)}
     cell, keep = site["shell"]["cell"], set(site["shell"]["keep"])
     found, shell, unwanted = {}, {}, DELETED | STARTS_DISABLED | PERSISTENT_FLAG
-    kinds = {kind for _, kind in names.values()} | {b"CELL", b"REFR"}
+    kinds = {kind for _, kind in names.values()} | {b"CELL", b"REFR", b"NAVI"}
     wanted = {}
     for name, (number, kind) in names.items():
         wanted.setdefault(number, []).append((name, kind))
@@ -398,14 +383,17 @@ def stock(data, site, more=()):
             if record.kind != kind:
                 raise ValueError(f"{name} is a {record.kind.decode()} in the installed game")
             found[name] = record
-        if key == cell:
+        if record.kind == b"NAVI":
+            found["maps"] = record
+        elif key == cell:
             found["cell"] = record
         elif key in keep and record.kind == b"REFR" and not record.flags & unwanted:
             shell[key] = record
-    missing = sorted(({"cell"} | names.keys()) - found.keys()) + sorted(keep - shell.keys())
+    missing = sorted(({"cell"} | ({"maps"} if "walk" in site else set()) | names.keys()) - found.keys()) + sorted(keep - shell.keys())
     if missing:
         raise ValueError(f"the installed game lacks {', '.join(missing[:8])}")
-    return dict(found, shell=shell)
+    walk = {"walk": json.loads(SITE.with_name(site["walk"]).read_text(encoding="utf-8"))} if "walk" in site else {}
+    return dict(found, shell=shell, **walk)
 
 
 def check_scripts(data, scripts, kinds, master=None):
@@ -443,11 +431,15 @@ def check_scripts(data, scripts, kinds, master=None):
 
     def fits(kind, form):
         """Does a form suit a property of this script type?"""
+        if isinstance(form, AliasOf):
+            return kind in on_alias.get((form.quest, form.number), ())
         held = records[form].kind if form in records else kinds.get(form)
         if form == int(PLAYER[-8:], 16):
             held = b"ACHR"
         return held in HOLDS[kind] if kind in HOLDS else kind in carried(form)
 
+    on_alias = {(alias.quest, alias.number): {name for item in rows for name in line(item.name)}
+                for row in found.records for alias, rows in attached(row).aliases}
     for row in found.records:
         field = attached(row)
         items = [(item, EXTENDS.get(row.kind, ("objectreference",))) for item in field.scripts]
@@ -472,10 +464,10 @@ def check_scripts(data, scripts, kinds, master=None):
                 if sort is Form and kind not in HOLDS and kind not in scripts:
                     raise ValueError(f"{where} has the type {declared.type}, which HOLDS does not have")
                 for entry in value if many else [value]:
-                    if type(entry) is not sort:
+                    if type(entry) is not sort and not (sort is Form and isinstance(entry, AliasOf)):
                         raise ValueError(f"{where} does not take {entry!r}, because its type is {declared.type}")
-                    if sort is Form and not fits(kind, entry):
-                        raise ValueError(f"{where} needs a {declared.type}, not {entry:08X}")
+                    if sort is Form and not (many and not entry or fits(kind, entry)):  # Zero is an empty place in a list
+                        raise ValueError(f"{where} needs a {declared.type}, not {entry}")
             if given:
                 raise ValueError(f"{item.name} on {row} has no property {', '.join(given)}")
         for _, name, function in field.fragments.calls if field.fragments else ():
@@ -494,6 +486,11 @@ def build(site, found, scripts):
     return files
 
 
+def textures():
+    """The pictures on our signs, {path below Data: bytes}. The plugin only names them. Takes about ten seconds."""
+    return {f"Textures/SkyrimIndustry/{name}": picture for name, picture in signpaint.pictures().items()}
+
+
 def heavy_coin(gold, weight=COIN_WEIGHT):
     """An optional plugin that gives every gold coin a weight. gold is the installed record."""
     plugin = Plugin(HEAVY_COIN, (MASTER,), "Skyrim Industry", f"A gold coin weighs {weight:g}.")
@@ -503,11 +500,13 @@ def heavy_coin(gold, weight=COIN_WEIGHT):
 
 
 def package(game, output, weight):
-    """Compile, build and check the mod. Returns the files in each of the two zips it writes."""
+    """Compile, build and check the finished mod. Returns the files in each of the two zips it writes."""
+    from integration import assembly  # Imports this module, so not at the top
+
     site = json.loads(SITE.read_text(encoding="utf-8"))
     output, found = Path(output), stock(Path(game) / "Data", site)
     compiled = build_scripts(SCRIPTS, output / "scripts", game=game)
-    files = build(site, found, compiled)
+    files = assembly.build(Path(game) / "Data", compiled, pictures=True)
     check(files[NAME], Path(game) / "Data" / MASTER)  # Once more, with every link into the installed game
     files |= {f"Scripts/{name}.pex": (output / "scripts" / f"{name}.pex").read_bytes() for name in SCRIPTS}
     files |= {f"Source/Scripts/{name}.psc": (SOURCES / f"{name}.psc").read_bytes() for name in SCRIPTS}

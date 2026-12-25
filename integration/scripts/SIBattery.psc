@@ -6,7 +6,8 @@ repeats afterwards. This script checks from the outside: what it really moved, w
 boxes really hold and how long the copies take to catch up. Opens no menu.}
 
 SIBranch[] Property Branches Auto
-{Quiet, take 400, take 800, customer withdraws 800, take 800 and deposit 200, take 1200, trader, crowd.}
+{Quiet, take 400, take 800, customer withdraws 800, take 800 and deposit 200, take 1200, trader, crowd, half, runaway.}
+; Half and runaway carry the miners' wages. One brings half of them, the other nothing.
 SICaller[] Property Callers Auto
 {Customers of the crowded branch.}
 ObjectReference Property Marker Auto
@@ -139,6 +140,10 @@ Function Opening(Actor player)
     Take(player, 4, 800)
     Did(4, "deposit", Branches[4].Deposit(player, 200))
     Take(player, 5, 1200)
+    Take(player, 6, 1000) ; The smith buys from strangers only while wages are late
+    Did(8, "entrust", Branches[8].Entrust(player))
+    Did(8, "hand_over", Branches[8].HandOver(player, 300))
+    Did(9, "entrust", Branches[9].Entrust(player))
 EndFunction
 
 ; Straight out of the strongbox, the way a thief does it. The branch is not told.
@@ -163,7 +168,7 @@ Function Trade(Actor player)
     SIBranch shop = Branches[6]
     If clock == 68
         ; Eight in the evening
-        TakeFrom(player, 6, shop.ForgeBox, Iron, "forge_iron", 15)
+        TakeFrom(player, 6, shop.ForgeBox, Iron, "forge_iron", 25)
         Did(6, "sell_iron", shop.SellIron(player, 5))
         Did(6, "deposit", shop.Deposit(player, 500))
     ElseIf clock == 88
@@ -171,9 +176,10 @@ Function Trade(Actor player)
         Did(6, "buy_sword", shop.BuySword(player))
         Did(6, "buy_on_account", shop.BuyOnAccount(player))
         Did(6, "withdraw", shop.Withdraw(player, 300))
-        Take(player, 6, 900)
+        Take(player, 6, 100)
         TakeFrom(player, 6, shop.MineBox, Gold, "mine", 100)
         TakeFrom(player, 6, shop.ForgeBox, Iron, "forge_iron", 60)
+        TakeFrom(player, 6, shop.ForgeBox, Sword, "forge_sword", 60)
     Else
         Did(6, "sell_iron", shop.SellIron(player, 60))
         Did(6, "deliver_swords", shop.DeliverSwords(player, 12))

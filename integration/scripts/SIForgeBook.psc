@@ -1,15 +1,15 @@
 Scriptname SIForgeBook extends ObjectReference
-{The smith's order book. Shows the iron bid and the swords, and trades with the player.}
+{The smith's order book. Shows iron, swords and orders, and trades with the player.}
 
 SIBranch Property Branch Auto
 SINotice Property Board Auto
 MiscObject Property Iron Auto
 Weapon Property Sword Auto
 Message Property Orders Auto
-{Iron, goods missing from the crate, bid, overdue swords, swords on the rack and their price, the
-captain's last order, then the last two days' output.
-Sell 5 ingots, sell all. Buy a sword, buy one on account. Deliver one overdue sword, deliver all.
-Ask about the mine. Leave.}
+{Iron, goods missing from the crate, what the smith pays a stranger, overdue swords, what the captain gives for one,
+swords on the rack and their price from an account, then the last two days' output.
+Sell 5 ingots, sell all. Buy one on account. Deliver one overdue sword, deliver all. Ask about the mine. Leave.
+Swords for coin are in the smith's ordinary barter window.}
 
 Auto State Closed
     Event OnActivate(ObjectReference who)
@@ -32,25 +32,23 @@ EndState
 
 Function Serve(Actor who)
     Int choice = 0
-    While choice >= 0 && choice < 7
+    While choice >= 0 && choice < 6
         If !Branch.Refresh()
             Busy()
             Return
         EndIf
-        choice = Orders.Show(Branch.IronStock, Branch.MissingGoods, Branch.Bid(), Branch.Overdue, Branch.SwordStock, Branch.Retail(), Branch.LastOrder, Branch.MadeBefore(2), Branch.MadeBefore(1))
+        choice = Orders.Show(Branch.IronStock, Branch.MissingGoods, Branch.Offer(), Branch.Overdue, Branch.Reward(), Branch.SwordStock, Branch.Retail(), Branch.MadeBefore(2), Branch.MadeBefore(1))
         If choice == 0
             Sell(who, 5)
         ElseIf choice == 1
             Sell(who, who.GetItemCount(Iron))
         ElseIf choice == 2
-            Bought(Branch.BuySword(who), "You cannot afford one.")
-        ElseIf choice == 3
             Bought(Branch.BuyOnAccount(who), WhyNotOnAccount())
-        ElseIf choice == 4
+        ElseIf choice == 3
             Fill(who, 1)
-        ElseIf choice == 5
+        ElseIf choice == 4
             Fill(who, who.GetItemCount(Sword))
-        ElseIf choice == 6
+        ElseIf choice == 5
             Board.Read()
         EndIf
     EndWhile
@@ -64,6 +62,8 @@ Function Sell(Actor who, Int amount)
     Int got = Branch.SellIron(who, amount)
     If got < 0
         Busy()
+    ElseIf got == 0 && Branch.CrewState == 0
+        Debug.Notification("The mine brings enough. The smith buys from strangers only in bad times.")
     ElseIf got == 0 && Branch.IronStock >= Branch.Buffer
         Debug.Notification("The smith has enough iron. He buys from you when he has fewer than twenty ingots.")
     ElseIf got == 0
@@ -89,8 +89,8 @@ Function Bought(Int price, String refusal)
 EndFunction
 
 Function Fill(Actor who, Int amount)
-    If who.GetItemCount(Sword) < 1
-        Debug.Notification("You carry no iron swords.")
+    If who.GetItemCount(Sword) - (who.IsEquipped(Sword) as Int) < 1 ; The one in his hand stays his
+        Debug.Notification("You carry no spare iron swords.")
         Return
     EndIf
     Int got = Branch.DeliverSwords(who, amount)

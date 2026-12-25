@@ -21,6 +21,7 @@ import functools
 import hashlib
 import io
 import math
+import re
 from pathlib import Path
 import struct
 import sys
@@ -31,8 +32,8 @@ from integration.branch_plugin import PUBLIC
 from integration.build_counter import installed_game
 from integration.compile import SOURCES, build_scripts
 from integration.fake_game import (Activator, Cell, Container, Door, FakeGame, Form, FormList, GlobalVariable, Item,
-                                   Keyword, Message, MiscObject, ObjectReference, Quest, ReferenceAlias, Weapon,
-                                   WorldSpace)
+                                   Keyword, Message, MiscObject, ObjectReference, Perk, Quest, ReferenceAlias, Weapon,
+                                   WICourierScript, WorldSpace)
 from integration.fake_people import CARRIED, CLASSES, SPEEDS, Actor, ActorBase, Doors, Faction, Package
 from integration.fake_talk import Ask, Topic, TopicInfo
 from integration.people import BORROWS, OWN_SPEED, PLACES, PROTECTED, TEMPLATES, UNIQUE
@@ -49,7 +50,8 @@ ANSWERS = {"tour": (7,)}  # Leave the book
 SIMPLE = {b"CONT": Container, b"ACTI": Activator, b"DOOR": Door, b"MISC": MiscObject, b"WEAP": Weapon, **CARRIED,
           b"GLOB": GlobalVariable, b"CELL": Cell, b"WRLD": WorldSpace, b"KYWD": Keyword, b"FLST": FormList,
           b"FACT": Faction, b"REFR": ObjectReference, b"ACHR": Actor, b"NPC_": ActorBase, b"PACK": Package,
-          b"QUST": Quest, b"DIAL": Topic, b"INFO": TopicInfo}
+          b"QUST": Quest, b"DIAL": Topic, b"INFO": TopicInfo, b"PERK": Perk}
+SCRIPTED = {0x039F82: WICourierScript}  # Stock quests whose own script ours calls
 PRICED = {b"MISC", b"KEYM", b"WEAP", b"ARMO", b"INGR"}  # Their DATA begins with the price and the weight
 INDIRECT = {b"WRLD", b"NPC_", b"PACK", b"FLST", b"GLOB"}  # Stock forms that are needed because of another one
 ESSENTIAL, GROWS = 0x02, 0x80  # Flags of a person, whose level can follow the player's
@@ -59,15 +61,28 @@ WAYS = {(tag, number): way for tag, ways in PLACES.values() for way, number in w
 
 
 def compiled(names):
-    """Our scripts by name, compiled once for each state of the sources."""
-    digest = hashlib.sha256()
-    for path in sorted(SOURCES.glob("*.psc")):
-        digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
-    folder = BUILD / digest.hexdigest()[:16]
-    missing = [name for name in names if not (folder / f"{name}.pex").is_file()]
-    if missing:
-        build_scripts(missing, folder)
-    return {name: pex.read((folder / f"{name}.pex").read_bytes()) for name in names}
+    """Our scripts by name. Each is compiled once for each state of its own source and of those that it mentions, so
+    somebody who works on another script at the same time costs nobody else a minute."""
+    ours, found = {path.stem.lower(): path for path in SOURCES.glob("*.psc")}, {}
+    texts = {}
+
+    def needs(name, seen):
+        if name in ours and name not in seen:
+            seen.add(name)
+            texts.setdefault(name, ours[name].read_bytes())
+            for word in {word.lower() for word in re.findall(r"\w+", texts[name].decode("ascii"))} & ours.keys():
+                needs(word, seen)
+        return seen
+
+    for name in names:
+        digest = hashlib.sha256()
+        for other in sorted(needs(name.lower(), set())):
+            digest.update(other.encode() + b"\0" + texts[other] + b"\0")
+        folder = BUILD / f"{name}-{digest.hexdigest()[:12]}"
+        if not (folder / f"{name}.pex").is_file():
+            build_scripts([name], folder)
+        found[name] = pex.read((folder / f"{name}.pex").read_bytes())
+    return found
 
 
 def stock(path, named):
@@ -172,7 +187,7 @@ class World:
         if key not in self.forms:
             if file != "skyrim.esm":
                 raise ValueError(f"{file} has no form {number:06X}")
-            kind = SIMPLE.get(self.kinds.get(number)) or kind or Form
+            kind = SCRIPTED.get(number) or SIMPLE.get(self.kinds.get(number)) or kind or Form
             self.forms[key] = made = self.game.add(kind(f"stock {number:06X}"), number, file)
             made.weight = WEIGHTS.get(number)
             if isinstance(made, Actor):
@@ -194,7 +209,8 @@ class World:
         name += f" of {file}" if name in self.game.names else ""  # Two plugins can use the same number
         if record.kind == b"QUST":
             flags, priority = struct.unpack_from("<HB", record.first(b"DNAM"))
-            thing = Quest(name, bool(flags & 1), bool(flags & esp.ONCE))
+            kind = Quest if own else SCRIPTED.get(number, Quest)
+            thing = kind(name, bool(flags & 1), bool(flags & esp.ONCE))
             thing.priority = priority
         elif record.kind == b"MESG":
             thing = Message(name, record.text(b"DESC"),
@@ -351,13 +367,17 @@ class World:
         thing.asks = asks
 
     def _scripts(self, record):
-        """Yields (object, script). Scripts of a base object belong to each of its placed copies."""
+        """Yields (object, script). Scripts of a base object belong to each of its placed copies, and those of a book
+        to the copy that somebody holds in his hand."""
         payload = record.first(b"VMAD")
         if payload is None:
             return
         found, thing = esp.read_scripts(record.kind, payload), self.form(record.id)
         if record.kind in (b"ACTI", b"CONT", b"DOOR", b"NPC_"):
             owners = [row for row in self.forms.values() if isinstance(row, ObjectReference) and row.base is thing]
+        elif record.kind == b"BOOK":
+            name = f"{thing.name} in hand"
+            owners = [self.game.names.get(name) or self.game.add(ObjectReference(name, thing))]
         else:
             owners = [thing]
         yield from ((owner, row) for owner in owners for row in found.scripts)
@@ -381,7 +401,9 @@ class World:
             return [self.value(row, kind) for row in item]
         if isinstance(item, esp.AliasOf):
             return self.forms[(*self.key(item.quest), item.number)]
-        return self.form(item, kind) if isinstance(item, esp.Form) else item
+        if not isinstance(item, esp.Form):
+            return item
+        return self.form(item, kind) if item else None  # Zero is an empty place in a list
 
 
 def _calls(record):
@@ -428,14 +450,14 @@ def finish(game, seconds=100_000):
 
 def play(name, **options):
     """Run a live test with the simulated game in place of Skyrim. Returns its exit code and its log."""
-    test, logs = live.TESTS[name], []
+    test, logs = live.find(name), []
     scripts = compiled(test.scripts)
 
     def run(spec):
         game = world(spec.files, scripts, installed_game() / "Data" / "Skyrim.esm",
-                     **{**OPTIONS.get(name, {}), **options}).game
+                     **{**OPTIONS.get(name, {}), **test.simulated, **options}).game
         game.player.values["carryweight"] = 300.0
-        game.choices.extend(ANSWERS.get(name, ()))
+        game.choices.extend(ANSWERS.get(name, test.answers))
         lines = finish(game).get(spec.log.lower(), [])
         logs.append("\n".join(lines))
         done = bool(lines) and spec.sentinel in lines[-1].lower()
@@ -446,7 +468,7 @@ def play(name, **options):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("test", choices=live.TESTS)
+    parser.add_argument("test", choices=(*live.TESTS, *live.STORIES))
     parser.add_argument("--seed", type=int, help="let scripts take turns at random, repeatably")
     parser.add_argument("--pace", type=Fraction, default=0, metavar="SECONDS",
                         help="time that passes twice in every call to the engine, for example 1/60")

@@ -1420,7 +1420,8 @@ class InstalledTests(ScratchCase):
 class DetailTests(ScratchCase):
     def test_the_temporary_settings_file_holds_exactly_what_was_asked(self):
         extra = {"GENERAL": {"uGridsToLoad": 5, "bTest": True}, "Display": {"iLocation X": 0}}
-        logging = ("[Camera]\r\nbDisableAutoVanityMode=1\r\n"
+        logging = ("[Camera]\r\nbDisableAutoVanityMode=1\r\n[Interface]\r\nbShowTutorials=0\r\n"
+                   "[SaveGame]\r\nbDisplayMissingContentDialogue=0\r\n"
                    "[Papyrus]\r\nbEnableLogging=1\r\nbEnableTrace=1\r\nbLoadDebugInformation=1\r\n")
         comment, _, rest = session._custom_ini(battery(ini=extra, cell="SIRoom"), "SI_1").partition(b"\r\n")
         # Without this file the next game would open ordinary saves while the mod is away.

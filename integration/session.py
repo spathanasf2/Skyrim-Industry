@@ -218,11 +218,13 @@ def _custom_ini(session, saves):
     """SkyrimCustom.ini: where to begin and save, and what to log. The person normally has none.
 
     bActivateFromSave would begin from a save instead. The game froze on that on 25 December 2026.
-    Without the setting for the camera it circles around the player after two quiet minutes.
+    Without the setting for the camera it circles around the player after two quiet minutes. Help boxes lie over
+    the first menu of each kind, and a save that names a missing plugin asks a question that nobody answers.
     """
     rows = {"General": {"sLocalSavePath": saves + "\\", "sStartingCell": session.cell, "bAlwaysActive": 1,
                         "sIntroSequence": ""},
-            "Camera": {"bDisableAutoVanityMode": 1},
+            "Camera": {"bDisableAutoVanityMode": 1}, "Interface": {"bShowTutorials": 0},
+            "SaveGame": {"bDisplayMissingContentDialogue": 0},
             "Papyrus": {"bEnableLogging": 1, "bEnableTrace": 1, "bLoadDebugInformation": 1}}
     for title, extra in session.ini.items():
         # A second section of the same name would be ignored, so join them.

@@ -1,12 +1,18 @@
 # Current work | The second release: somebody took the wages
 
-**The second release is whole, and on 26 December 2026 Skyrim ran all of its parts together.** Ten towns lived twelve days without a difference to the rules, a save of the first release went on, and the robbery ran its course for 54 days. Seven claims failed. Their causes are repaired, and so is what six reviewers found. Of these repairs Skyrim has not seen any yet. [The guide](BRANCH.md) says what a player can do and how the town works.
+**The second release is whole, and on 26 December 2026 Skyrim ran all of its parts together.** Ten towns lived twelve days without a difference to the rules, a save of the first release went on, and the robbery ran its course for 54 days. Some claims failed. Their causes were repaired, and so was what six reviewers found. The repaired version has run there again the same morning, and it is installed and ready to play. [The guide](BRANCH.md) says what a player can do and how the town works.
 
 This page keeps three kinds of evidence apart: what was [simulated](#simulated), what was [read in the installed files](#read-in-the-installed-files) and what was [seen in the running game](#seen-in-the-running-game). What the game has not shown yet has [its own list](#not-seen-in-the-game-yet).
 
 ## Next action
 
-Run the sessions once more, because town script, people, conversations and the watch have changed since. They need Skyrim, but nobody at the keyboard. One at a time, in this order. [What they showed the first time](#seen-in-the-running-game) stands below.
+1. **The fabric comes first.** The town of this release is one chain, and a clockwork: the same theft on day 0, 4 or 8 gives exactly the same 28 dear days, and an untouched town stands still for ever. The owner wants many people, firms and towns whose choices move each other in ways that nobody can foresee. Four models of a whole province are being compared offline, and the winner decides [the order of the roadmap](ROADMAP.md).
+2. Somebody plays this release.
+3. The bank moves into a real house of the city, as a small release of its own.
+
+After a change to a script, a plan or a place, let Skyrim repeat the sessions. They need the game, but nobody at the keyboard. One at a time, in this order.
+
+On 26 December 2026 the repaired version held in `battery`, `takeover` and `days` without exception. `heist` kept one open claim of 33: Solveig is not in her bed within forty seconds after the clock has jumped to half past one. `errand` kept one of 57: the test copy of the dialogue window opened four conversations and lost the fifth. A person at the keyboard has carried wages, bought back a pickaxe, given food and traded in ordinary conversations. `tour` and `removed` held before the repairs, which did not touch what they look at.
 
 | Session | Minutes | What it shows | If it fails |
 | --- | ---: | --- | --- |

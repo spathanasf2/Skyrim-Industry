@@ -46,7 +46,8 @@
     "KeepPage": "SIClerkKeepText", "GonePage": "SIClerkGoneText", "TakingsPage": "SIClerkTakingsText",
     "SeenPage": "SIClerkSeenText", "ReturnedPage": "SIClerkReturnedText", "EnoughPage": "SIForemanEnoughText",
     "CaptainPaidPage": "SIForemanCaptainText", "ArmsPage": "SITrailArmsText",
-    "LittlePage": "SIClerkLittleText", "HousePage": "SIClerkHouseText", "BoxPage": "SIForemanBoxText",
+    "LittlePage": "SIClerkLittleText", "HousePage": "SIClerkHouseText",
+    "OwnerPage": "SIClerkOwnerText", "BoxPage": "SIForemanBoxText",
     "PitPage": "SIForemanPitText", "PickedPage": "SIForemanPickedText", "FullPage": "SIForemanFullText",
     "WaitsPage": "SIForemanWaitsText", "LostPage": "SIForemanLostText", "LatePage": "SIForemanLateText",
     "StrikePage": "SIForemanStrikeText", "PartPage": "SIForemanPartText", "BackPage": "SIForemanBackText",
@@ -149,6 +150,10 @@
      {"name": "SIAskHouse", "id": "B38", "who": ["Solveig"], "priority": 40,
       "says": "Why are there three coins on your sign?", "answers": [
       {"id": "B6E", "line": "of course", "end": "SIAnswer.Fragment_6", "_": "AskHouse"}]}]},
+    {"name": "SITalkOwner", "id": "1606", "topics": [
+     {"name": "SIAskOwner", "id": "1607", "who": ["Solveig"], "priority": 39,
+      "says": "Didn't Severio Pelagia live here?", "answers": [
+      {"id": "1608", "line": "of course", "end": "SIAnswer.Fragment_33", "_": "AskOwner"}]}]},
     {"name": "SITalkPay", "id": "B18", "topics": [
      {"name": "SIAskPay", "id": "B39", "who": ["Brokk"], "priority": 90,
       "says": "The bank sends me with your wages.", "answers": [

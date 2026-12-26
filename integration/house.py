@@ -30,10 +30,11 @@ IDS = {"SIHouseQuest": 0x1600}
 SETTINGS = 0x01, 0x20, 0x80  # A room, open to everybody, with the light of the sky, like the first rooms of the bank
 # The clerk, the runner and the guard, the two who come to the counter, and where each of them goes if a save has
 # caught him in the old rooms
-STAFF = {"Solveig": "ClerkSpot", "Sigga": "BenchSpot", "Skarde": "GuardPost", "Brokk": "VisitorSpot",
-         "Ketil": "VisitorSpot", "Deputy": "DeputyPost"}
+STAFF = {"Solveig": "ClerkSpot", "Sigga": "BenchSpot", "Skarde": "GuardPost", "Brokk": "LandingSpot",
+         "Ketil": "LandingSpot", "Deputy": "DeputyPost"}
 # Severio works on his farm, drinks with the hunters, sleeps and is at home. The sleep is ours, the rest the game's
 DAYS = "0FE2A9", "02C92D", "SIPackFarmBed", "02C92A"
+FARM_KEY = "0FE2B3"  # In the stock game only Nimriel has one, and the farmhouse is always locked
 BOX, NOT_THROUGH = "000021", 49  # An invisible shape, and the layer of those that people walk around
 
 
@@ -142,7 +143,7 @@ class House:
                 Staff=list(STAFF), Posts=list(STAFF.values()), Before="BankMark", Counter="VisitorSpot",
                 Notice="MovedSheet", Stands="Stands", Shell="Shell", Ruin="Ruin",
                 LeftBehind=list(self.plan["left behind"]), FarmChest="FarmChest", OldOwner="Severio",
-                FarmSpot="FarmSpot", Grave="Desk")],
+                FarmSpot="FarmSpot", FarmKey=FARM_KEY, Grave="Desk")],
             aliases=[Alias(0, "Severio", raw("Severio"), (
                 script("SIOldOwner", House="Room", Farm="Farm", Grave="Desk"),), ANYHOW,
                 tuple(raw(name) for name in DAYS))])

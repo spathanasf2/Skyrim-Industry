@@ -700,7 +700,7 @@ class Alias(Updates):
 class ReferenceAlias(Alias):
     """Events of the reference in it reach its scripts too."""
 
-    filters = ()
+    filters = packages = ()
 
     def __init__(self, name, quest, reference=None):
         super().__init__(name, quest)

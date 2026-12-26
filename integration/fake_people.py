@@ -187,12 +187,14 @@ class Actor(fake_forms.Actor):
     """The player or somebody who lives here.
 
     current is the package that runs, way the points still to go to as (cell, position), seat the thing in use, and
-    home the place in the plugin. What a stock person carries or does all day is unknown here: he has nothing and
-    stays. A test can set watches to False for somebody who looks the other way when something is stolen."""
+    home the place in the plugin. aliases hold him in a quest, whose packages come before his own while it runs. What a
+    stock person carries or does all day is unknown here: he has nothing and stays, unless a quest of ours sends him
+    somewhere. A test can set watches to False for somebody who looks the other way when something is stolen."""
 
     dead = gone_from_sight = still = arrived = told = seen = follower = False
     watches = True
     home = current = seat = hour = lived = died = left = None  # hour is that of his last choice
+    aliases = ()
     looks = 0  # The moment of play at which he looks again if the player is near
 
     def __init__(self, name, base=None, cell=None, values=(), level=1):
@@ -264,7 +266,8 @@ class Actor(fake_forms.Actor):
 
     def _choose(self, game):
         """The first package that fits. Whoever is not where it leads sets out, if he can."""
-        found = next((row for row in (*self.base.packages, *self.base.fallback) if row.fits(game, self)), None)
+        given = [row for one in self.aliases if one.reference is self and one.quest.running for row in one.packages]
+        found = next((row for row in (*given, *self.base.packages, *self.base.fallback) if row.fits(game, self)), None)
         if found is not self.current:
             before, self.current, self.arrived, self.seat = self.current, found, False, None
             if before:

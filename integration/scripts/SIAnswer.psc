@@ -133,3 +133,7 @@ EndFunction
 Function Fragment_32(ObjectReference akSpeakerRef)
     (GetOwningQuest() as SITalk).HearOfShelf()
 EndFunction
+
+Function Fragment_33(ObjectReference akSpeakerRef)
+    (GetOwningQuest() as SITalk).AskOwner()
+EndFunction

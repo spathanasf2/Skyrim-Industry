@@ -1,30 +1,48 @@
-# Current work | The second release: somebody took the wages
+# Current work | The second release in a house of its own
 
 **The second release is whole, and on 26 December 2026 Skyrim ran all of its parts together.** Ten towns lived twelve days without a difference to the rules, a save of the first release went on, and the robbery ran its course for 54 days. Some claims failed. Their causes were repaired, and so was what six reviewers found. The repaired version has run there again the same morning, and it is installed and ready to play. [The guide](BRANCH.md) says what a player can do and how the town works.
+
+**On top of it the bank has moved into a real house.** That is the next release. It is finished and proven offline, but Skyrim has only seen a trial of it. [The next action](#next-action) is to let Skyrim play it.
 
 This page keeps three kinds of evidence apart: what was [simulated](#simulated), what was [read in the installed files](#read-in-the-installed-files) and what was [seen in the running game](#seen-in-the-running-game). What the game has not shown yet has [its own list](#not-seen-in-the-game-yet).
 
 ## The bank's house
 
-**The bank has left the arch and lives in Severio Pelagia's house above the market.** It is built on top of the second release and has only been played offline so far. Everything that the second release does goes on in there: clerk, guard, runner and watchman, hours, locks, law, letter, errand and wages. [house.py](../integration/house.py) says what changes in the game for it, [house.json](../integration/house.json) where everything stands, and [SIHouse.psc](../integration/scripts/SIHouse.psc) how an older save moves in.
+**The bank has left the arch and lives in Severio Pelagia's house above the market.** Everything that the second release does goes on in there: clerk, guard, runner and watchman, hours, locks, law, letter, errand and wages. [house.py](../integration/house.py) says what changes in the game for it, [house.json](../integration/house.json) where everything stands, and [SIHouse.psc](../integration/scripts/SIHouse.psc) how an older save moves in.
 
 | Kind of evidence | What it says |
 | --- | --- |
 | Seen in the running game, 26 December 2026, sessions `severio`, `severio-moved`, `severio-siege` | A trial of the house on top of the first release. Doors, light, counters and gate are right, and somebody walked from the street to the counter, through the locked gate and to the office. A strongbox can be carried from room to room, and saves of the first release kept every coin. The battle for the city left the house standing, before and after the move. |
-| What went wrong there, and what has become of it | The strongbox looked the wrong way, because the game turns a thing only while somebody is near: now its mark looks again when he comes in. A visitor slid down the steps behind the door: he arrives on the landing now. Solveig stood at the door of her room and did not sleep: she had noticed the visitor, as in the first bank, where she got up again. Her place to sleep ends at the wall now, so she walks up to her bed in any case. Severio did not sleep: he has hours for it now, and a bed. The bedroom was dark: a candle stands beside the bed. |
-| Simulated | Saves of both earlier releases, from quiet days and after a robbery, by day and at night, from the counter, the vault, Severio's house and elsewhere. Every place, every heading and every property is that of a new game afterwards. 40 towns with business under way lived another six days with the old files and with the new ones, and no figure differed. The tests repeat that with five. 96 more moves, in which the scripts interrupted each other at random moments, ended the same. All live sessions hold in the rehearsal, with the house in place of the arch. |
-| Measured and drawn offline | From the street everybody finds his way to counter, office, bench, bed, strongbox and to every stop of the guard. The signs can be read from the street and from the market, by day and at night. |
+| What went wrong there, and what has become of it | The strongbox looked the wrong way, because the game turns a thing only while somebody is near: now its mark looks again when he comes in. A visitor slid down the steps behind the door: he arrives on the landing now. Solveig stood at the door of her room and did not sleep: she had noticed the visitor, as in the first bank, where she got up again. Her place to sleep ends at the wall now, so she walks up to her bed in any case. Severio did not sleep: he has a bed, hours and a key now. The bedroom was dark: a candle stands beside the bed. |
+| Found by three reviewers afterwards, without the game, and repaired | Severio's new bed had its open side at the wall, Sigga's bench looked at one, and his chest stood where Nimriel gets into her bed. The farmhouse is locked, and he had no key. Dead before the battle, he would have lain in the bank or at the farm for good. Saved together with the player in his house at night, he would have stayed in the locked bank. The sheet in the arch and the one in the hall were almost black. Nobody could say where Severio had gone. [The tests](../tests/test_integration_house.py) now ask for each of these. |
+| Simulated | Saves of both earlier releases, from quiet days and after a robbery, by day and at night, from the counter, the vault, Severio's house and elsewhere. Every place, every heading and every property is that of a new game afterwards. 40 towns with business under way lived another six days with the old files and with the new ones, and no figure differed. The tests repeat that with five. A save at every switching point of a move ended the same as the move itself. Severio works, drinks and sleeps by the clock. All live sessions hold in the rehearsal, with the house in place of the arch. |
+| Measured and drawn offline | From the street everybody finds his way to counter, office, bench, bed, strongbox and to every stop of the guard. The signs can be read from the street and from the market, by day and at night. The foreman's sheet in the hall is as bright as in the first bank. |
 
-**Only the game can tell** whether a save of the second release moves in as the simulated one does, whether the strongbox turns before anybody notices, whether Skarde walks his new round, whether Solveig lies down while nobody is there, and whether the new inner door locks together with the stock street door. Four new sessions ask all of this. Every one of them holds in the rehearsal, and their judges have been tried with broken builds and with wrong words in the log.
+**Only the game can tell** whether a save of the second release moves in as the simulated one does, whether the strongbox turns before anybody notices, whether Skarde walks his new round, whether Solveig and Severio lie down while nobody is there, whether the battle takes a dead man out of his grave and somebody carries him back, and whether the new inner door locks together with the stock street door. Four new sessions ask all of this. Every one of them holds in the rehearsal, and their judges have been tried with broken builds and with wrong words in the log.
+
+Writing them has found four mistakes offline. In `heist` the thief stood outside the walls of the house, because one place still belonged to the old vault. Now no session can put the player where the house has no floor without a test noticing. A strip of Solveig's bedroom counted as her place at the counter. A test about people who stay near their start still asked about the old rooms. And after one conversation that did not begin, `errand` never used its window again.
+
+## Next action
+
+1. **Skyrim plays the bank's house**, with the sessions below.
+2. Somebody installs the update and plays.
+3. **The fabric comes before any other release.** The present town is one chain, and a clockwork: the same theft on day 0, 4 or 8 gives exactly the same 28 dear days, and an untouched town stands still for ever. The owner wants many people, firms and towns whose choices move each other in ways that nobody can foresee. Four models of a whole province are being compared offline, and the winner decides [the order of the roadmap](ROADMAP.md).
+
+The sessions need the game, but nobody at the keyboard. Play them one at a time, in this order. **The first five protect every save, so nobody should install the house before all of them have held.** They take about twenty minutes. The others can follow at any time.
 
 | Session | Minutes | What it shows | If it fails |
 | --- | ---: | --- | --- |
+| `battery` | 4 | Ten towns of figures live twelve days, through a death and a loaded save. No figure differs from branch.py. | No release without it. Start with the first line that differs. |
 | `before` | 2 | Plays the second release from its package in `.local/releases/town-2` and saves three games in the middle of trouble. `moved` and `siege` need them and find them by themselves. | Those two refuse to start. |
 | `moved` | 5 | A robbed bank of the first release, a thief with loot and bounty in the old vault, and somebody with the wages in the closed bank at night. In each game people, strongbox, law, errand and every coin arrive in the house, and five more days equal the reference. | No release without it. |
-| `siege` | 4 | The battle for the city after the move, before the move and in an older game. House, door and strongbox stand, no ruin, no body. | No release without it. |
+| `siege` | 4 | The battle for the city after the move, before the move, and in an older game in which Severio is dead already. House, door and strongbox stand, no ruin, no body. | No release without it. |
+| `takeover` | 4 | A save of the first release goes on in the middle of a strike: account, coin, nine days and a second save. The new people and the letter appear, the old gate and sign are gone. Now Sigga has to be at her bench in time as well. | No release without it. |
 | `house` | 9 | A new game: door and locks from both sides, compass, signs, light, what the crosshair reaches through the bars, and the way of Ketil, Sigga, Brokk, Solveig, Skarde and Severio through their own days. 20 pictures. | A wrong place or hour: correct the plan. |
-
-Play them in this order. The first four and `takeover` protect every save, the others can follow at any time.
+| `heist` | 7 | Doors at eight, the guard's round, a theft seen and unseen, fine, jail, the coin that comes back, a dead guard, and the death of the man who takes his place. | The guard stands at two posts instead, as the game has already shown. |
+| `tour` | 6 | Every object is in its place, both doors work, and the compass shows bank and mine. One can travel to both. 30 pictures by day, in rain and at night. | Move it. Without marks on the compass the letter and the signs still lead to the bank. |
+| `errand` | 8 | Courier, letter and journal. The wages in full, in half and not at all, chosen in a real conversation. A hungry miner who is fed. | The same pages can open without a conversation. A person has already seen that the answers do their work. |
+| `days` | 15 | [The calendar](BRANCH.md#after-a-full-robbery) in the finished mod: who is where, what the pockets hold and what the real shop windows ask, with 20 pictures. | A wrong price: [shops.py](../integration/shops.py) says how to leave the prices alone. A wrong place: correct the plan. |
+| `removed` | 2 | The game goes on without the mod after a dear week. It begins with the last save of `takeover`. | The guide has to say so. |
 
 ```powershell
 python -B -m integration.live battery
@@ -32,6 +50,11 @@ python -B -m integration.live before
 python -B -m integration.live moved
 python -B -m integration.live siege
 python -B -m integration.live takeover
+```
+
+Now somebody can [install the update](BRANCH.md#update) and play.
+
+```powershell
 python -B -m integration.live house
 python -B -m integration.live heist
 python -B -m integration.live tour
@@ -40,39 +63,7 @@ python -B -m integration.live days
 python -B -m integration.live removed
 ```
 
-Writing them has found four mistakes offline. In `heist` the thief stood outside the walls of the house, because one place still belonged to the old vault. Now no session can put the player where the house has no floor without a test noticing. A strip of Solveig's bedroom counted as her place at the counter. A test about people who stay near their start still asked about the old rooms. And after one conversation that did not begin, `errand` never used its window again.
-
-## Next action
-
-1. **The fabric comes first.** The town of this release is one chain, and a clockwork: the same theft on day 0, 4 or 8 gives exactly the same 28 dear days, and an untouched town stands still for ever. The owner wants many people, firms and towns whose choices move each other in ways that nobody can foresee. Four models of a whole province are being compared offline, and the winner decides [the order of the roadmap](ROADMAP.md).
-2. Somebody plays this release.
-3. The bank moves into a real house of the city, as a small release of its own.
-
-After a change to a script, a plan or a place, let Skyrim repeat the sessions. They need the game, but nobody at the keyboard. One at a time, in this order.
-
-On 26 December 2026 the repaired version held in `battery`, `takeover` and `days` without exception. `heist` kept one open claim of 33: Solveig is not in her bed within forty seconds after the clock has jumped to half past one. `errand` kept one of 57: the test copy of the dialogue window opened four conversations and lost the fifth. A person at the keyboard has carried wages, bought back a pickaxe, given food and traded in ordinary conversations. `tour` and `removed` held before the repairs, which did not touch what they look at.
-
-| Session | Minutes | What it shows | If it fails |
-| --- | ---: | --- | --- |
-| `battery` | 4 | Ten towns of figures live twelve days, through a death and a loaded save. No figure differs from branch.py. | No release without it. Start with the first line that differs. |
-| `takeover` | 4 | A save of the first release goes on in the middle of a strike: account, coin, nine days and a second save. The new people and the letter appear, the old gate and sign are gone. Now Sigga has to be at her bench in time as well. | No release without it. |
-| `days` | 15 | [The calendar](BRANCH.md#after-a-full-robbery) in the finished mod: who is where, what the pockets hold and what the real shop windows ask, with 20 pictures. | A wrong price: [shops.py](../integration/shops.py) says how to leave the prices alone. A wrong place: correct the plan. |
-| `tour` | 6 | Every object is in its place, both doors work, and the compass shows bank and mine. One can travel to both. 30 pictures by day, in rain and at night. | Move it. Without marks on the compass the letter and the signs still lead to the bank. |
-| `heist` | 7 | Doors at eight, the guard's round, a theft seen and unseen, fine, jail, the coin that comes back, a dead guard, and the death of the man who takes his place. | The guard stands at two posts instead, as the game has already shown. |
-| `errand` | 8 | Courier, letter and journal. The wages in full, in half and not at all, chosen in a real conversation. A hungry miner who is fed. The first time no conversation opened. Now the script looks at the speaker, waits and tries again. | The same pages can open without a conversation. A person has already seen that the answers do their work. |
-| `removed` | 2 | The game goes on without the mod after a dear week. It begins with the last save of `takeover`. | The guide has to say so. |
-
-The first two take less than ten minutes and protect every save. After them somebody can [install the update](BRANCH.md#update) and play. The other five can follow at any time.
-
-```powershell
-python -B -m integration.live battery
-python -B -m integration.live takeover
-python -B -m integration.live days
-python -B -m integration.live tour
-python -B -m integration.live heist
-python -B -m integration.live errand
-python -B -m integration.live removed
-```
+After a change to a script, a plan or a place, let Skyrim repeat the sessions that look at it. On 26 December 2026 the repaired second release, still in the arch, held in `battery`, `takeover` and `days` without exception. `heist` kept one open claim of 33: Solveig is not in her bed within forty seconds after the clock has jumped to half past one. `errand` kept one of 57: the test copy of the dialogue window opened four conversations and lost the fifth. A person at the keyboard has carried wages, bought back a pickaxe, given food and traded in ordinary conversations. `tour` and `removed` held before the repairs, which did not touch what they look at.
 
 The PC has to be free, and Steam signed in to the account that owns Skyrim. Ask before the first run of a day, because the game window opens and takes the keyboard for a moment. The commands refuse to start if another game is running or the account is a different one. An installed copy of the mod may stay. After each run, `python -B -m integration.install --status` has to find it whole. `takeover` needs the package and the save of the first release that lie in the ignored `.local/releases/town-1`.
 

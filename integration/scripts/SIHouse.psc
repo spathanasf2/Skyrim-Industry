@@ -39,6 +39,8 @@ ObjectReference[] Property LeftBehind Auto
 ObjectReference Property FarmChest Auto
 Actor Property OldOwner Auto
 ObjectReference Property FarmSpot Auto
+Key Property FarmKey Auto
+{Of the farmhouse. It is locked, and in the stock game only Nimriel can open it. He keeps the one to his old house.}
 ObjectReference Property Grave Auto
 {Stands in a room that nobody can enter.}
 
@@ -59,9 +61,10 @@ EndEvent
 Function Move()
     Actor player = Game.GetPlayer()
     Bool within = player.GetParentCell() == House
+    ObjectReference visitor = player ; Or the mark to which he is led
     If Strongbox.GetParentCell() == OldBank
         Repairs += 1
-        Bring(player)
+        visitor = Bring(player)
     EndIf
     If Shell.IsDisabled() || !Ruin.IsDisabled()
         Repairs += 8
@@ -70,11 +73,11 @@ Function Move()
     EndIf
     If within ; By night the bank is closed, and he had better be outside
         Repairs += 4
+        visitor = Before
         If Watch.IsOpen()
-            player.MoveTo(Counter)
-        Else
-            player.MoveTo(Before)
+            visitor = Counter
         EndIf
+        player.MoveTo(visitor)
     EndIf
     Int i = 0
     While i < LeftBehind.Length
@@ -82,7 +85,9 @@ Function Move()
         i += 1
     EndWhile
     If !OldOwner.IsDead()
-        If !OldOwner.Is3DLoaded() ; Nobody sees him vanish. Otherwise he walks
+        OldOwner.AddItem(FarmKey, 1, True)
+        ; Nobody sees him vanish. Otherwise he walks. Is3DLoaded would not do, as SIPlace says
+        If !SIPlace.Near(OldOwner, visitor, 6000.0)
             Repairs += 32
             OldOwner.MoveTo(FarmSpot)
             OldOwner.EvaluatePackage()
@@ -96,8 +101,8 @@ Function Move()
 EndFunction
 
 ; Everything that belongs to the bank comes along, and everybody who is in there. Whoever has just robbed it keeps what
-; he has, and stands in the street with it.
-Function Bring(Actor player)
+; he has, and stands in the street with it. Returns where the player is then: the mark before the door, or himself.
+ObjectReference Function Bring(Actor player)
     Watch.Bank = House ; From now on hours, locks and bounty are about the new rooms
     Watch.BankDoor = InnerDoor
     Watch.Gate = Bars
@@ -108,9 +113,11 @@ Function Bring(Actor player)
         Kept[i].Fetch()
         i += 1
     EndWhile
+    ObjectReference visitor = player
     If player.GetParentCell() == OldBank
         Repairs += 2
-        player.MoveTo(Before)
+        visitor = Before
+        player.MoveTo(visitor)
     EndIf
     i = 0
     While i < Staff.Length
@@ -122,4 +129,5 @@ Function Bring(Actor player)
     EndWhile
     Notice.Enable()
     Watch.Round(True)
+    Return visitor
 EndFunction

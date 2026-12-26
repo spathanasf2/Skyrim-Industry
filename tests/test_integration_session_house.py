@@ -4,7 +4,7 @@ from fractions import Fraction
 import unittest
 from unittest.mock import patch
 
-from integration import esp, live, session_house
+from integration import esp, house, live, session_house
 from integration.session_heist import Round
 from integration.session_house import PEOPLE, STOPS, met
 from tests.test_integration_compile import creation_kit
@@ -15,6 +15,15 @@ from tests.whole_mod import altered, floor, other_words, play, without
 def wider(data):
     """The place of a package reaches further."""
     return data[:8] + esp.numbers("I", 170)
+
+
+def days_without(*packages):
+    """Severio's days without some of what the quest of the house has him do."""
+    def change(rows):
+        gone = [esp.numbers("I", rows[name].id if name in rows else int(name, 16)) for name in packages]
+        quest = rows["SIHouseQuest"]
+        quest.fields = [(tag, data) for tag, data in quest.fields if tag != b"ALPC" or data not in gone]
+    return change
 
 
 @unittest.skipUnless(creation_kit(), "needs the installed game and the Creation Kit")
@@ -40,6 +49,8 @@ class HouseTests(unittest.TestCase):
                 ("Sigga has no bench", loses("SISigga", "SIPackBench"), ["At seven Sigga", "Sigga comes"]),
                 ("Ketil forgets the coin", loses("SIKetil", "SIPackCoin"), ["At six Ketil"]),
                 ("Brokk does not ask", loses("SIBrokk", "SIPackAsk"), ["Brokk waits"]),
+                ("Severio never goes to bed", days_without("SIPackFarmBed"), ["And there he sleeps"]),
+                ("Severio stands still all day", days_without(*house.DAYS), ["By day Severio", "And there he sleeps"]),
                 ("the gate stays open", without(0x1627, b"VMAD"), ["Left open, it shuts"]),
                 ("anybody can pick the gate", altered(0x1627, b"XLOC", lambda data: b"\1" + data[1:]),
                  ["The strongroom is locked for adepts"]),
@@ -91,12 +102,22 @@ class HouseTests(unittest.TestCase):
                 (morning, elsewhere(morning, "Brokk", "0", "12800.0", "-5960.0"), "Brokk waits"),
                 (morning, elsewhere(morning, "Sigga", "1", "-312.0", "-66.0"), "Sigga comes"),
                 (morning, elsewhere(morning, "Solveig", "1", "-338.0", "262.0"), "Solveig gets up"),
-                ("house,owner,0,0,1", "house,owner,0,0,0", "Severio is at home"),
+                ("house,owner,alone,3,1", "house,owner,alone,3,0", "And he has the key"),
+                ("house,owner,alone,3,1,1", "house,owner,alone,3,1,0", "At five in the morning"),
                 ("house,done,2", "house,over,2", "The session")):
             with self.subTest(complaint, new=new[:80]):
                 failed = [title for title, held, _ in met(other_words(self.log, old, new)) if held is False]
                 self.assertEqual(len(failed), 1, failed)
                 self.assertTrue(failed[0].startswith(complaint), failed)
+
+    def test_severio_has_to_be_out_by_day_and_asleep_at_night(self):
+        """Each of these is asked more than once."""
+        for old, new, complaint in (("by day,0,1,0", "by day,0,1,1", "By day Severio"),
+                                    (",3,1,1,", ",1,1,1,", "And there he sleeps")):
+            log = self.log.lower()
+            self.assertGreater(log.count(old), 1)
+            failed = [title for title, held, _ in met(log.replace(old, new)) if held is False]
+            self.assertEqual([title[:len(complaint)] for title in failed], [complaint])
 
     def test_an_empty_log_fails_all_that_can_fail(self):
         claims = [(title, held) for title, held, _ in met("") if held is not None]

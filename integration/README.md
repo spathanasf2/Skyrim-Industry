@@ -53,7 +53,7 @@ Saves refer to a form by its number. A number never moves and is never used twic
 | E00 to E51 | The mine |
 | 1101 to 116B | The crew |
 | 1300 to 133C | The shops. 1303 is free |
-| 1600 to 1680 | The bank's house: the quest that moves in, marks, furniture, signs, Severio's things at his farm. 1605 to 160F, 1619 to 161F and 1681 to 16FF are free |
+| 1600 to 1680 | The bank's house: the quest that moves in, marks, furniture, signs, Severio's things at his farm. 1609 to 160F, 1619 to 161F and 1681 to 16FF are free |
 | A00000 and up | Pieces of the stock building, each at its own number moved up by A00000 |
 
 Kept for later releases: 1200 to 12FF for the second market, 1400 to 14FF for makers and masterworks, 1500 to 15FF for hard times, 1700 to 17FF for the broker, 1800 to 18FF for breweries and timber, E60 to E9F for the owned bank and F00 to F09 for a stash. Hard times also needs the value Variable08 of each person, and the market between x 24200 and 24630, y -7980 and -7550.
@@ -181,7 +181,7 @@ talk = speak_to(game, clerk)                     # talk.offers has the sentences
 talk.say("I'd like to see my account.", 7)       # Her answer opens the account book, and he presses button 7, "Leave"
 ```
 
-- **People** take the first package that fits the hour and the conditions. They look again at every full hour, every fifteen seconds near the player and a moment after `EvaluatePackage`. Their ways take time and lead through doors.
+- **People** take the first package that fits the hour and the conditions, those of a quest before their own. They look again at every full hour, every fifteen seconds near the player and a moment after `EvaluatePackage`. Their ways take time and lead through doors.
 - **Repeat a test with `unseen=0`, `1` and `math.inf`.** In Skyrim, people whom nobody saw walked on, stood still for a while or were at the goal at once.
 - **A sentence shows the quest's own copy of a figure**, as in Skyrim. What an answer does when it begins shows in the next list, and what it does at its end only in the one after that. `offers(game, person)` tells what somebody would talk about now, without a conversation.
 - **What nobody has seen yet is marked as assumed** at the top of both modules. What only a stock person does all day or carries is not looked up. He stays where he is unless a test moves him.
@@ -212,7 +212,7 @@ Each is one start of the game, and nobody has to touch the keyboard. Many save o
 - **House** spends a day and a night in the bank's house, in a new game. Everybody follows his own day, and it watches: the porter and the runner come and go, the guard makes his round, clerk and old owner go to bed, and two days later everybody comes to work. It tries doors and locks, asks the compass, measures the light, and reads from its pictures what the crosshair holds between the bars ([crosshair.py](crosshair.py)).
 - **Before** is the only one that plays an earlier release, with the package in `.local/releases/town-2`. It gets that game into trouble three times and saves it each time. **Moved** and **siege** go on with these saves and refuse to start without them. They find the newest ones by themselves.
 - **Moved** goes on in three older games, one after another in one start: a robbed bank of the first release, a thief with a price on his head, and somebody with the wages in his bag. It looks at where the move has brought everybody and everything, lets him pay or deliver, and follows the books for five more days.
-- **Siege** lets the battle for the city come after the move, before the move, and in an older game after the move. The bank has to stand and work each time.
+- **Siege** lets the battle for the city come after the move, before the move, and in an older game after the move and after Severio's death. The bank has to stand and work each time, and nobody may find his body in it.
 - **Heist** plays a thief before the law, and **errand** the letter, the wages and a hungry miner.
 - **Probe** asks the engine what its files could not settle: whether boxes in unvisited rooms can be counted, whether they keep their coin for thirty-five days, whether a jump in time reaches the timers, and whether a waiting script survives a save.
 

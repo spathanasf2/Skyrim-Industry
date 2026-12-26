@@ -67,6 +67,7 @@ Message Property ReturnedPage Auto
 Message Property TakingsPage Auto
 Message Property LittlePage Auto
 Message Property HousePage Auto
+Message Property OwnerPage Auto
 ; Brokk
 Message Property BoxPage Auto
 Message Property PitPage Auto
@@ -285,6 +286,10 @@ EndFunction
 
 Function AskHouse()
     HousePage.Show()
+EndFunction
+
+Function AskOwner()
+    OwnerPage.Show()
 EndFunction
 
 Function Repay()

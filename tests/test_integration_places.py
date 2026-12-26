@@ -38,6 +38,10 @@ SHEETS = {  # Each paper: the board behind it, and where its reader stands. The 
     "HoursPage": ("HoursSheet", STOPS["opening hours"]), "HallNoticePage": ("HallNotice", STOPS["notice"]),
     "MovedPage": ("MovedSheet", (24790, -5590, -3005.5)), "StreetNoticePage": ("MineNotice", STOPS["notice 2 reading"]),
     "MineSheetPage": ("MineSheet", STOPS["mine 2 the sheet"])}
+# The side from which people get onto a bench or into a bed, seen from the thing itself. Its mesh and its record say so,
+# and in the rooms of the game people can walk on this side and hardly ever on the other one
+WAYS_IN = {"02E6CF": (0, -1), "03B41E": (-1, 0), "03B420": (1, 0)}
+TABLE = 89.9  # The top of the round table behind the bank's door, measured in its mesh
 EYE, REACH = 120, 150  # Of somebody who stands there: how high above the floor, and how far he can use something
 
 
@@ -148,6 +152,14 @@ class PlanTests(unittest.TestCase):
                 front = max(dot(paper.z, corner) for corner in board.corners())
                 self.assertTrue(-2 < dot(paper.z, paper.at) - front < 1)
                 self.assertTrue(board.holds(paper.at, 1))
+
+    def test_sheets_in_the_dark_have_a_light_before_them(self):
+        """In the hall, and in the arch, where whoever knew the old door looks for it. Else both are nearly black."""
+        for page, light in (("HallNoticePage", "HallNoticeLight"), ("MovedPage", "MovedLight")):
+            at, lamp, reader = ROWS[page]["at"], ROWS[light]["at"], SHEETS[page][1]
+            self.assertLess(math.dist(at, lamp), 130, page)
+            self.assertGreater(dot([a - b for a, b in zip(lamp, at)], [a - b for a, b in zip(reader[:2], at)]), 0, page)
+            self.assertEqual(ROWS[light].get("follows"), ROWS[page].get("follows"), page)
 
     def test_sign_compass_and_sheet_give_the_bank_one_name(self):
         words, small = signpaint.front.__defaults__
@@ -284,7 +296,8 @@ class ShelfTests(unittest.TestCase):
 class GroundTests(unittest.TestCase):
     """The plans on the ground of the installed game."""
 
-    CITY, LAND, BANK = 0x01A26F, 0x00003C, 0x036ED5
+    CITY, LAND, BANK, FARM = 0x01A26F, 0x00003C, 0x036ED5, 0x0161EE
+    NIMRIEL = 0x0D593E  # Her bed at the farm
     STEP = 32  # Between the spots where the tests try to stand
     # What stands on or hangs from something else of ours. All else in the city was looked at in the running game
     HELD = {"MarketSign": ["MarketPost"], "RoadSign": ["RoadPost"], "Stack5": ["ForgeBox"], "Stack6": ["ForgeBox"],
@@ -296,10 +309,10 @@ class GroundTests(unittest.TestCase):
         """Reads the size of every mesh, the terrain around the mine, and where people walk there and in the city."""
         data = installed_game() / "Data"
         cls.builder = assembly.assemble(data)
-        cls.sizes, cls.heights, cls.walks, square = {}, {}, {cls.CITY: [], cls.LAND: []}, None
+        cls.sizes, cls.heights, cls.walks, square = {}, {}, {cls.CITY: [], cls.LAND: [], cls.FARM: []}, None
         near = {(x, y) for x in (2, 3) for y in (-3, -2, -1)}
         for item in iter_records([data / "Skyrim.esm"], {
-                b"STAT", b"MSTT", b"FURN", b"DOOR", b"WRLD", b"CELL", b"LAND", b"NAVM"}):
+                b"STAT", b"MSTT", b"FURN", b"CONT", b"DOOR", b"WRLD", b"CELL", b"LAND", b"NAVM"}):
             if item.kind == b"CELL":  # Its terrain and its walk maps follow
                 square = struct.unpack_from("<2i", item.fields[b"XCLC"][0]) if b"XCLC" in item.fields else None
             elif item.kind == b"NAVM":
@@ -307,6 +320,8 @@ class GroundTests(unittest.TestCase):
                     world, y, x = struct.unpack_from("<Ihh", payload, 8)
                     if world == cls.CITY or world == cls.LAND and (x, y) in near:
                         cls.walks[world].append(navmesh.decode(payload))
+                    elif struct.unpack_from("<II", payload, 8) == (0, cls.FARM):
+                        cls.walks[cls.FARM].append(navmesh.decode(payload))
             elif item.kind == b"LAND" and item.world_id == cls.LAND and square in near:
                 level, *steps = struct.unpack_from("<f1089b", item.fields[b"VHGT"][0])
                 for line in range(33):  # A point every 128 units. Each tells how far it is above the one before it
@@ -406,6 +421,38 @@ class GroundTests(unittest.TestCase):
                 with self.subTest(title, used=name):
                     middle = self.things[name].middle()
                     self.assertLess(min(math.dist(middle, (x, y, z + EYE)) for x, y, z in spots), REACH)
+
+    def test_people_get_into_every_bed_and_onto_every_bench(self):
+        """From the side that is open. Severio's bed once had this side at the wall, Sigga would have sat with her face
+        to one, and a chest stood on the only floor from which Nimriel gets into her bed."""
+        stock, _, _ = rehearse.stock(installed_game() / "Data" / "Skyrim.esm", {self.NIMRIEL})
+        beds = {name: self.builder.stock[name].fields for name in ("HouseBed",)}
+        beds["Nimriel's bed"] = {tag: [data] for row in stock.records if row.id == self.NIMRIEL
+                                 for tag, data in row.fields}
+        beds = {name: {"name": name, "form": f"{int.from_bytes(fields[b'NAME'][0], 'little'):06X}",
+                       "at": struct.unpack_from("<3f", fields[b"DATA"][0]),
+                       "turn": struct.unpack_from("<3f", fields[b"DATA"][0], 12)} for name, fields in beds.items()}
+        farm = [self.things[item["name"]] for item in HOME["farm"]]
+        for room, start, obstacles, rows in (
+                (self.BANK, ROWS["HouseDoor"]["arrive"][0], [], [*HOME["inside"], beds["HouseBed"]]),
+                (self.FARM, ROWS["FarmSpot"]["at"], farm, [*HOME["farm"], beds["Nimriel's bed"]])):
+            for item in (item for item in rows if item["form"] in WAYS_IN):
+                with self.subTest(item["name"]):
+                    thing, (east, north) = self.thing(item), WAYS_IN[item["form"]]
+                    places = [thing.into(spot) for spot in self.spots(
+                        room, start, 1500, [other for other in obstacles if other.name != item["name"]])]
+                    self.assertTrue(any(40 < x * east + y * north < 85 and abs(x * north) + abs(y * east) < 50
+                                        for x, y, _ in places))
+
+    def test_book_and_candle_lie_beside_each_other_on_the_round_table(self):
+        """They once hovered above it, with the plate inside the book."""
+        book, candle = self.things["GuestBook"], self.things["GuestCandle"]
+        for thing in (book, candle):
+            self.assertLess(abs(thing.at[2] - TABLE), 0.5, thing.name)
+        x, y, z = candle.at
+        edge = max(map(abs, (*candle.low[:2], *candle.high[:2])))
+        self.assertFalse([part for part in range(24) if book.holds(
+            (x + edge * math.cos(math.tau * part / 24), y + edge * math.sin(math.tau * part / 24), z + 1))])
 
     def test_whoever_comes_through_the_door_looks_away_from_it(self):
         for name, there, arrive in (("street", (23552, -6992), FRONT["arrive"]),

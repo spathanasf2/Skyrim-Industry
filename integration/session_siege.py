@@ -6,7 +6,7 @@
 new      a new game. The bank is in the house from the start, and then the battle comes
 before   a save of the second release, made by session_before.py. The battle is over, the house is a ruin, its owner
          lies dead in it, and the player stands where the locked strongroom is now. Then the bank moves in
-after    a save of the first release. The bank moves in, and then the battle comes
+after    a save of the first release. The bank moves in, somebody kills Severio, and then the battle comes
 
 The older games take the places of the saves that the game makes, as in session_moved.py. The last game makes a save of
 its own. The battle is not fought: the script switches the marks that its quest would switch, and kills Severio. While
@@ -129,6 +129,9 @@ def met(log):
         # Asked while the player is in the bank: the stock game switches him on when somebody enters the room he lies in
         yield (f"{about}: Severio is dead, and his body lies neither in the bank nor at his farm",
                dead == 1 and (hidden == 1 or room == farm == 0), words((dead, hidden, room, farm)))
+    dead, _, room, farm = numbers("body", "before the battle")[:4]
+    yield ("In the older game he was dead before the battle, and already neither in the bank nor at his farm",
+           (dead, room, farm) == (1, 0, 0), words((dead, room, farm)))
     yield "The next save was loaded too", found.get("again") == [["1"]], ""
     yield "The session reached its end", bool(found.get("done")), ""
     for title, shows in PICTURES.items():

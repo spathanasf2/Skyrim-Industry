@@ -205,6 +205,14 @@ Torhild Even-Hand came home from the Great War with the pay of a hundred men, an
 She went from farm to farm until every widow had her share. Three septims were left. Nobody could say whose.
 
 So she nailed them to her sign, and people asked her to keep their coin too. Every coin has an owner.""", ()),
+    "SIClerkOwnerText": (0x1605, """\
+Severio Pelagia's house
+
+He sold it to us. The farm below the city is his too, and he was tired of walking down to his own fields every \
+morning.
+
+So he moved out to Pelagia Farm, where Nimriel lives. What was left in his cupboard went with him. It is in a small \
+chest out there, by the beds.""", ()),
 
     # Brokk
     "SIForemanWaitsText": (0x86C, """\
@@ -446,9 +454,7 @@ Gildergate Bank
 We have moved. Take the stairs down to the market and turn right. Ours is the tall house above the street now, with \
 two lanterns at the door.
 
-Every coin has come along. I counted them there, and I counted them here.
-
-Solveig""", ()),
+Whatever lay in the strongbox has come along, and so has your account.""", ()),
     "SIShaftText": (0x891, """\
 Barred from the inside.
 

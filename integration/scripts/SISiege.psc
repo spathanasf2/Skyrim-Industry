@@ -3,8 +3,8 @@ Scriptname SISiege extends Quest
 
 Three games, and in each of them the battle comes at another time. In a new one it comes after the bank has moved in. In
 one of the second release it is over before the bank moves in, and the player has saved in Severio's house, where the
-locked strongroom is now. In one of the first release it comes right after the move. That one saves once more. The first
-two are followed by the next game in the way of SIMovedIn.
+locked strongroom is now. In one of the first release it comes right after the move, and somebody has killed Severio
+before. That one saves once more. The first two are followed by the next game in the way of SIMovedIn.
 
 The battle itself is not played. Its quest CWSiege switches one mark on and another one off, kills Severio and sends his
 body home, while the player is outside the city. This does the same. session_siege.py judges.}
@@ -64,6 +64,11 @@ Event OnUpdate()
         Until(0, 11.0)
         BattleOn.Enable()
         BattleOff.Disable()
+        If title == "after"
+            Mover.OldOwner.Kill()
+            Utility.Wait(7.0) ; Until SIOldOwner has looked. The battle kills him all the same and sends him home
+            Body("before the battle")
+        EndIf
         Mover.OldOwner.Kill()
         Mover.OldOwner.MoveToMyEditorLocation()
         Utility.Wait(7.0) ; Until SIOldOwner has looked

@@ -3,7 +3,7 @@ Scriptname SIHouseTest extends Quest
 
 By day the player comes up from the road and from the market, goes in through the door and looks at every room. Pictures
 tell what his crosshair can reach through the bars. In the evening he watches the porter and the runner come and go, and
-the guard on his round. At night he sees the old owner on his farm and the clerk on her way to bed. In between somebody
+the guard on his round. At night he sees the clerk on her way to bed and the old owner on his farm. Then somebody
 empties the strongbox, so two days later the foreman waits before the closed door, and at eight everybody comes to work.
 Nobody is told where to go. session_house.py judges.}
 
@@ -57,8 +57,8 @@ Event OnUpdate()
     Rooms()
     Bars()
     Evening()
-    Farm()
     Night()
+    Farm()
     Morning()
     Finish("house,done," + today)
 EndEvent
@@ -73,6 +73,7 @@ Function Street()
         clear.ForceActive(True)
     EndIf
     Say("house,mover," + Mover.Repairs + "," + (Mover.Done as Int))
+    Owner("by day")
     player.MoveTo(Post)
     Utility.Wait(4.0)
     Compass("before")
@@ -118,6 +119,7 @@ EndFunction
 ; runner goes to the inn at seven. The guard needs about two minutes for his round.
 Function Evening()
     Until(0, 17.9)
+    Owner("by day")
     TimeScale.SetValue(30.0)
     player.MoveTo(Mover.Counter)
     Look("the hall in the evening")
@@ -125,22 +127,6 @@ Function Evening()
     Watch("evening", 110.0) ; His way takes a minute
     Picture("Ketil at the counter")
     Watch("evening", 65.0)
-EndFunction
-
-; Half past eleven. Severio sleeps while nobody is there. He may get up again once he has noticed somebody.
-Function Farm()
-    Until(0, 23.5)
-    ObjectReference box = Branch.VaultBox
-    box.RemoveItem(Gold, box.GetItemCount(Gold), True, Loot)
-    Branch.Refresh()
-    Utility.Wait(8.0)
-    Actor who = Mover.OldOwner
-    Int before = who.GetSleepState()
-    player.MoveTo(Mover.FarmSpot)
-    Look("Severio's bed at the farm")
-    Int asleep = who.GetSleepState()
-    String row = before + "," + asleep + "," + ((who.GetParentCell() == Mover.FarmSpot.GetParentCell()) as Int)
-    Say("house,owner," + row + "," + Place(who) + "," + Place(HisBed))
 EndFunction
 
 ; From shortly before midnight. He belongs to the bank for this hour, or guard and clerk would only look after him.
@@ -159,6 +145,27 @@ Function Night()
     player.MoveTo(Away)
     player.RemoveFromFaction(Owners)
     today = 1 ; Midnight has gone by itself
+EndFunction
+
+; Five in the morning. Severio leaves the Drunken Huntsman at eleven and has a long way home, and his door is locked.
+; He sleeps while nobody is there. Once he has noticed somebody he may get up, so the first looks come at once and from
+; outside his room.
+Function Farm()
+    Until(1, 5.0)
+    ObjectReference box = Branch.VaultBox
+    box.RemoveItem(Gold, box.GetItemCount(Gold), True, Loot)
+    Branch.Refresh()
+    Utility.Wait(8.0)
+    Owner("alone")
+    player.MoveTo(HisBed, -282.0, 56.0)
+    Int i = 0
+    While i < 4
+        Owner("seen")
+        Utility.Wait(0.5)
+        i += 1
+    EndWhile
+    Look("Severio's bed at the farm")
+    Owner("seen")
 EndFunction
 
 ; Two days later, because by then the crew knows that there are no wages. He goes in right after the door has opened.
@@ -231,6 +238,14 @@ Function Use(String way, ObjectReference between)
         EndIf
         Utility.Wait(3.0)
     EndIf
+EndFunction
+
+; Whether Severio sleeps, whether he can open his door, and where he is: at home (1), and the place.
+Function Owner(String when)
+    Actor who = Mover.OldOwner
+    String row = when + "," + who.GetSleepState() + "," + who.GetItemCount(Mover.FarmKey)
+    row += "," + ((who.GetParentCell() == HisBed.GetParentCell()) as Int)
+    Say("house,owner," + row + "," + Place(who))
 EndFunction
 
 ; Both sides of the door: how strong its lock is, and whether it is locked.

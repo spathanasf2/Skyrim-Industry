@@ -83,7 +83,9 @@ The mod joins a new game or one in progress, and suits a beginner as well as a v
 
 Save, close Skyrim and run the same command again, or build the zip again and let your mod manager replace the old one. Your account, the coin in the boxes and whatever is going on in town go on. That is also true for the first release: people are at work now, and a courier has a letter for you.
 
-**The bank has moved.** In the first two releases it was in the arch between the market and the Gildergreen. Its strongbox, its people and everything that is going on there move into the house when you load your save, and a sheet in the arch says where. If you saved inside the old rooms, you stand before the new door. Whatever you had put down on the floor in there stays behind, so pick it up before the update. Severio Pelagia, to whom the house belonged, lives with Nimriel at Pelagia Farm now. What you had left in his cupboard or his sacks is in a chest there, beside his bed.
+**The bank has moved.** In the first two releases it was in the arch between the market and the Gildergreen. Its strongbox, its people and everything that is going on there move into the house when you load your save, and a sheet in the arch says where. If you saved inside the old rooms, you stand before the new door. The floor of those rooms stays behind, with whatever you had put down there and with everybody who has died there. So pick up your things and search the dead before the update.
+
+Severio Pelagia, to whom the house belonged, lives with Nimriel at Pelagia Farm now, and Solveig can tell you about it. What lay in his dresser or in his sacks is in a small chest there, near the beds. The farmhouse is locked and private, as his house was, so taking something out of that chest still counts as theft. Fetch your own things before the update. The two wardrobes have stayed in the bank, with everything in them.
 
 Keep a save from before the update, and never load a newer save with an older version. The installer refuses a version that would take something out of the saves of the installed one. If you want to go back all the same, remove the mod first.
 
@@ -91,14 +93,15 @@ Keep a save from before the update, and never load a newer save with an older ve
 
 Best remove the mod while an iron sword costs its usual price at Warmaiden's. Ulfberth then has nothing to complain about. If the courier has not found you yet, wait for him or look in at the bank once. Else he comes later with empty hands.
 
-1. Withdraw your coin, leave the bank, walk a few streets away and save. Close Skyrim.
-2. Take the mod out:
+1. Fetch what is yours: your coin from the bank, and what you had once left with Severio from the small chest at Pelagia Farm. Both go with the mod.
+2. Walk a few streets away from the bank and save after a quarter past eight in the evening. The bank is closed then, and Severio's house is private again, as in the stock game. By day it would stay open to everybody. Close Skyrim.
+3. Take the mod out:
 
    ```powershell
    python -B -m integration.install --remove
    ```
 
-3. Load that save. Skyrim says that something is missing. Go on without it and save again.
+4. Load that save. Skyrim says that something is missing. Go on without it and save again.
 
 What the stock game knows stays in your bag. The bank goes, with everything that is still in it, and so does whatever exists only in this mod, such as the letter.
 

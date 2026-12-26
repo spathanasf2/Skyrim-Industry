@@ -77,6 +77,8 @@ class RehearsalTests(unittest.TestCase):
                 ("siege,business,before next day,1,0,100,", "siege,business,before next day,1,1,100,",
                  f"{before}: the bank works a day later"),
                 ("siege,body,after,1,1,0,0", "siege,body,after,1,0,0,1", f"{after}: Severio is dead"),
+                ("siege,body,before the battle,1,1,0,0", "siege,body,before the battle,1,0,0,1",
+                 "In the older game he was dead"),
                 ("siege,again,1", "siege,again,0", "The next save"),
                 ("siege,done", "siege,over", "The session")):
             with self.subTest(complaint):

@@ -4,10 +4,10 @@
     python -B -m integration.rehearse house     the same in the simulated game
 
 Everybody follows his own day, and SIHouseTest only watches. At six Ketil comes from the smithy to the counter, at seven
-Sigga leaves for the inn, and Skarde goes his round. At midnight Solveig walks to her bed, and Severio sleeps on his
-farm. Somebody empties the strongbox. Two days later Brokk waits before the closed door, and at eight he, Sigga and
-Solveig come to work. The rest is the house itself: doors and locks, compass, signs, light, and what a thief can reach
-through the bars.
+Sigga leaves for the inn, and Skarde goes his round. At midnight Solveig walks to her bed. At five Severio sleeps on
+his farm, after a day in the fields and an evening in town. Somebody empties the strongbox. Two days later Brokk waits
+before the closed door, and at eight he, Sigga and Solveig come to work. The rest is the house itself: doors and locks,
+compass, signs, light, and what a thief can reach through the bars.
 
 No script knows what the crosshair holds. crosshair.py reads it from the pictures.
 
@@ -51,7 +51,7 @@ STOPS = {
     GATE: ((-194, 415, 69, 0), ""), CLOSE: ((-192, 415, 69, 0), ""), CAGE: ((-294, 420, 69, 35), ""),
     OPENED: ((-196, 472, 68, 3), "the strongbox under the crosshair, and red words"),
     "the hall in the evening": (HALL, "Skarde on his round, Sigga on her bench"),
-    "Severio's bed at the farm": ((-60, 0, 68, 90), "he lies in it, or stands beside it"),
+    "Severio's bed at the farm": ((-60, 0, 68, 90), "he lies in it, or has just got up"),
     "the door at night": (AT_THE_DOOR, "sign, door and steps can be seen in the light of the lanterns"),
     "the hall at night": (HALL, "nobody but Skarde and Solveig"),
     "Solveig in her bed": ((-500, 470, 69, 205), "a candle burns beside her"),
@@ -144,11 +144,17 @@ def met(log):
     state, beside, *spot = numbers("sleeps")[:4]
     yield ("Solveig, once somebody stands beside her bed", None,
            "sleeps on" if beside == 3 else f"gets up, her state is {beside:g}")
-    before, now, home, *spot = numbers("owner")[:9]
-    far = dist(spot[:2], spot[3:5])
-    yield ("Severio is at home on his farm at half past eleven at night, in his bed or beside it",
-           home == 1 and (max(before, now) >= 2 or far < 250),
-           f"his state is {before:g} while nobody is there and then {now:g}, {far:.0f} from the bed")
+    looks = [(row[0], *map(float, row[1:])) for row in found.get("owner", [])]
+    day, alone, night = ([look for look in looks if look[0] in when] for when in (
+        ("by day",), ("alone",), ("alone", "seen")))
+    yield ("By day Severio is out, so he has to come home through his locked door",
+           any(home == 0 for _, _, _, home, *_ in day), "; ".join(words(look[3:]) for look in day))
+    yield "And he has the key to it", bool(looks) and all(keys == 1 for _, _, keys, *_ in looks), ""
+    yield ("At five in the morning he is at home", bool(alone) and alone[0][3] == 1, "; ".join(
+        f"{words(look[3:])}, {dist(look[4:6], ROWS['FarmBed']['at'][:2]):.0f} from his bed" for look in alone))
+    states = [state for _, state, *_ in night]
+    yield ("And there he sleeps, at least until he notices somebody", any(state >= 2 for state in states),
+           f"his states are {words(states)}" + ("" if any(states) else ". Awake, however near to his bed he is"))
     yield "The session reached its end", found.get("done") == [["2"]], ""
     for title, shows in {**{title: shows for title, (_, shows) in STOPS.items() if shows}, **ALSO}.items():
         yield f"LOOK at {title}: {shows}", None, ""

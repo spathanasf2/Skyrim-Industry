@@ -246,6 +246,9 @@ class World:
                     held = self.form(struct.unpack("<I", data)[0], ObjectReference)
                     alias = ReferenceAlias(f"{thing.name} alias {number}", thing, held)
                     self.forms[(*self.key(record.id), number)] = thing.aliases[number] = self.game.add(alias)
+                elif tag == b"ALPC":
+                    alias.packages = *alias.packages, self.form(struct.unpack("<I", data)[0], Package)
+                    held.aliases = *(one for one in held.aliases if one is not alias), alias
         elif kind == b"CELL":
             thing.world = self.form(dict(record.groups)[esp.WORLD], WorldSpace) if esp.WORLD in dict(
                 record.groups) else None

@@ -158,10 +158,10 @@ Every live session can be rehearsed in the same way, for example with `python -B
 
 | Kind of evidence | What it says |
 | --- | --- |
-| Seen in the running game, 26 December 2026, session `rare-lists` | The dials work at every roll, in both directions and through a save. That plugin also changed 56 lists of plain gear. All 90 records of this one were in it, the same but for the names of our own lists. |
-| Read in the installed files | Behind the gates lies nothing but enchanted gear. With the dials at 0 every list is the stock one, byte for byte. |
-| Calculated from the finished plugin | A tenth is left in the chests of dungeons and at the smiths, about a fifth in all shops together. **What bandits and their chiefs wear does not change.** |
-| Simulated | 40 visits to Ulfberth in good, dear and very dear times, at levels 1 and 20, with and without it: the same prices, the same rack, no fault in the books. |
+| Seen in the running game, 26 December 2026, session `rare-lists` | The dials work at every roll, in both directions and through a save, for a player of level 1. That plugin also changed 56 lists of plain gear. All 90 records of this one were in it, the same but for the names of our own lists. |
+| Read in the installed files | Behind the gates lies nothing but enchanted gear without a story of its own. Only chests, shops, pockets and one machine in a puzzle draw from the lists. With the dials at 0 every list has the rows of the stock one, byte for byte. |
+| Calculated from the finished plugin | A tenth is left in the chests of Skyrim's own 202 dungeons and at its smiths, about a fifth in all shops together, and four tenths in the chests of the 39 dungeons that Solstheim and the other official extras bring. **What bandits and their chiefs wear does not change,** so a whole dungeon keeps about a third. Robes, staffs, amulets of the gods and pieces with a name are not counted and stay. |
+| Simulated | 120 visits to Ulfberth on a quiet day and at the highest price, at levels 1 and 20, with and without it: the same prices, the same rack, no fault in the books, and as many enchanted pieces as calculated. |
 
 ```powershell
 python -B -m unittest tests.test_integration_rare tests.test_integration_install
@@ -169,7 +169,7 @@ if ($LASTEXITCODE) { throw 'Tests failed' }
 python -B -m integration.rare
 ```
 
-The second command writes `build/branch/SIRare.zip` and installs nothing. Not seen in the game yet: the plugin in an older save, its removal from one, and the console commands that turn the dials. **Open:** whether plain gear of glass, ebony, daedric and dragon make should become rare as well. The tested plugin did that with one piece in ten, but no dial can switch it off, and it changes 56 more lists that other mods may want to change.
+The second command writes `build/branch/SIRare.zip` and installs nothing. Not seen in the game yet: this very plugin without those 56 lists, the plugin in an older save, its removal from one, a character of a higher level, and the console commands that turn the dials. **Open:** whether plain gear of glass, ebony, daedric and dragon make should become rare as well. The tested plugin did that with one piece in ten, but no dial can switch it off, and it changes 56 more lists that other mods may want to change.
 
 ## What Skyrim itself has shown
 

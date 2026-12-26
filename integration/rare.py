@@ -4,11 +4,12 @@
 
 Stock chests, shops and pockets hand out enchanted gear through a few dozen leveled lists. rare.json names them by
 number, with the rows that lead to nothing else. Where it names no rows, all of them do. Each such row now leads to a
-gate, a list of ours with the old goal as its only row. A gate gives nothing in as many percent of all cases as its dial
-says. The game asks the dial at every roll, so it can be turned at any time. At 0 every chance is that of the stock game.
+gate, a list of ours with the old goal as its only row. A gate gives nothing in as many percent of all cases as its
+dial says. The game asks the dial at every roll, so it can be turned at any time. At 0 every chance is the old one.
 
 rare.json also says how many rows each list has. The build stops if that is no longer so or if another official file has
-changed a list. Add new lists at its end, because the order gives the gates their numbers. docs/RARE.md is for players.
+changed a list. Add new lists at its end, because the order gives the gates their numbers. A list from which somebody is
+dressed or a quest takes its reward does not belong there, and a test looks for that. docs/RARE.md is for players.
 """
 
 import argparse

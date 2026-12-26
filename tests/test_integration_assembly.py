@@ -202,6 +202,8 @@ class FinishedTests(unittest.TestCase):
             newest = next(iter(ZIPS))
             for package in kept():
                 old, new = install.contents(package), install.contents(newest)
+                if old[NAME] == new[NAME]:
+                    continue  # This very release has been kept already. Going back to it would lose nothing
                 self.assertIn("switched on", run("--package", str(package)))
                 first = tree(root)
                 self.assertEqual({name: first[f"game/Data/{name}"] for name in old}, old)

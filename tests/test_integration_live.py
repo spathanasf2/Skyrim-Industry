@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from integration import live, session, session_days
+from integration.compile import SOURCES
 from integration.session import Result
 from integration.test_plugins import Workshop
 from tests.test_integration_branch_plugin import COMPILED, SITE, build, invented
@@ -156,6 +157,18 @@ class StoryTests(unittest.TestCase):
             (Path(folder) / "result.json").write_text(json.dumps({"lines": ["one,done"]}), encoding="utf-8")
             live.judge_again("one", folder)
         self.assertEqual(heard, ["one,done\nseen in pictures"] * 2)
+
+    def test_a_script_that_has_asked_for_a_save_goes_to_sleep_at_once(self):
+        """A later release does not have the scripts of a test. A call of such a script that is under way in the save
+        makes Skyrim forget all others that are, and what it was made on stays locked. That once stopped a session."""
+        found = 0
+        for path in Path(SOURCES).glob("*.psc"):
+            lines = [line.split(";")[0].strip() for line in path.read_text(encoding="utf-8").splitlines()]
+            for i, line in enumerate(lines):
+                if "Game.RequestSave()" in line:
+                    found += 1
+                    self.assertRegex(next(filter(None, lines[i + 1:])), r"^Utility\.Wait\(", path.name)
+        self.assertGreater(found, 4)
 
     def test_a_story_is_found_by_the_name_of_its_module(self):
         self.assertIs(live.find("days"), session_days.TEST)

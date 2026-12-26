@@ -2,7 +2,7 @@
 
 **The second release is whole, and on 26 December 2026 Skyrim ran all of its parts together.** Ten towns lived twelve days without a difference to the rules, a save of the first release went on, and the robbery ran its course for 54 days. Some claims failed. Their causes were repaired, and so was what six reviewers found. The repaired version has run there again the same morning, and it is installed and ready to play. [The guide](BRANCH.md) says what a player can do and how the town works.
 
-**On top of it the bank has moved into a real house.** That is the next release. It is finished and proven offline, but Skyrim has only seen a trial of it. [The next action](#next-action) is to let Skyrim play it.
+**On top of it the bank has moved into a real house.** That is the next release. In the afternoon of 26 December Skyrim played all eleven sessions with it. Seven held completely, and four showed faults. Their causes are repaired and proven offline. [The next action](#next-action) is to let Skyrim repeat those four.
 
 This page keeps three kinds of evidence apart: what was [simulated](#simulated), what was [read in the installed files](#read-in-the-installed-files) and what was [seen in the running game](#seen-in-the-running-game). What the game has not shown yet has [its own list](#not-seen-in-the-game-yet).
 
@@ -13,22 +13,36 @@ This page keeps three kinds of evidence apart: what was [simulated](#simulated),
 | Kind of evidence | What it says |
 | --- | --- |
 | Seen in the running game, 26 December 2026, sessions `severio`, `severio-moved`, `severio-siege` | A trial of the house on top of the first release. Doors, light, counters and gate are right, and somebody walked from the street to the counter, through the locked gate and to the office. A strongbox can be carried from room to room, and saves of the first release kept every coin. The battle for the city left the house standing, before and after the move. |
-| What went wrong there, and what has become of it | The strongbox looked the wrong way, because the game turns a thing only while somebody is near: now its mark looks again when he comes in. A visitor slid down the steps behind the door: he arrives on the landing now. Solveig stood at the door of her room and did not sleep: she had noticed the visitor, as in the first bank, where she got up again. Her place to sleep ends at the wall now, so she walks up to her bed in any case. Severio did not sleep: he has a bed, hours and a key now. The bedroom was dark: a candle stands beside the bed. |
-| Found by three reviewers afterwards, without the game, and repaired | Severio's new bed had its open side at the wall, Sigga's bench looked at one, and his chest stood where Nimriel gets into her bed. The farmhouse is locked, and he had no key. Dead before the battle, he would have lain in the bank or at the farm for good. Saved together with the player in his house at night, he would have stayed in the locked bank. The sheet in the arch and the one in the hall were almost black. Nobody could say where Severio had gone. [The tests](../tests/test_integration_house.py) now ask for each of these. |
-| Simulated | Saves of both earlier releases, from quiet days and after a robbery, by day and at night, from the counter, the vault, Severio's house and elsewhere. Every place, every heading and every property is that of a new game afterwards. 40 towns with business under way lived another six days with the old files and with the new ones, and no figure differed. The tests repeat that with five. A save at every switching point of a move ended the same as the move itself. Severio works, drinks and sleeps by the clock. All live sessions hold in the rehearsal, with the house in place of the arch. |
+| What went wrong there, and what has become of it | The strongbox looked the wrong way, because the game turns a thing only while somebody is near: now its mark looks again when he comes in. A visitor slid down the steps behind the door: he arrives on the landing now. The bedroom was dark: a candle stands beside the bed. |
+| Seen in the running game, the same afternoon, with the builds of commits 610768f and 876f76d | `battery`, `before`, `siege`, `takeover`, `errand`, `days` and `removed` held completely. In `moved` a save of the first release moved in, with every coin, and its five days equaled the reference. [Four faults](#what-the-afternoon-has-shown) showed in the others. |
+| Found by three reviewers afterwards, without the game, and repaired | Sigga's bench looked at a wall, and Severio's chest stood where Nimriel gets into her bed. The farmhouse is locked, and he had no key. Dead before the battle, he would have lain in the bank or at the farm for good. Saved together with the player in his house at night, he would have stayed in the locked bank. The sheet in the arch and the one in the hall were almost black. Nobody could say where Severio had gone. [The tests](../tests/test_integration_house.py) now ask for each of these. |
+| Simulated | Saves of both earlier releases, from quiet days and after a robbery, by day and at night, from the counter, the vault, Severio's house and elsewhere. Every place, every heading and every property is that of a new game afterwards. 40 towns with business under way lived another six days with the old files and with the new ones, and no figure differed. The tests repeat that with five. A save at every switching point of a move ended the same as the move itself. Severio works, drinks and comes home by the clock. All live sessions hold in the rehearsal, with the house in place of the arch. |
 | Measured and drawn offline | From the street everybody finds his way to counter, office, bench, bed, strongbox and to every stop of the guard. The signs can be read from the street and from the market, by day and at night. The foreman's sheet in the hall is as bright as in the first bank. |
 
-**Only the game can tell** whether a save of the second release moves in as the simulated one does, whether the strongbox turns before anybody notices, whether Skarde walks his new round, whether Solveig and Severio lie down while nobody is there, whether the battle takes a dead man out of his grave and somebody carries him back, and whether the new inner door locks together with the stock street door. Four new sessions ask all of this. Every one of them holds in the rehearsal, and their judges have been tried with broken builds and with wrong words in the log.
+**Only the game can tell** whether a save of the second release moves in as the simulated one does, whether the strongbox opens for somebody who stands beside it, whether Solveig reaches her bed every night, and who comes to work in the morning. The sessions below ask all of this. Every one of them holds in the rehearsal, and their judges have been tried with broken builds and with wrong words in the log.
+
+### What the afternoon has shown
+
+| Fault | Cause and repair |
+| --- | --- |
+| From outside the bars one could open the strongbox (house). | The crosshair goes through bars. The strongbox now asks its script, which opens it only for somebody who stands in the strongroom. All others read "You can't reach it from here." Tried in the simulated game from every place on the floor around it, standing, in a jump and from the top of the cage. |
+| `moved` stood still in the save `robbed`. | The script of `before` was in the middle of asking whether Sigga is dead when Skyrim saved, and the new release does not have that script. Skyrim gives up at such a call. It forgets all others that were under way and every timer, and Sigga stayed locked for ever, so the move waited for her. Read out of the save and in SkyrimSE.exe. A player's own save has no such call, unless he takes out another mod in the same step, and the guide says not to. `before` now sleeps while the game saves. |
+| Twice the game ended in Severio's farmhouse at five in the morning (house). | Both times less than a second after the first look at him, asleep in the bed that we had put there. **What exactly fails is not known.** Until somebody came in he stood 190 units away from that bed, and it was nearer to Nimriel's place than her own, so perhaps two people lay in it. The trial of the morning had no such trouble while he was awake. Bed and hours of sleep are gone, so he spends the night as the stock game's own package tells him to. |
+| In one of two nights Solveig stood still behind the door of her room, as in the trial (house). | The two wings of that door open into her way to the bed. The door is gone. |
+| Skarde's round had a stop out of order (house, heist). | No fault. On his way back from the street door he passes the counter in two seconds. The judges now count only stops of five seconds and more. |
+| Skarde did not stop the thief within 40 seconds (heist). | Most likely no fault. He stood still beside the gate, from where he looks into the hall, so it was Solveig who had seen the theft. The session now writes down who sees the thief, and lets him come out, as every thief has to. |
+| "The door leads out" ended 56 units further on (tour). | No fault. The player stood exactly in the direction in which he looks when he comes out, so most likely somebody came out behind him. In `house` he stood where he should, twice. |
+| At night both signs on the way were nearly black (tour). | The light at the market shone past its board, and the sign beside the street had none. Drawn offline, both boards are now three times as bright as before. |
 
 Writing them has found four mistakes offline. In `heist` the thief stood outside the walls of the house, because one place still belonged to the old vault. Now no session can put the player where the house has no floor without a test noticing. A strip of Solveig's bedroom counted as her place at the counter. A test about people who stay near their start still asked about the old rooms. And after one conversation that did not begin, `errand` never used its window again.
 
 ## Next action
 
-1. **Skyrim plays the bank's house**, with the sessions below.
+1. **Skyrim repeats `before`, `moved`, `house`, `heist` and `tour`**, in this order. That takes about half an hour. The saves of the old `before` stop `moved`, so it has to come first. Nobody should install the house before all five have held.
 2. Somebody installs the update and plays.
 3. **The fabric comes before any other release.** The present town is one chain, and a clockwork: the same theft on day 0, 4 or 8 gives exactly the same 28 dear days, and an untouched town stands still for ever. The owner wants many people, firms and towns whose choices move each other in ways that nobody can foresee. Four models of a whole province are being compared offline, and the winner decides [the order of the roadmap](ROADMAP.md).
 
-The sessions need the game, but nobody at the keyboard. Play them one at a time, in this order. **The first five protect every save, so nobody should install the house before all of them have held.** They take about twenty minutes. The others can follow at any time.
+These are all sessions. They need the game, but nobody at the keyboard. Play them one at a time, in this order. **The first five protect every save.** They take about twenty minutes. The others can follow at any time.
 
 | Session | Minutes | What it shows | If it fails |
 | --- | ---: | --- | --- |
@@ -37,7 +51,7 @@ The sessions need the game, but nobody at the keyboard. Play them one at a time,
 | `moved` | 5 | A robbed bank of the first release, a thief with loot and bounty in the old vault, and somebody with the wages in the closed bank at night. In each game people, strongbox, law, errand and every coin arrive in the house, and five more days equal the reference. | No release without it. |
 | `siege` | 4 | The battle for the city after the move, before the move, and in an older game in which Severio is dead already. House, door and strongbox stand, no ruin, no body. | No release without it. |
 | `takeover` | 4 | A save of the first release goes on in the middle of a strike: account, coin, nine days and a second save. The new people and the letter appear, the old gate and sign are gone. Now Sigga has to be at her bench in time as well. | No release without it. |
-| `house` | 9 | A new game: door and locks from both sides, compass, signs, light, what the crosshair reaches through the bars, and the way of Ketil, Sigga, Brokk, Solveig, Skarde and Severio through their own days. 20 pictures. | A wrong place or hour: correct the plan. |
+| `house` | 9 | A new game: door and locks from both sides, compass, signs, light, who can open the strongbox, a visit to Severio at night, and the way of Ketil, Sigga, Brokk, Solveig and Skarde through their own days. 21 pictures. | A wrong place or hour: correct the plan. If the game ends at the farm again, its last line tells where Severio and Nimriel are. |
 | `heist` | 7 | Doors at eight, the guard's round, a theft seen and unseen, fine, jail, the coin that comes back, a dead guard, and the death of the man who takes his place. | The guard stands at two posts instead, as the game has already shown. |
 | `tour` | 6 | Every object is in its place, both doors work, and the compass shows bank and mine. One can travel to both. 30 pictures by day, in rain and at night. | Move it. Without marks on the compass the letter and the signs still lead to the bank. |
 | `errand` | 8 | Courier, letter and journal. The wages in full, in half and not at all, chosen in a real conversation. A hungry miner who is fed. | The same pages can open without a conversation. A person has already seen that the answers do their work. |
@@ -202,7 +216,7 @@ if ($LASTEXITCODE) { throw 'Something is missing in the finished mod' }
 python -B branch.py 1370 --days 30
 ```
 
-On 26 December 2026 1,518 of 1,541 tests passed on a PC with the game, the Creation Kit and the packages of both earlier releases. 23 were skipped, 20 of them until [the older test counter is built](../integration/README.md#local-preparation).
+On 26 December 2026 1,567 of 1,590 tests passed on a PC with the game, the Creation Kit and the packages of both earlier releases. 23 were skipped, 20 of them until [the older test counter is built](../integration/README.md#local-preparation).
 
 Every live session can be rehearsed in the same way, for example with `python -B -m integration.rehearse days`. `python -B -m integration.live days --build` compiles and builds it without starting the game.
 
@@ -233,6 +247,8 @@ What the sessions taught about the engine. Later work should not have to find it
 
 - **Skyrim froze when a test session began from a save.** The setting `bActivateFromSave` left one of the game's own threads waiting for ever. A test now saves, lets the player die, and Skyrim loads that save by itself. This needs one start instead of two.
 - **Each call that waits for the engine costs one frame**, about 16 milliseconds, just as the rehearsals assume. A script that sleeps goes on one frame late, so a wait of 0.1 seconds takes 0.13. Only then do 195 moments in two logs agree with the rehearsals. The five seconds for which a visitor waits at a busy bank are therefore more than six.
+- **A script that a later release does not have has to be asleep when a test saves.** Otherwise Skyrim reads its call out of the save, does not find the script, and drops every other call that was under way, in every mod, with all timers. What such a call was made on stays locked. The log says "Failed to read function call/return message from save game".
+- **As long as `OnInit` of a script has not ended, nobody can read its properties.** Whoever asks waits.
 - **No key reaches the game while the PC is locked.** Unattended sessions therefore open windows, talk and trade by script.
 - **The view swings around the player after two quiet minutes.** Test sessions switch that off. No script can tilt the view up or down.
 - **Skyrim keeps one spelling for each word.** Compare its logs without regard to capitals.
@@ -240,6 +256,7 @@ What the sessions taught about the engine. Later work should not have to find it
 **People**
 
 - **Travel packages take people anywhere, a script's order does not.** `PathToReference` stopped after a few hundred units and never came back, also toward a mark on the walk map.
+- **The crosshair goes through bars, and so does a hand.** Whatever stands behind bars has to refuse by itself.
 - **A room needs a walk map.** Without one nobody enters it by himself or takes a step in it. With one a person finds every room, also up a ladder.
 - **People whom nobody sees walk in game time and can be late.** After a night's sleep of the player they are still on the road.
 - **The body of somebody in a quest alias stays and keeps its coin**, for a month in one session. So a script has to put it away.

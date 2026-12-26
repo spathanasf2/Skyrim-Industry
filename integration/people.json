@@ -51,7 +51,6 @@
   {"name": "SIPackCounter", "id": "C30", "template": "SandboxAndKeepEyeOn", "start": 8, "hours": 12, "values": {"place": ["near", "ClerkSpot", 90], "watch": ["the", "Player"], "watched": ["in_cell", "Room"], "pursuit": ["near", "ClerkSpot", 0], "eat": 0, "sleep": 0, "sit": 0}, "_": "Not further, because on one side is her own room and on the other one the customers stand"},
   {"name": "SIPackEvening", "id": "C38", "template": "Sandbox", "values": {"place": ["near", "ClerkSpot", 600], "sleep": 0, "wander": 1}},
   {"name": "SIPackSleep", "id": "C39", "template": "Sleep", "start": 0, "hours": 8, "values": {"place": ["near", "BedSpot", 150], "lock": 0, "warn": 0}, "_": "Behind the wall is the counter, so not further"},
-  {"name": "SIPackFarmBed", "id": "1680", "template": "Sleep", "start": 23, "hours": 8, "values": {"place": ["near", "FarmBed", 200], "lock": 0, "warn": 0}, "_": "Severio's, through the quest of the house. His own leads to the bed that Solveig has now"},
   {"name": "SIPackBench", "id": "C31", "template": "Sandbox", "start": 8, "hours": 11, "values": {"place": ["near", "BenchSpot", 140], "eat": 0, "sleep": 0, "idles": 0, "special": 0, "energy": 10}},
   {"name": "SIPackInn", "id": "C35", "template": "Sandbox", "values": {"place": ["near", "0DDDC9", 600]}},
   {"name": "SIPackForeman", "id": "C32", "template": "Sandbox", "start": 7, "hours": 11, "values": {"place": ["near", "MineDesk", 150], "eat": 0, "sleep": 0}},

@@ -40,7 +40,7 @@ SHEETS = {  # Each paper: the board behind it, and where its reader stands. The 
     "MineSheetPage": ("MineSheet", STOPS["mine 2 the sheet"])}
 # The side from which people get onto a bench or into a bed, seen from the thing itself. Its mesh and its record say so,
 # and in the rooms of the game people can walk on this side and hardly ever on the other one
-WAYS_IN = {"02E6CF": (0, -1), "03B41E": (-1, 0), "03B420": (1, 0)}
+WAYS_IN = {"02E6CF": (0, -1), "03B41E": (-1, 0)}
 TABLE = 89.9  # The top of the round table behind the bank's door, measured in its mesh
 EYE, REACH = 120, 150  # Of somebody who stands there: how high above the floor, and how far he can use something
 
@@ -115,12 +115,6 @@ class PlanTests(unittest.TestCase):
             self.assertEqual(gate[key], front[key])
         self.assertEqual((gate["lock"], door["lock"], gate["owner"], door["owner"]), (50, 50, "SIBankers", "SIBankers"))
 
-    def test_nobody_reaches_the_strongbox_through_the_bars(self):
-        """From outside one can use what is closer than 150 to one's eye, but the bars are in the way of a hand."""
-        x, y, _ = ROWS["VaultBox"]["at"]
-        west, south, _ = ROWS["CageFront"]["at"]
-        self.assertTrue(west + 60 < x < west + 260 - 60 and south + 60 < y)
-
     def test_a_room_in_which_the_bank_began_keeps_nothing_that_belongs_to_the_town(self):
         """Its boxes and books are in the house. Its doors lead there, so nobody is locked in."""
         old = {item["name"]: item for item in SITE_PLAN["inside"]}
@@ -160,6 +154,20 @@ class PlanTests(unittest.TestCase):
             self.assertLess(math.dist(at, lamp), 130, page)
             self.assertGreater(dot([a - b for a, b in zip(lamp, at)], [a - b for a, b in zip(reader[:2], at)]), 0, page)
             self.assertEqual(ROWS[light].get("follows"), ROWS[page].get("follows"), page)
+
+    def test_the_signs_on_the_way_have_a_light_straight_before_their_boards(self):
+        """On the side from which people come. At night both were nearly black: one light shone past its board, and the
+        other sign had none."""
+        for sign, light, viewer in (("RoadSign", "RoadLight", "bank 1 from the street"),
+                                    ("MarketSign", "MarketLight", "bank 2 from the market")):
+            with self.subTest(sign):
+                board = Thing(ROWS[sign])
+                middle = board.out((0, 49, -50))  # It hangs beside the post, below the beam
+                ways = [[a - b for a, b in zip(there, middle)] for there in (ROWS[light]["at"], STOPS[viewer])]
+                lamp, eye = (dot(board.x, way) / math.hypot(*way) for way in ways)
+                self.assertGreater(lamp * math.copysign(1, eye), 0.6)
+                self.assertLess(math.hypot(*ways[0]), 100)  # Half of its reach
+                self.assertLess(math.dist(ROWS[light]["at"], ROWS[light.replace("Light", "Lantern")]["at"]), 110)
 
     def test_sign_compass_and_sheet_give_the_bank_one_name(self):
         words, small = signpaint.front.__defaults__
@@ -423,8 +431,8 @@ class GroundTests(unittest.TestCase):
                     self.assertLess(min(math.dist(middle, (x, y, z + EYE)) for x, y, z in spots), REACH)
 
     def test_people_get_into_every_bed_and_onto_every_bench(self):
-        """From the side that is open. Severio's bed once had this side at the wall, Sigga would have sat with her face
-        to one, and a chest stood on the only floor from which Nimriel gets into her bed."""
+        """From the side that is open. Sigga would once have sat with her face to a wall, and a chest stood on the only
+        floor from which Nimriel gets into her bed."""
         stock, _, _ = rehearse.stock(installed_game() / "Data" / "Skyrim.esm", {self.NIMRIEL})
         beds = {name: self.builder.stock[name].fields for name in ("HouseBed",)}
         beds["Nimriel's bed"] = {tag: [data] for row in stock.records if row.id == self.NIMRIEL

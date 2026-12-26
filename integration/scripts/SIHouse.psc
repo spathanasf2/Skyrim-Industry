@@ -62,6 +62,7 @@ Function Move()
     Actor player = Game.GetPlayer()
     Bool within = player.GetParentCell() == House
     ObjectReference visitor = player ; Or the mark to which he is led
+    Strongbox.BlockActivation() ; SIOwned on it says why
     If Strongbox.GetParentCell() == OldBank
         Repairs += 1
         visitor = Bring(player)

@@ -13,7 +13,9 @@ does not walk, two guards who stand still can take turns instead. That has worke
 """
 
 from fractions import Fraction
+from itertools import groupby
 import math
+from operator import itemgetter
 
 from integration import branch_plugin, esp, fake_forms, fake_game, fake_people, fake_talk, journal, live, session_days
 from integration.test_plugins import CLOCK, KINDS
@@ -32,6 +34,7 @@ STOCK = {"Hold": (0x0267EA, b"FACT"), "Gold": (0x00000F, b"MISC"), "Errands": (0
 DOOR = {"evening": (19.4, 19.8, 0), "closing time": (20.19, 20.35, 1), "before eight": (7.6, 7.9, 1),
         "opening time": (7.88, 8.02, 0)}
 BEDROOM = -415  # Whoever is west of this in the house is in Solveig's room. The wall fills the next 65 units
+STAYS = 5  # Seconds. On his way from the street door back to the gate the guard passes the counter in two
 POST = 150  # Units. The watchman's own place is 133 away from the first stop
 PICTURES = {
     "closing time": "Skarde somewhere on his round",
@@ -78,10 +81,7 @@ def met(log):
     yield ("What comes of staying for 25 seconds more", None,
            f"a bounty of {bounty:g}, and the guard is {far:.0f} units away{', talking' * (talks == 1)}")
     yield "The locked door lets him out and stays locked", numbers(2, "leaves") == [0, 1], ""
-    stops = [int(row[0]) for row in found.get("round", ()) if row[0] != "-1"]
-    yield ("Skarde walks from the gate to the counter, from there to the street door, and so on",
-           set(stops) == set(range(len(STOPS))) and all(b == (a + 1) % len(STOPS) for a, b in zip(stops, stops[1:])),
-           ", ".join(f"{row[0]} after {float(row[1]):.0f} s" for row in found.get("round", ())))
+    yield goes_round([(None if row[0] == "-1" else int(row[0]), float(row[1])) for row in found.get("round", ())])
     before, state, seconds, *spot = numbers(6, "sleeps")
     yield "Solveig is in her room at night", spot[0] < BEDROOM, f"{spot[0]:.0f} {spot[1]:.0f}"
     yield ("She sleeps, or she has noticed that somebody is there", None,  # house looks at somebody who may be there
@@ -97,8 +97,11 @@ def met(log):
             yield "night: so it costs nothing", bounty == 0, f"{bounty:g}"
         else:
             yield f"{title}: a witness makes it half of that", waited >= 0 and bounty == booked // 2, f"{bounty:g}"
-    talks, seconds, far = numbers(3, "caught")
-    yield "Skarde stops the thief", talks == 1, f"after {seconds:.0f} seconds, {far:.0f} units away"
+    yield ("Who sees the thief when he has just taken it, Skarde and Solveig", None,
+           " ".join(f"{sees:g}" for sees in numbers(2, "knows")))
+    talks, seconds, far, outside = numbers(4, "caught")
+    yield ("Skarde stops the thief, at the latest when he comes out of the strongroom", talks == 1,
+           f"{'outside' if outside == 1 else 'in there'} after {seconds:.0f} seconds, {far:.0f} units away")
     paid, left, asked = numbers(3, "fine")
     yield ("The fine is the bounty, and that is at least what the theft has cost",
            paid == asked >= numbers(6, "theft", "day")[1] and left == 0, f"{paid:g} of {asked:g}")
@@ -122,6 +125,19 @@ def met(log):
     yield "The session reached its end", bool(found.get("done")), ""
     for title, shows in PICTURES.items():
         yield f"LOOK at {title}: {shows}", None, ""
+
+
+def goes_round(steps):
+    """The claim about the round of the guard. steps are (stop or None, seconds) of each look at him, or of each change.
+    What he only passes is no stop. How long he stays at the last one nobody has seen."""
+    begun = [(stop, next(rows)[1]) for stop, rows in groupby(steps, key=itemgetter(0))]
+    ended = [since for _, since in begun[1:]] + [seconds for _, seconds in steps[-1:]]
+    stops = [stop for (stop, since), end in zip(begun, ended) if stop is not None and end - since >= STAYS]
+    stops = [stop for stop, _ in groupby(stops)]
+    return ("Skarde walks from the gate to the counter, from there to the street door, and so on",
+            set(stops) == set(range(len(STOPS))) and all(b == (a + 1) % len(STOPS) for a, b in zip(stops, stops[1:])),
+            f"{stops} out of " + ", ".join(f"{'way' if stop is None else stop} {end - since:.0f} s"
+                                           for (stop, since), end in zip(begun, ended)))
 
 
 def judge(log):

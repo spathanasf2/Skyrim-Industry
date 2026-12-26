@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 from branch import COIN
-from integration import esp, journal, law, rehearse, session, takeover
+from integration import assembly, esp, journal, law, rehearse, session, takeover
 from integration.branch_plugin import IDS, NAME, SCRIPTS, Builder
 from integration.compile import SOURCES, build_scripts
 from integration.esp import numbers
@@ -22,7 +22,7 @@ from tests.test_integration_branch_plugin import SITE, invented, row
 from tests.test_integration_compile import creation_kit
 from tests.test_integration_esp import needed
 from tests.test_integration_test_plugins import Contents
-from tests.whole_mod import finished, world
+from tests.whole_mod import finished, floor, world
 
 
 def plan(change=lambda guard, clerk, site: None):
@@ -81,8 +81,9 @@ class RecordTests(unittest.TestCase):
             self.builder.raw(name) for name in ("VaultBox", "MineBox", "ForgeBox", "PitBox")])
         for slot, form in enumerate(watch["Boxes"]):
             (script,) = esp.read_scripts(b"REFR", self.found.rows[form].first(b"VMAD")).scripts
+            gate = {} if slot else {"Gate": self.builder.raw("CageGate")}  # Only one of them stands behind bars
             self.assertEqual((script.name, script.properties),
-                             ("SIOwned", {"Watch": self.builder.raw("SIWatchQuest"), "Slot": slot}))
+                             ("SIOwned", {"Watch": self.builder.raw("SIWatchQuest"), "Slot": slot, **gate}))
         self.assertIn("SIWatchQuest", self.found.starts)
 
     def test_a_watchman_with_a_key_waits_out_of_sight(self):
@@ -540,6 +541,36 @@ class TheftTests(unittest.TestCase):
                     self.assertEqual(bank.faults(), [])
                     self.assertEqual(bank.game.notices, [] if unseen else [  # The game itself has told of one
                         f"{bank.bounty - 1} bounty added to Whiterun"])
+
+    def test_the_strongbox_opens_only_for_somebody_in_the_strongroom(self):
+        """The crosshair of the running game went through the bars. Tried from every place on the floor around it,
+        standing or crouching, in a jump, and from the top of the cage, whether the gate is shut or open."""
+        bank = Bank(3)
+        box, gate, helper = bank.place("VaultBox"), bank.place("Gate"), bank.person("Hallbera")
+        home = {row["name"]: row["at"] for row in assembly.plan("house.json")["inside"]}
+        west, east, south = home["CageWest"][0], home["CageEast"][0], home["CageFront"][1]
+        around = [(x, y, floor(x, y)) for x in range(-560, 180, 20) for y in range(300, 640, 20)
+                  if floor(x, y) is not None]
+        tried = Counter()
+        for opened in (False, True):
+            gate.opened, gate.locked = opened, not opened
+            for x, y, ground in around:
+                for up in (0, 40, 80, 260):
+                    inside = west < x < east and y > south and up < 260
+                    bank.player.arrive(bank.game, box.cell, (x, y, ground + up))
+                    told = len(bank.game.notices)
+                    box.Activate(bank.game, bank.player)
+                    bank.game.settle()
+                    self.assertEqual((bank.game.in_menu(), len(bank.game.notices) - told), (inside, not inside),
+                                     (x, y, up, opened))
+                    bank.game.menu_until = bank.game.clocks["real"]  # He closes the window
+                    tried[inside] += 1
+        self.assertGreater(min(tried.values()), 100)
+        bank.game.notices.clear()
+        helper.arrive(bank.game, box.cell, (-192, 420, 68))
+        box.Activate(bank.game, helper)
+        bank.game.settle()
+        self.assertEqual(bank.game.notices, [])  # The words are for the player only
 
     def test_owners_take_what_is_theirs(self):
         bank = Bank(3)

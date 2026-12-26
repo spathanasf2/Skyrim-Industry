@@ -26,6 +26,7 @@ PLUGINS = (NAME, HEAVY_COIN, "SITour.esp")
 PAGES = ("AccountBook", "OrderBook", "MineNotice", "HoursSheet", "MineSheet", "MineDoor")  # What it can open at its end
 COURIER, LETTER = 0x039F82, 0x861
 SLACK = 40  # Units. The player settles on the floor, and loose objects can sag a little
+PUSHED = 100  # Once he stood 56 units further on, exactly where he looked. Somebody had come out behind him
 UNEVEN, ARRIVED = 100, 90  # The same for his height, because the ground is no floor, and for the end of a journey
 
 CITY, BANK, LAND = range(3)  # Rooms with coordinates of their own
@@ -137,9 +138,9 @@ def met(log):
     yield ("The optional plugin gives coin its weight", abs(coin - 1000 * COIN_WEIGHT) < 1,
            f"a thousand weigh {coin:g}")
     # A door sends its user to the place that belongs to the other door
-    for way, door, inside in (("in", route.rows["HouseDoor"], 1), ("out", route.street, 0)):
+    for way, door, inside, slack in (("in", route.rows["HouseDoor"], 1, SLACK), ("out", route.street, 0, PUSHED)):
         there, *at = (found.get(way) or [[-1, 0, 0, 0]])[0]
-        yield f"The door leads {way}", there == inside and dist(at, door["arrive"][0]) < SLACK, words(at)
+        yield f"The door leads {way}", there == inside and dist(at, door["arrive"][0]) < slack, words(at)
     locked, state = (found.get("gate") or [[0, 0]])[0]
     yield ("The strongroom shuts and locks itself after a visit", bool(locked) and state not in (1, 2),
            f"locked {locked:g}, open state {state:g}")

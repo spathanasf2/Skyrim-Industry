@@ -669,8 +669,19 @@ class Events(World):
         self.assertEqual(self.heard(), [f"Ear OnActivate {who}"] * 2)
         self.assertTrue(self.ask(self.lever, "Activate", self.player, True))
         self.assertEqual(self.heard(), [])
-        self.refused("what activating Box .* does is not simulated", self.box, "Activate", self.player)
+        coin = self.game.add(ObjectReference("Coin", self.gold, self.room))
+        self.refused("what activating Coin .* does is not simulated", coin, "Activate", self.player)
         self.refused("nobody activates Lever", self.lever, "Activate", None)
+
+    def test_a_box_shows_the_player_what_is_in_it_unless_it_is_blocked(self):
+        for who, blocked, by_script, opens in (
+                (self.other, False, False, False), (self.player, True, False, False), (self.player, True, True, True),
+                (self.player, False, False, True)):
+            with self.subTest(who, blocked=blocked, by_script=by_script):
+                self.ask(self.box, "BlockActivation", blocked)
+                self.ask(self.box, "Activate", who, by_script)
+                self.assertEqual(self.game.in_menu(), opens)
+                self.game.menu_until = self.game.clocks["real"]
 
     def test_filters_let_only_their_items_through(self):
         bread, cheese, sword = (self.game.add(MiscObject(name)) for name in ("Bread", "Cheese", "Sword"))

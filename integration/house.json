@@ -66,7 +66,9 @@
   {"name": "RoadSign", "id": "1658", "form": "SIBankSign", "at": [22790, -7503.3, -3359.2], "turn": [0, 0, 3.1416]},
   {"name": "FrontLight", "id": "1659", "form": "08278A", "at": [23527.6, -7134.8, -3030.0], "turn": [0, 0, 0], "radius": -252, "fade": -0.2, "daylight": "08282B"},
   {"name": "MarketLantern", "id": "165A", "form": "02D847", "at": [24096, -7506, -3408.0], "turn": [0, 0, 0.7]},
-  {"name": "MarketLight", "id": "165B", "form": "03611F", "at": [24105, -7565, -3343], "turn": [0, 0, 0]},
+  {"name": "MarketLight", "id": "165B", "form": "03611F", "at": [24129, -7439, -3343], "turn": [0, 0, 0], "radius": 0, "fade": 0.9, "_": "Straight before the board, on the side of the market. From beside the post it shone past it"},
+  {"name": "RoadLantern", "id": "1666", "form": "02D847", "at": [22766, -7520, -3513.7], "turn": [0, 0, 0.7]},
+  {"name": "RoadLight", "id": "1667", "form": "03611F", "at": [22733, -7552, -3463], "turn": [0, 0, 0], "radius": 0, "fade": 0.9, "_": "On the side from which people come up from the city gate"},
   {"name": "HoursSheet", "id": "98C", "form": "SIHoursSheet", "at": [23650.8, -7040.4, -3075.0], "turn": [4.7124, 1.8326, 0.0], "scale": 0.26},
   {"name": "HoursPage", "id": "98D", "form": "SIHoursPage", "at": [23650.5, -7041.6, -3074.4], "turn": [4.7124, 0.2618, 0.0], "scale": 0.95},
   {"name": "MovedSheet", "id": "1662", "form": "SIMovedSheet", "at": [24688.1, -5585.0, -2885.0], "turn": [4.7124, 0.0, 0.0], "scale": 0.26, "disabled": true, "_": "At the old place, where the door was. SIHouse shows it in a game that has known that door"},
@@ -77,7 +79,7 @@
   {"name": "BankPlace", "id": "F56", "form": "000010", "at": [23545.0, -7030.0, -3150.0], "turn": [0.0, 0.0, 0.0], "marker": {"title": "Gildergate Bank", "type": 3, "radius": 1800, "arrive": "BankMark"}, "kept": "1618"}],
  "cuts": [
   {"name": "MarketPostCut", "id": "1660", "at": [24082, -7497, -3380], "half": [26, 22, 80], "turn": 0.0},
-  {"name": "RoadPostCut", "id": "1661", "at": [22790, -7500, -3490], "half": [14, 14, 80], "turn": 0.0}],
+  {"name": "RoadPostCut", "id": "1661", "at": [22780, -7507, -3490], "half": [25, 22, 80], "turn": 0.0}],
  "gone": [
   "0C8369", "0C836B", "0C8378", "0C836A", "0C836F", "0C836C", "0C836D", "0C8379", "0C8372", "0C8373", "0C837E",
   "0C8377", "0E4C70", "0C8376", "0E4C6E", "0C8368", "0C8375", "0E4C6F", "0E4C71", "0E4C72", "0C836E", "0C838D",
@@ -85,16 +87,14 @@
   "0C8341", "0C8340", "0C8386", "0C8387", "0C8342", "0C8389", "0C831A", "0C8388", "0C8383", "0C8385", "0C8356",
   "0C8384", "0C8355", "0C8354", "0C8332", "0C8330", "0C8331", "0C832F", "0C833D", "0C833C", "0C833E", "0C8327",
   "0C837F", "0C8328", "0C8381", "0C832E", "0C8329", "0C8324", "0C8323", "0C830C", "0C8380", "0C832D", "0C832C",
-  "0C8382", "0C8326", "0C8325", "0C832A", "0C8319", "0C832B", "0C8339", "0C8337", "0C8338"],
+  "0C8382", "0C8326", "0C8325", "0C832A", "0C8319", "0C832B", "0C8339", "0C8337", "0C8338", "0C8396"],
  "left behind": [
   "0C8374", "0C8371", "0C8370", "0C8398", "0C831B"],
  "stands": ["028E18", "01A6F6"],
  "ruin": ["0FC8A8", "0FC8A9", "0FC8AD", "0FC8AF", "0FC8B0"],
  "farm": [
   {"name": "FarmSpot", "id": "1670", "form": "000034", "at": [180, 20, 70], "turn": [0, 0, 1.6]},
-  {"name": "FarmBed", "id": "1671", "form": "03B420", "at": [222, -56, 68], "turn": [0, 0, 4.7124], "owner": "02C925", "_": "The sort that people enter from its right. On the left is the wall"},
   {"name": "FarmChest", "id": "1672", "form": "09AF19", "at": [152, 121, 69], "turn": [0, 0, 1.5708], "scale": 0.5, "owner": "02C925", "_": "In the corner, because Nimriel walks past it to her own bed"}],
- "farm gone": ["0D5940"],
  "stops": [
   {"title": "inside from the door", "near": "HouseDoor", "at": [-186, -354, 66], "heading": 0, "pitch": 4, "sees": ["HallNotice"]},
   {"title": "notice", "near": "HallNotice", "at": [8, 60, 60], "heading": 38, "pitch": 2, "sees": []},
@@ -104,7 +104,7 @@
   {"title": "bedroom", "near": "BedSpot", "at": [-500, 470, 67], "heading": 205, "pitch": 14, "sees": []},
   {"title": "office", "near": "AccountBook", "at": [110, 470, 67], "heading": 140, "pitch": 8, "sees": []},
   {"title": "way out", "near": "HouseDoor", "at": [-186, 120, 67], "heading": 180, "pitch": 8, "sees": ["HouseDoor"]},
-  {"title": "bank 1 from the street", "near": "RoadPost", "at": [21900, -7584, -3550], "heading": 68, "pitch": 0, "sees": ["RoadPost", "RoadSign"]},
+  {"title": "bank 1 from the street", "near": "RoadPost", "at": [21900, -7584, -3550], "heading": 68, "pitch": 0, "sees": ["RoadPost", "RoadSign", "RoadLantern", "RoadLight"]},
   {"title": "bank 2 from the market", "near": "MarketPost", "at": [25097, -7875, -3387], "heading": 305, "pitch": 0, "sees": ["MarketPost", "MarketSign", "MarketLantern", "MarketLight"]},
   {"title": "bank 3 at the door", "near": "HoursSheet", "at": [23500, -7230, -3218], "heading": 15, "pitch": -6, "sees": ["GableSign", "FrontBannerWest", "FrontBannerEast", "FrontLanternWest", "FrontLanternEast", "FrontLight"]},
   {"title": "opening hours", "near": "HoursSheet", "at": [23616, -7107, -3203], "heading": 25, "pitch": 0, "sees": ["HoursSheet", "HoursPage"]},

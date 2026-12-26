@@ -17,6 +17,13 @@ def wider(data):
     return data[:8] + esp.numbers("I", 170)
 
 
+def gateless(data):
+    """The scripts of the strongbox without what they say of the gate. Then it opens for nobody."""
+    attached = esp.read_scripts(b"REFR", data)
+    del attached.scripts[0].properties["Gate"]
+    return esp.write_scripts(b"REFR", attached)
+
+
 def days_without(*packages):
     """Severio's days without some of what the quest of the house has him do."""
     def change(rows):
@@ -49,8 +56,8 @@ class HouseTests(unittest.TestCase):
                 ("Sigga has no bench", loses("SISigga", "SIPackBench"), ["At seven Sigga", "Sigga comes"]),
                 ("Ketil forgets the coin", loses("SIKetil", "SIPackCoin"), ["At six Ketil"]),
                 ("Brokk does not ask", loses("SIBrokk", "SIPackAsk"), ["Brokk waits"]),
-                ("Severio never goes to bed", days_without("SIPackFarmBed"), ["And there he sleeps"]),
-                ("Severio stands still all day", days_without(*house.DAYS), ["By day Severio", "And there he sleeps"]),
+                ("Severio stands still all day", days_without(*house.DAYS), ["By day Severio"]),
+                ("the strongbox knows no gate", altered(0x908, b"VMAD", gateless), ["Whoever is in the strongroom"]),
                 ("the gate stays open", without(0x1627, b"VMAD"), ["Left open, it shuts"]),
                 ("anybody can pick the gate", altered(0x1627, b"XLOC", lambda data: b"\1" + data[1:]),
                  ["The strongroom is locked for adepts"]),
@@ -69,7 +76,7 @@ class HouseTests(unittest.TestCase):
     def test_a_guard_who_only_stands_is_noticed(self):
         with patch.object(Round, "WAITS", (10_000,) * 3):
             failed, *_ = play("house")
-        self.assertEqual([claim[:11] for claim in failed], ["Skarde goes"])
+        self.assertEqual([claim[:12] for claim in failed], ["Skarde walks"])
 
     def test_every_claim_can_fail(self):
         walks = [line for line in self.log.lower().splitlines() if line.startswith("house,walk,")]
@@ -102,22 +109,36 @@ class HouseTests(unittest.TestCase):
                 (morning, elsewhere(morning, "Brokk", "0", "12800.0", "-5960.0"), "Brokk waits"),
                 (morning, elsewhere(morning, "Sigga", "1", "-312.0", "-66.0"), "Sigga comes"),
                 (morning, elsewhere(morning, "Solveig", "1", "-338.0", "262.0"), "Solveig gets up"),
-                ("house,owner,alone,3,1", "house,owner,alone,3,0", "And he has the key"),
-                ("house,owner,alone,3,1,1", "house,owner,alone,3,1,0", "At five in the morning"),
+                *((f"house,reach,crosshair between the bars of the {where},0",
+                   f"house,reach,crosshair between the bars of the {where},1",
+                   f"Nobody opens the strongbox between the bars of the {where}") for where in ("gate", "cage")),
+                ("house,reach,beside it,1", "house,reach,beside it,0", "Whoever is in the strongroom"),
+                ("house,owner,alone,0,1", "house,owner,alone,0,0", "And he has the key"),
+                ("house,owner,alone,0,1,1", "house,owner,alone,0,1,0", "At five in the morning"),
+                ("house,owner,seen,0,1,1", "house,owner,seen,0,1,0", "Whoever visits him"),
                 ("house,done,2", "house,over,2", "The session")):
             with self.subTest(complaint, new=new[:80]):
                 failed = [title for title, held, _ in met(other_words(self.log, old, new)) if held is False]
                 self.assertEqual(len(failed), 1, failed)
                 self.assertTrue(failed[0].startswith(complaint), failed)
 
-    def test_severio_has_to_be_out_by_day_and_asleep_at_night(self):
-        """Each of these is asked more than once."""
-        for old, new, complaint in (("by day,0,1,0", "by day,0,1,1", "By day Severio"),
-                                    (",3,1,1,", ",1,1,1,", "And there he sleeps")):
-            log = self.log.lower()
-            self.assertGreater(log.count(old), 1)
-            failed = [title for title, held, _ in met(log.replace(old, new)) if held is False]
-            self.assertEqual([title[:len(complaint)] for title in failed], [complaint])
+    def test_severio_has_to_be_out_by_day(self):
+        """This is asked more than once."""
+        log = self.log.lower()
+        self.assertGreater(log.count("by day,0,1,0"), 1)
+        failed = [title for title, held, _ in met(log.replace("by day,0,1,0", "by day,0,1,1")) if held is False]
+        self.assertEqual([title[:14] for title in failed], ["By day Severio"])
+
+    def test_a_game_that_ends_when_he_is_seen_and_a_wrong_turn_are_noticed(self):
+        """Both have happened."""
+        lines = self.log.splitlines()
+        seen = next(i for i, line in enumerate(lines) if line.lower().startswith("house,owner,seen"))
+        failed = [title for title, held, _ in met("\n".join(lines[:seen + 1])) if held is False]
+        self.assertIn("Whoever visits him then finds him, and the game goes on", failed)
+        road = next(i for i, line in enumerate(lines) if line.lower().startswith("house,stop,the house from the road,"))
+        lines[road] = lines[road].rpartition(",")[0] + ",3.0"
+        failed = [title for title, held, _ in met("\n".join(lines)) if held is False]
+        self.assertEqual(failed, ["And he looks the way he should"])
 
     def test_an_empty_log_fails_all_that_can_fail(self):
         claims = [(title, held) for title, held, _ in met("") if held is not None]

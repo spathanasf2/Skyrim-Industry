@@ -87,7 +87,7 @@ Save, close Skyrim and run the same command again, or build the zip again and le
 
 Severio Pelagia, to whom the house belonged, lives with Nimriel at Pelagia Farm now, and Solveig can tell you about it. What lay in his dresser or in his sacks is in a small chest there, near the beds. The farmhouse is locked and private, as his house was, so taking something out of that chest still counts as theft. Fetch your own things before the update. The two wardrobes have stayed in the bank, with everything in them.
 
-Keep a save from before the update, and never load a newer save with an older version. The installer refuses a version that would take something out of the saves of the installed one. If you want to go back all the same, remove the mod first.
+Take no other mod out in the same step. If one of its scripts was at work when you saved, Skyrim forgets what all others were doing, the bank's too. Keep a save from before the update, and never load a newer save with an older version. The installer refuses a version that would take something out of the saves of the installed one. If you want to go back all the same, remove the mod first.
 
 ### Remove
 

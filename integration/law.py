@@ -135,12 +135,14 @@ class Law:
                           extra=[(b"XLKR", numbers("II", 0, post))], flags=STARTS_DISABLED)
 
     def boxes(self):
-        """Every box of the town tells the watch what the player takes out of it or puts back."""
+        """Every box of the town tells the watch what the player takes out of it or puts back. The one in the strongroom
+        opens only for somebody who is in there with it."""
         for slot, name in enumerate(BOXES):
             box = self.record(name)
             if box.number(b"XOWN") != self.raw("SIBankers"):
                 raise ValueError(f"{name} does not belong to SIBankers, so robbing it would be no crime")
             if box.first(b"VMAD"):
                 raise ValueError(f"{name} has a script already")
+            gate = {"Gate": Form(self.raw("CageGate"))} if name == "VaultBox" else {}
             box.fields.insert(0, (b"VMAD", write_scripts(b"REFR", Attachment([
-                Script("SIOwned", {"Watch": Form(self.raw("SIWatchQuest")), "Slot": slot})]))))
+                Script("SIOwned", {"Watch": Form(self.raw("SIWatchQuest")), "Slot": slot, **gate})]))))

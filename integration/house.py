@@ -3,9 +3,12 @@
 house.json says where everything stands, in the manner of site.json. Its other lists:
 
 switches     unseen marks. Everything that has to make room is gone while MovedIn is on. Nobody ever turns it off
-gone         the old furniture. left behind has the containers among it, in which somebody may have put something
+gone         the old furniture, and the door of the clerk's bedroom. Its wings open into her way to the bed, and in two
+             of three nights she stood still behind them. left behind has the containers among it all, in which
+             somebody may have put something
 stands       the house and its door, which no battle for the city touches any more. ruin is what would replace them
-farm         where Severio lives now, with his bed and with whatever was left in his cupboard
+farm         where Severio lives now, with whatever was left in his cupboard. Nobody gets a new bed there: twice the
+             game ended half a second after somebody had come in while he lay in one
 
 Nothing of the stock game is lost. What changes is replaced record by record, with every field that is not named here as
 it was. A script can name something only if it is persistent, so the house, the ruin and the containers become that.
@@ -32,15 +35,15 @@ SETTINGS = 0x01, 0x20, 0x80  # A room, open to everybody, with the light of the 
 # caught him in the old rooms
 STAFF = {"Solveig": "ClerkSpot", "Sigga": "BenchSpot", "Skarde": "GuardPost", "Brokk": "LandingSpot",
          "Ketil": "LandingSpot", "Deputy": "DeputyPost"}
-# Severio works on his farm, drinks with the hunters, sleeps and is at home. The sleep is ours, the rest the game's
-DAYS = "0FE2A9", "02C92D", "SIPackFarmBed", "02C92A"
+# Severio works on his farm, drinks with the hunters and is at home. All three are the game's own
+DAYS = "0FE2A9", "02C92D", "02C92A"
 FARM_KEY = "0FE2B3"  # In the stock game only Nimriel has one, and the farmhouse is always locked
 BOX, NOT_THROUGH = "000021", 49  # An invisible shape, and the layer of those that people walk around
 
 
 def wanted(plan):
     """What branch_plugin.stock() has to read of the installed game."""
-    named, lists = {form for form, _ in WANTED.values()}, ("gone", "left behind", "stands", "ruin", "farm gone")
+    named, lists = {form for form, _ in WANTED.values()}, ("gone", "left behind", "stands", "ruin")
     return WANTED | {number: (int(number, 16), b"REFR") for name in lists for number in plan[name]
                      if int(number, 16) not in named}
 
@@ -126,8 +129,6 @@ class House:
     def farm(self):
         """Severio lives with Nimriel now. In a new game he begins there."""
         cell, spot = self.raw("Farm"), next(row for row in self.plan["farm"] if row["name"] == "FarmSpot")
-        for name in self.plan["farm gone"]:
-            self.hide(cell, name)
         self.plugin.change(cell, self.stock("Severio"), {b"DATA": numbers("6f", *spot["at"], *spot["turn"])})
         for row in self.plan["farm"]:
             self.builder.put(cell, dict(row, persistent=True))

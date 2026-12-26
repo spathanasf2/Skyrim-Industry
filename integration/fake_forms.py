@@ -522,13 +522,14 @@ class ObjectReference(Form):
 
     @native
     def Activate(self, game, who: "ObjectReference", default_only: "Bool" = False) -> "Bool":
-        """An activator does nothing but send its event, and a door may lead to another cell. From a room
-        out into the open even a locked one does. What other kinds do is not simulated."""
+        """An activator does nothing but send its event, a door may lead to another cell, and a box shows the player
+        what is in it. From a room out into the open even a locked door leads. What other kinds do is not simulated."""
         if who is None:
             raise ValueError(f"nobody activates {self}")
         door = isinstance(self.base, Door) and self.leads_to and (
             not self.locked or self.cell.world is None and self.leads_to[0].cell.world is not None)
-        if self.disabled or not (door or type(self.base) is Activator):
+        box = type(self.base) is Container and who is game.player
+        if self.disabled or not (door or box or type(self.base) in (Activator, Container)):
             raise ValueError(f"what activating {self} does is not simulated")
         if not default_only:
             game.tell(self, "OnActivate", who)
@@ -537,6 +538,8 @@ class ObjectReference(Form):
         if door:
             there, position = self.leads_to
             who.arrive(game, there.cell, position)
+        if box:
+            game.open_box()
         return True
 
     @native

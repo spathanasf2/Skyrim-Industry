@@ -5,7 +5,7 @@ import struct
 import unittest
 from unittest.mock import patch
 
-from integration import assembly, esp, live, rehearse, session_days
+from integration import assembly, esp, fake_talk, live, rehearse, session_days, session_heist
 from integration.session_heist import NAME, TEST, WATCHMAN, Round, Thief, met
 from integration.vm import native
 from tests.test_integration_compile import creation_kit
@@ -90,6 +90,28 @@ class HeistTests(unittest.TestCase):
         with patch.object(Round, "WAITS", (10_000,) * 3):
             failed, *_ = play("heist")
         self.assertEqual([claim[:12] for claim in failed], ["Skarde walks"])
+
+    def test_a_thief_who_has_not_been_seen_in_the_strongroom_is_stopped_outside(self):
+        """In the running game Skarde stood at the gate with his back to him, and only Solveig had looked."""
+        speaks = fake_talk.Talk
+
+        def talk(game, person):
+            if game.player.position[1] < session_days.Days().marks["GuardPost"]["at"][1]:
+                speaks(game, person)
+
+        with patch.object(fake_talk, "Talk", talk):
+            failed, log, _ = play("heist")
+        self.assertEqual(failed, [])
+        self.assertRegex(log.lower(), r"heist,caught,1,1\d\.\d+,[\d.]+,1")
+
+    def test_the_counter_is_no_stop_when_he_only_passes_it(self):
+        """The first two rows are what the running game has shown, in seconds."""
+        way = [(1, 0), (None, 18), (2, 21), (None, 45), (1, 48), (None, 50), (0, 51), (None, 114), (1, 115),
+               (None, 118)]
+        for steps, holds in ((way, True), (way[:-1], True), (way[:4] + [(1, 48), (None, 60)] + way[6:], False),
+                             (way[:4] + way[8:], False), ([(0, 0)], False), ([], False)):
+            with self.subTest(steps):
+                self.assertEqual(session_heist.goes_round(steps)[1], holds)
 
     def test_every_claim_can_fail(self):
         for old, new, complaint in (

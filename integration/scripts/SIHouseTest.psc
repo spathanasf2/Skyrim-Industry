@@ -1,11 +1,11 @@
 Scriptname SIHouseTest extends Quest
 {A day and a night in the bank's house, in a new game. Not part of the mod.
 
-By day the player comes up from the road and from the market, goes in through the door and looks at every room. Pictures
-tell what his crosshair can reach through the bars. In the evening he watches the porter and the runner come and go, and
-the guard on his round. At night he sees the clerk on her way to bed and the old owner on his farm. Then somebody
-empties the strongbox, so two days later the foreman waits before the closed door, and at eight everybody comes to work.
-Nobody is told where to go. session_house.py judges.}
+By day the player comes up from the road and from the market, goes in through the door, looks at every room and tries
+to open the strongbox through the bars. In the evening he watches the porter and the runner come and go, and the guard
+on his round. At night he sees the clerk on her way to bed and visits the old owner on his farm. Then somebody empties
+the strongbox, so two days later the foreman waits before the closed door, and at eight everybody comes to work. Nobody
+is told where to go. session_house.py judges.}
 
 Import SIPaydayTest
 
@@ -20,8 +20,8 @@ ObjectReference Property Post Auto
 {Something in the street from where nobody knows the bank yet.}
 ObjectReference Property MapMark Auto
 {The place on the compass.}
-ObjectReference Property HisBed Auto
-{Severio's, at the farm.}
+Actor Property Nimriel Auto
+{Severio lives with her at the farm.}
 ObjectReference Property Away Auto
 {In a bare room. He waits there while hours go by, because people come and go only where nobody sees it.}
 ObjectReference Property Loot Auto
@@ -60,6 +60,7 @@ Event OnUpdate()
     Night()
     Farm()
     Morning()
+    Reach("beside it", True) ; Last of all, because nobody closes the window of the box
     Finish("house,done," + today)
 EndEvent
 
@@ -99,13 +100,14 @@ Function Rooms()
     Say("house,business," + row + "," + Mover.Strongbox.GetItemCount(Gold))
 EndFunction
 
-; What does the crosshair hold? A script cannot look down, but somebody small enough looks straight at the strongbox,
-; as others do who look down at it: his eyes are as high as the box, between the bars of the gate and above its middle.
+; What does the crosshair hold, and what comes of using it? A script cannot look down, but somebody small enough looks
+; straight at the strongbox, as others do who look down at it: his eyes are as high as the box, between the bars of the
+; gate and above its middle.
 Function Bars()
     Look("crosshair on the gate")
     player.SetScale(0.66)
-    Look("crosshair between the bars of the gate")
-    Look("crosshair between the bars of the cage")
+    Look("crosshair between the bars of the gate", True)
+    Look("crosshair between the bars of the cage", True)
     Mover.Bars.Lock(False) ; As if somebody had picked it
     Mover.Bars.SetOpen(True)
     Utility.Wait(2.0)
@@ -148,8 +150,7 @@ Function Night()
 EndFunction
 
 ; Five in the morning. Severio leaves the Drunken Huntsman at eleven and has a long way home, and his door is locked.
-; He sleeps while nobody is there. Once he has noticed somebody he may get up, so the first looks come at once and from
-; outside his room.
+; Twice the game ended here, half a second after the first look, when he lay in a new bed of his own.
 Function Farm()
     Until(1, 5.0)
     ObjectReference box = Branch.VaultBox
@@ -157,14 +158,14 @@ Function Farm()
     Branch.Refresh()
     Utility.Wait(8.0)
     Owner("alone")
-    player.MoveTo(HisBed, -282.0, 56.0)
+    player.MoveTo(Mover.FarmSpot, -240.0, -20.0)
     Int i = 0
     While i < 4
         Owner("seen")
         Utility.Wait(0.5)
         i += 1
     EndWhile
-    Look("Severio's bed at the farm")
+    Look("Severio at the farm")
     Owner("seen")
 EndFunction
 
@@ -209,14 +210,37 @@ Function Watch(String title, Float seconds, Actor sleeper = None)
     EndWhile
 EndFunction
 
-; Stands at a stop, looks level in its direction and has a picture taken. Then come his place and the light there.
-Function Look(String title)
+; Stands at a stop, looks level in its direction and has a picture taken. Before that come his place, the light there
+; and where he looks. At the first stop the game has twice forgotten to turn him, so he turns again.
+Function Look(String title, Bool use = False)
     Int i = Titles.Find(title)
     player.SetPosition(Xs[i], Ys[i], Zs[i])
     player.SetAngle(0.0, 0.0, Headings[i])
-    Utility.Wait(2.5)
-    Say("house,stop," + title + "," + Place(player) + "," + player.GetLightLevel())
+    Utility.Wait(1.5)
+    player.SetAngle(0.0, 0.0, Headings[i])
+    Utility.Wait(1.0)
+    Say("house,stop," + title + "," + Place(player) + "," + player.GetLightLevel() + "," + player.GetAngleZ())
+    If use
+        Reach(title)
+    EndIf
     Picture(title)
+EndFunction
+
+; Uses the strongbox from where he stands, or from within the strongroom, and tells whether its window opens.
+Function Reach(String title, Bool within = False)
+    If within
+        player.SetPosition(-196.0, 472.0, 68.0)
+        Utility.Wait(1.0)
+    EndIf
+    Mover.Strongbox.Activate(player)
+    Utility.WaitMenuMode(0.5)
+    Bool opens = Utility.IsInMenuMode()
+    Say("house,reach," + title + "," + (opens as Int))
+    If within
+        Picture("the open strongbox")
+    ElseIf opens ; Nobody closes that window, and an ordinary wait stands still while it is open
+        Finish("house,opened," + title)
+    EndIf
 EndFunction
 
 ; Through a door like any visitor. The game ignores him while somebody else is using it, so he tries again.
@@ -240,12 +264,13 @@ Function Use(String way, ObjectReference between)
     EndIf
 EndFunction
 
-; Whether Severio sleeps, whether he can open his door, and where he is: at home (1), and the place.
+; Whether Severio sleeps, whether he can open his door, and where he is: at home (1), and the place. Then the same of
+; Nimriel, but for the key.
 Function Owner(String when)
     Actor who = Mover.OldOwner
     String row = when + "," + who.GetSleepState() + "," + who.GetItemCount(Mover.FarmKey)
-    row += "," + ((who.GetParentCell() == HisBed.GetParentCell()) as Int)
-    Say("house,owner," + row + "," + Place(who))
+    row += "," + ((who.GetParentCell() == Mover.FarmSpot.GetParentCell()) as Int) + "," + Place(who)
+    Say("house,owner," + row + "," + Nimriel.GetSleepState() + "," + Place(Nimriel))
 EndFunction
 
 ; Both sides of the door: how strong its lock is, and whether it is locked.

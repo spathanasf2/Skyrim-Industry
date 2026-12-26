@@ -84,6 +84,7 @@ Function Evening()
         EndIf
         If open && ExitDoor.IsLocked()
             open = False
+            Say("heist,round,-1," + (Utility.GetCurrentRealTime() - since) + "," + Where(Skarde)) ; So far he was there
             enough = Utility.GetCurrentRealTime() + 25.0 ; Time for two warnings and a report
             Door("closing time")
             Picture("closing time")
@@ -155,16 +156,20 @@ Function Morning()
     Until(1, 8.1)
 EndFunction
 
-; The rest of the coin, before witnesses. The fine makes good for the night as well.
+; The rest of the coin, before witnesses. The fine makes good for the night as well. At the gate Skarde stands with his
+; back to the strongroom, so perhaps only Solveig has seen it. But whoever stole there has to come out, past him.
 Function Fine()
     Int own = player.GetItemCount(Gold) - Law.StillMissing
     Int stolen = Law.StillMissing + Rob("day")
+    Say("heist,knows," + (player.IsDetectedBy(Skarde) as Int) + "," + (player.IsDetectedBy(Solveig) as Int))
     Float since = Utility.GetCurrentRealTime()
-    While !Skarde.IsInDialogueWithPlayer() && Utility.GetCurrentRealTime() - since < 40.0
-        Utility.WaitMenuMode(0.5)
-    EndWhile
+    Bool outside = !Caught(10.0)
+    If outside
+        player.MoveTo(Counter)
+        Caught(60.0)
+    EndIf
     String row = (Skarde.IsInDialogueWithPlayer() as Int) + "," + (Utility.GetCurrentRealTime() - since)
-    Say("heist,caught," + row + "," + Skarde.GetDistance(player))
+    Say("heist,caught," + row + "," + Skarde.GetDistance(player) + "," + (outside as Int))
     Picture("the guard stops the thief")
     Int held = player.GetItemCount(Gold)
     Int asked = Hold.GetCrimeGold() ; For the thefts, and perhaps for having stayed after closing time as well
@@ -221,6 +226,15 @@ Function Funeral()
 EndFunction
 
 ; --- What a thief does
+
+; Does Skarde speak to him within so many seconds?
+Bool Function Caught(Float patience)
+    Float since = Utility.GetCurrentRealTime()
+    While !Skarde.IsInDialogueWithPlayer() && Utility.GetCurrentRealTime() - since < patience
+        Utility.WaitMenuMode(0.5)
+    EndWhile
+    Return Skarde.IsInDialogueWithPlayer()
+EndFunction
 
 ; Stands before the open box until somebody sees him, and takes all that is in it. Returns how much that was.
 Int Function Rob(String title)

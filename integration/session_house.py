@@ -4,18 +4,18 @@
     python -B -m integration.rehearse house     the same in the simulated game
 
 Everybody follows his own day, and SIHouseTest only watches. At six Ketil comes from the smithy to the counter, at seven
-Sigga leaves for the inn, and Skarde goes his round. At midnight Solveig walks to her bed. At five Severio sleeps on
+Sigga leaves for the inn, and Skarde goes his round. At midnight Solveig walks to her bed. At five Severio is at home on
 his farm, after a day in the fields and an evening in town. Somebody empties the strongbox. Two days later Brokk waits
 before the closed door, and at eight he, Sigga and Solveig come to work. The rest is the house itself: doors and locks,
-compass, signs, light, and what a thief can reach through the bars.
+compass, signs, light, and what a thief can open through the bars.
 
-No script knows what the crosshair holds. crosshair.py reads it from the pictures.
+No script knows what the crosshair holds. crosshair.py reads it from the pictures. It goes through bars, so the
+strongbox itself refuses whoever is outside.
 
 What is not asked here: tour shows every object, heist the law, days the whole story of a robbery, moved and siege the
 games that began with an earlier release.
 """
 
-from itertools import groupby
 from math import dist
 
 from integration import assembly, crosshair, esp, fake_people, journal, live, session_days, session_heist
@@ -28,9 +28,9 @@ PLUGIN = "SIHouseTest.esp"
 PEOPLE = "Solveig", "Sigga", "Brokk", "Ketil", "Skarde"  # In the order of the script
 # What the script needs, by its name in the mod or by its number in the stock game
 OURS = {"Branch": "SIBranchQuest", "Mover": "SIHouseQuest", "Owners": "SIBankers", "MapMark": "BankPlace",
-        "HisBed": "FarmBed", "StreetDoor": session_days.STREET_DOOR}
+        "StreetDoor": session_days.STREET_DOOR}
 STOCK = {"Post": (0x01DB52, b"REFR"), "Gold": (0x00000F, b"MISC"), "GameHour": (CLOCK["GameHour"], b"GLOB"),
-         "TimeScale": (CLOCK["TimeScale"], b"GLOB")}
+         "TimeScale": (CLOCK["TimeScale"], b"GLOB"), "Nimriel": (0x02C928, b"ACHR")}
 PLAN = assembly.plan("house.json")
 ROWS = {row["name"]: row for row in (*PLAN["inside"], *PLAN["farm"], *assembly.plan("people.json")["markers"])}
 AT_THE_DOOR, HALL = (23470, -7392, -3262, 20), (8, 60, 60, 300)
@@ -48,18 +48,23 @@ STOPS = {
     "the counter": ((-300, 60, 60, 350), "Solveig behind the open account book"),
     "the strongroom": ((-120, 262, 69, 345), "the strongbox behind bars, turned to the gate"),
     "the office": ((110, 470, 69, 140), "a room for somebody who is not there yet"),
-    GATE: ((-194, 415, 69, 0), ""), CLOSE: ((-192, 415, 69, 0), ""), CAGE: ((-294, 420, 69, 35), ""),
+    GATE: ((-194, 415, 69, 0), ""),
+    CLOSE: ((-192, 415, 69, 0), "the words that he cannot reach it from here, and no open window"),
+    CAGE: ((-294, 420, 69, 35), "the same words"),
     OPENED: ((-196, 472, 68, 3), "the strongbox under the crosshair, and red words"),
     "the hall in the evening": (HALL, "Skarde on his round, Sigga on her bench"),
-    "Severio's bed at the farm": ((-60, 0, 68, 90), "he lies in it, or has just got up"),
+    "Severio at the farm": ((-60, 0, 68, 90), "the room in which he lives with Nimriel, and nothing new but a chest"),
     "the door at night": (AT_THE_DOOR, "sign, door and steps can be seen in the light of the lanterns"),
     "the hall at night": (HALL, "nobody but Skarde and Solveig"),
     "Solveig in her bed": ((-500, 470, 69, 205), "a candle burns beside her"),
     "the door before eight": (AT_THE_DOOR, "Brokk waits there"),
     "the hall in the morning": (HALL, "nobody at the counter yet")}
 ALSO = {"Ketil at the counter": "he stands before Solveig, and Skarde is on his round",
-        "everybody at work": "Brokk before the counter, Solveig behind it, Sigga on her bench"}
+        "everybody at work": "Brokk before the counter, Solveig behind it, Sigga on her bench",
+        "the open strongbox": "the window of the box"}
 SLACK = 40  # Units. The player settles on the floor
+LOOKS = 5  # At Severio, by somebody who has come to the farm at night
+PACE = 30  # How much faster than real time the clock runs while SIHouseTest watches people
 DARK = 25  # The light at the door of the first bank was 30, and nobody could complain about that
 AT = {"VisitorSpot": 170, "BenchSpot": 200, "ClerkSpot": 200, "BedSpot": 150, "BankDoorMark": 320}  # How near is there
 COUNTER = ROWS["CounterW1"]["at"][1]  # Whoever is north of it stands behind the counters
@@ -127,6 +132,10 @@ def met(log):
     lost = [f"{title}: {words(stood.get(title.lower(), []))}" for title, (at, _) in STOPS.items()
             if title.lower() not in stood or dist(stood[title.lower()][:2], at[:2]) > SLACK]
     yield f"The player can stand at all {len(STOPS)} places", not lost, "; ".join(lost)
+    headings = {title: stood[title.lower()][4] for title in STOPS if len(stood.get(title.lower(), [])) > 4}
+    turned = [f"{title}: {heading:.0f}" for title, heading in headings.items()
+              if abs((heading - STOPS[title][0][3] + 180) % 360 - 180) > 5]
+    yield "And he looks the way he should", bool(headings) and not turned, "; ".join(turned)
     light = {title: stood.get(title.lower(), [0] * 4)[3] for title in STOPS}
     customers = "inside from the door", "the counter"
     yield ("Where customers go it is not dark", all(light[title] >= DARK for title in customers),
@@ -140,37 +149,37 @@ def met(log):
     yield "Unlocked, it opens", numbers("gate", "left open")[0] == 0 and numbers("gate", "left open")[1] in (1, 2), ""
     yield "Left open, it shuts and locks itself after the visitor", numbers("gate", "later")[:2] == [1, 3], ""
     yield from bars({row[0]: row[1] for row in found.get("crosshair", [])})
+    for title in (CLOSE, CAGE):
+        yield f"Nobody opens the strongbox {title[10:]}", numbers("reach", title)[0] == 0, ""
+    yield "Whoever is in the strongroom opens it", numbers("reach", "beside it")[0] == 1, ""
     yield from ways(found.get("walk", []))
     state, beside, *spot = numbers("sleeps")[:4]
     yield ("Solveig, once somebody stands beside her bed", None,
            "sleeps on" if beside == 3 else f"gets up, her state is {beside:g}")
     looks = [(row[0], *map(float, row[1:])) for row in found.get("owner", [])]
-    day, alone, night = ([look for look in looks if look[0] in when] for when in (
-        ("by day",), ("alone",), ("alone", "seen")))
+    day, alone, seen = ([look for look in looks if look[0] == when] for when in ("by day", "alone", "seen"))
     yield ("By day Severio is out, so he has to come home through his locked door",
-           any(home == 0 for _, _, _, home, *_ in day), "; ".join(words(look[3:]) for look in day))
+           any(home == 0 for _, _, _, home, *_ in day), "; ".join(words(look[3:7]) for look in day))
     yield "And he has the key to it", bool(looks) and all(keys == 1 for _, _, keys, *_ in looks), ""
-    yield ("At five in the morning he is at home", bool(alone) and alone[0][3] == 1, "; ".join(
-        f"{words(look[3:])}, {dist(look[4:6], ROWS['FarmBed']['at'][:2]):.0f} from his bed" for look in alone))
-    states = [state for _, state, *_ in night]
-    yield ("And there he sleeps, at least until he notices somebody", any(state >= 2 for state in states),
-           f"his states are {words(states)}" + ("" if any(states) else ". Awake, however near to his bed he is"))
+    yield ("At five in the morning he is at home", bool(alone) and alone[0][3] == 1,
+           "; ".join(words(look[3:7]) for look in alone))
+    # Twice the game ended after the first of these looks, while he lay in a new bed of his own
+    yield ("Whoever visits him then finds him, and the game goes on", len(seen) == LOOKS and all(
+        home == 1 for _, _, _, home, *_ in seen), f"{len(seen)} looks" + "".join(
+        f", he is in state {look[1]:g} at {words(look[4:6])}, Nimriel in {words(look[7:10])}" for look in seen[:1]))
     yield "The session reached its end", found.get("done") == [["2"]], ""
     for title, shows in {**{title: shows for title, (_, shows) in STOPS.items() if shows}, **ALSO}.items():
         yield f"LOOK at {title}: {shows}", None, ""
 
 
 def bars(held):
-    """The claims about what a thief can reach. Without pictures they stay open, as in every rehearsal."""
+    """The claims about what the crosshair holds. Without pictures they stay open, as in every rehearsal."""
     if not held:
         yield "What the crosshair holds", None, "only the pictures of the running game show it"
         return
     yield "The crosshair holds the locked gate", held.get(GATE) == "white", held.get(GATE)
-    works = held.get(OPENED) == "red"  # Then somebody small really looks at the box
-    yield ("Once the gate is open, it holds the strongbox", works or None,
-           f"{held.get(OPENED)}{'' if works else '. So a person has to try what can be reached through the bars'}")
-    for title in (CLOSE, CAGE):
-        yield f"Nobody reaches the strongbox {title[10:]}", held.get(title) != "red" if works else None, held.get(title)
+    yield "Once the gate is open, it holds the strongbox", held.get(OPENED) == "red", held.get(OPENED)
+    yield "Through the bars it does so, too", None, f"{held.get(CLOSE)} and {held.get(CAGE)}"
 
 
 def ways(rows):
@@ -204,12 +213,9 @@ def ways(rows):
     steps = way("evening", "Solveig")
     yield ("Solveig stays behind the counter", bool(steps) and all(
         inside and at[1] > COUNTER for _, inside, at in steps), f"{len(steps)} looks")
-    stops = [next((i for i, mark in enumerate(session_heist.STOPS) if dist(at, ROWS[mark]["at"][:2]) < 100), None)
-             for _, _, at in way("evening", "Skarde")]
-    stops = [stop for stop, _ in groupby(stop for stop in stops if stop is not None)]
-    follows = dict(zip(range(len(session_heist.STOPS)), (1, 2, 0)))
-    yield ("Skarde goes from the gate to the counter, from there to the street door, and so on",
-           set(stops) == set(follows) and all(b == follows[a] for a, b in zip(stops, stops[1:])), f"{stops}")
+    yield session_heist.goes_round(
+        [(next((i for i, mark in enumerate(session_heist.STOPS) if dist(at, ROWS[mark]["at"][:2]) < 100), None),
+          3600 * hour / PACE) for hour, _, at in way("evening", "Skarde")])
     yield goes("At midnight Solveig walks to her bed", "night", "Solveig", None, "BedSpot")
     asleep = [row[1] for row in seen if row[0] == "night" and row[2] >= 3]  # 4 is somebody who wakes up
     yield "And there she sleeps", bool(asleep), f"at {asleep[0]:.2f}" if asleep else "she never slept"

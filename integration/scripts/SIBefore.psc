@@ -135,12 +135,15 @@ Int Function Known(Int number)
     Return 9
 EndFunction
 
-; Saves at once, before anybody has turned round to him. Then come the books at this moment, where the player is (1 in
-; the bank, 2 in Severio's house), what he has stolen, his bounty, the wages that he carries, whether the watchman and
-; Severio's body are there, and which of the staff is in the bank, dead or alive.
+; Writes down where the player is (1 in the bank, 2 in Severio's house), what he has stolen, his bounty, the wages that
+; he carries, whether the watchman and Severio's body are there, which of the staff is in the bank, dead or alive, and
+; the books at this moment. Then it saves, before anybody has turned round to him.
+;
+; The game saves some frames after somebody has asked for it, and this script has to be asleep by then. The next release
+; does not have it. If one of its calls is under way in the save, Skyrim gives up at that one: all other calls that were
+; under way and all timers are lost, and whatever such a call was made on stays locked for ever.
 Function Keep(String title)
     player.AddItem(Bone, 1, True)
-    Game.RequestSave()
     Cell here = player.GetParentCell()
     Cell bank = Branch.VaultBox.GetParentCell()
     String row = title + "," + ((here == bank) as Int + 2 * ((here == OldDoor.GetParentCell()) as Int))
@@ -154,6 +157,7 @@ Function Keep(String title)
     EndWhile
     Say("before,keep," + row)
     Say("before,books," + title + "," + Branch.Statement())
+    Game.RequestSave()
     Utility.Wait(6.0) ; Until the file is whole
 EndFunction
 

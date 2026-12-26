@@ -141,7 +141,7 @@
  "1653": "FrontLanternWest", "1654": "FrontLanternEast", "1655": "MarketPost", "1656": "MarketSign",
  "1657": "RoadPost", "1658": "RoadSign", "1659": "FrontLight", "165A": "MarketLantern", "165B": "MarketLight",
  "1660": "MarketPostCut", "1661": "RoadPostCut", "1662": "MovedSheet", "1663": "MovedPage", "1664": "MovedTorch",
- "1665": "MovedLight", "1670": "FarmSpot", "1671": "FarmBed", "1672": "FarmChest", "1680": "SIPackFarmBed",
+ "1665": "MovedLight", "1666": "RoadLantern", "1667": "RoadLight", "1670": "FarmSpot", "1672": "FarmChest",
  "SIBranchQuest, alias 0": "Player", "SICrewQuest, alias 0": "Brokk", "SICrewQuest, alias 1": "Asgrim",
  "SICrewQuest, alias 2": "Flavian", "SICrewQuest, alias 3": "Hallbera", "SICrewQuest, alias 4": "Ketil",
  "SIStoryQuest, alias 0": "Solveig", "SIStoryQuest, alias 1": "Brokk", "SIWatchQuest, alias 0": "Player",

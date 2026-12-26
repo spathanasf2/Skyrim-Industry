@@ -58,17 +58,16 @@ class CrosshairTests(unittest.TestCase):
             "house,crosshair,crosshair on the gate,white", "house,crosshair,crosshair on the strongbox,red"])
         self.assertEqual(list(session_house.sees(self.folder / "none")), [])
 
-    def test_what_a_thief_can_reach(self):
+    def test_what_a_thief_can_see(self):
+        """The crosshair goes through bars, so what it holds there decides nothing."""
         def bars(**colours):
             held = {title: colours.get(name) for name, title in (
                 ("gate", session_house.GATE), ("close", session_house.CLOSE), ("cage", session_house.CAGE),
                 ("opened", session_house.OPENED))}
             return [held for _, held, _ in session_house.bars(held)]
 
-        self.assertEqual(bars(gate="white", close="nothing", cage="white", opened="red"), [True] * 4)
-        self.assertEqual(bars(gate="nothing", close="red", cage="nothing", opened="red"), [False, True, False, True])
-        # If he does not even see the strongbox through the open gate, the other two say nothing
-        self.assertEqual(bars(gate="white", close="nothing", cage="nothing", opened="nothing"), [True, None, None, None])
+        self.assertEqual(bars(gate="white", close="red", cage="red", opened="red"), [True, True, None])
+        self.assertEqual(bars(gate="nothing", close="red", cage="nothing", opened="nothing"), [False, False, None])
         self.assertEqual([held for _, held, _ in session_house.bars({})], [None])
 
 

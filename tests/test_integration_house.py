@@ -29,7 +29,7 @@ ROOM, OLD_ROOM, FARM, STREETS, OFFICE = ("stock 036ED5", "SIWhiterunBranch", "st
                                          "SIBackOffice")
 STAFF = {"Solveig": 0xB0A, "Sigga": 0xC82, "Skarde": 0xC81, "Brokk": 0xC83, "Ketil": 0xC87, "Deputy": 0xD13}
 SEVERIO, SHELL, RUIN, FRONT_DOOR = "stock 02C927", "stock 028E18", "stock 0FC8A8", "stock 01A6F6"
-FARM_DOOR, HER_BED = 0x0164EC, 0x0D593E  # Inside the farmhouse. The bed is Nimriel's
+FARM_DOOR = 0x0164EC  # Inside the farmhouse
 KEY = f"stock {house.FARM_KEY}"
 MOMENT = 0.05  # Hours, which are three minutes. Everybody has settled by then
 
@@ -60,8 +60,9 @@ class RecordTests(unittest.TestCase):
 
     def test_old_furniture_is_gone_and_its_boxes_can_be_emptied(self):
         gone = self.own("MovedIn"), 1  # The second number turns it round
-        for digits in (*PLAN["gone"], *PLAN["left behind"], *PLAN["farm gone"], "036EEF"):
+        for digits in (*PLAN["gone"], *PLAN["left behind"], "036EEF"):
             self.assertEqual(self.follows(digits), gone, digits)
+        self.assertIn("0C8396", PLAN["gone"])  # The door of Solveig's room. She got stuck behind its open wings
         for digits in PLAN["left behind"]:  # Else no script could name them
             self.assertTrue(self.rows[int(digits, 16)].flags & esp.PERSISTENT_FLAG, digits)
         self.assertEqual(self.rows[0x036EF0].number(b"XOWN"), self.names["SIBankers"].id)  # Solveig's bed
@@ -84,18 +85,14 @@ class RecordTests(unittest.TestCase):
         old = self.rows[0x01000904]  # Whoever is left in the first rooms comes out before the house
         self.assertEqual((old.first(b"XTEL")[:4], old.first(b"XLOC")), (struct.pack("<I", front.id), None))
 
-    def test_severio_has_a_bed_and_a_day_at_his_farm(self):
+    def test_severio_has_a_day_at_his_farm_and_brings_nothing_but_a_chest(self):
+        """With a bed of his own there the running game ended twice, as soon as somebody saw him lie in it."""
         quest = self.names["SIHouseQuest"]
         self.assertEqual([data for tag, data in quest.fields if tag == b"ALFR"], [struct.pack("<I", 0x02C927)])
         days = [int.from_bytes(data, "little") for tag, data in quest.fields if tag == b"ALPC"]
-        self.assertEqual(days, [0x0FE2A9, 0x02C92D, self.names["SIPackFarmBed"].id, 0x02C92A])
-        sleep, bed = self.names["SIPackFarmBed"], self.rows[self.own("FarmBed")]
-        near, (stock, _, _) = sleep.first(b"PLDT"), rehearse.stock(creation_kit() / "Data" / "Skyrim.esm", {HER_BED})
-        self.assertEqual(near[4:8], struct.pack("<I", bed.id))
-        his, hers = (struct.unpack_from("<3f", row.first(b"DATA")) for row in (
-            bed, next(row for row in stock.records if row.id == HER_BED)))
-        self.assertLess(struct.unpack_from("<I", near, 8)[0], math.dist(his, hers))  # Nimriel's own is not within reach
-        self.assertEqual(bed.number(b"XOWN"), 0x02C925)
+        self.assertEqual(days, [0x0FE2A9, 0x02C92D, 0x02C92A])  # The game's own packages
+        there = {row.id for row in self.rows.values() if (6, 0x0161EE) in row.groups}
+        self.assertEqual(there, {0x02C927, self.own("FarmSpot"), self.own("FarmChest")})
         self.assertEqual((self.rows[self.own("FarmChest")].number(b"XOWN")), 0x02C925)
 
     def test_severio_gets_the_key_that_fits_his_new_door(self):
@@ -195,8 +192,8 @@ class Save:
         return {name: value for name, value in takeover.books(self.game).items() if name not in no_figures}
 
     def differences(self):
-        """Whatever is not as in a new game: where things are and which way they look, whether one can see them, and
-        what a script property names. People have ways of their own."""
+        """Whatever is not as in a new game: where things are and which way they look, whether one can see them and use
+        them without asking a script, and what a script property names. People have ways of their own."""
         new, found = world().game, []
         new.settle()
 
@@ -210,8 +207,8 @@ class Save:
                 if there.cell is None or wanted.cell is None:
                     continue
                 turned = abs(math.sin(math.radians(there.heading - wanted.heading) / 2)) > 0.01
-                if (there.cell.name, there.disabled) != (wanted.cell.name, wanted.disabled) or turned or math.dist(
-                        there.position, wanted.position) > 1:
+                states = [(one.cell.name, one.disabled, one.blocked) for one in (there, wanted)]
+                if states[0] != states[1] or turned or math.dist(there.position, wanted.position) > 1:
                     found.append(name)
             for script, row in wanted.scripts.items():
                 for key, value in row.values.items():
@@ -478,16 +475,16 @@ class MoveTests(unittest.TestCase):
 
 @unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
 class NewGameTests(unittest.TestCase):
-    def test_severio_works_drinks_and_sleeps(self):
-        """On his farm, in town and in his new bed, behind a door to which he has the key."""
+    def test_severio_works_drinks_and_comes_home(self):
+        """To his farm, behind a door to which he has the key."""
         game = world().game
         game.play(3)
         him, seen = game.find(SEVERIO), {}
         self.assertEqual({key.name: count for key, count in him.items.items()}, {KEY: 1})
         for clock in (11, 22.5, 3, 11):
             game.play((clock - float(game.clocks["game"])) % 24)
-            seen[clock] = him.cell.name, him.GetSleepState(game)
-        self.assertEqual(seen, {11: ("stock 000D74", 0), 22.5: ("stock 0165B3", 0), 3: (FARM, 3)})
+            seen[clock] = him.cell.name
+        self.assertEqual(seen, {11: "stock 000D74", 22.5: "stock 0165B3", 3: FARM})
         self.assertLess(math.dist(him.home[1], ROWS["FarmSpot"]["at"]), 1)
 
     def test_solveig_knows_whose_house_it_was(self):

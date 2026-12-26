@@ -229,6 +229,8 @@ python -B -m integration.install --remove
 
 [install.py](install.py) builds the whole mod, adds the plugin, its start list, the compiled scripts and the pictures of the signs to Skyrim's Data folder and switches the plugin on. [The guide](../docs/BRANCH.md#install-update-remove) says what a player has to know about it. A plugin that is on already keeps its place in the load order. The optional weight of coin stays out. It keeps a checksum of each file in `.local/installed.json`, so an update replaces only its own files and `--remove` deletes only those. If a file of the same name came from somewhere else, it stops before it changes anything. It also refuses a version that would take something out of the saves of the installed one. To go back to an older version on purpose, use `--remove` first. After an interruption, repeat the command or remove the mod before anybody plays. `--status` lists the files of an update that was cut short.
 
+`--rare` adds [rare gear](../docs/RARE.md), an optional plugin of its own, and `--no-rare` takes it out again. Without either word an update leaves it as it is. [rare.py](rare.py) builds it out of the installed lists and the numbers in [rare.json](rare.json). `python -B -m integration.rare` packs it into `build/branch/SIRare.zip` and needs no Creation Kit. The mod itself is the same with and without it.
+
 # M0 · One account at the test counter
 
 This local prototype tests whether a single account and two real inventories follow the selected Skyrim SE save. The counter opens from the developer console. The [offline counter](../counter.py) remains the reference for the economic rules. **The game session and deployment still need verification.**

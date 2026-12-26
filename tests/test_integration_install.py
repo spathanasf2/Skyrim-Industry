@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 import zipfile
 
-from integration import install, session
+from integration import install, rare, session
 from tests.test_integration_releases import Town
 
 
@@ -291,6 +291,26 @@ class InstallTests(unittest.TestCase):
         self.assertIn("4 files", self.run_command("--status"))
         self.assertIn("out of the game", self.run_command("--remove"))
         self.assertIn("not installed", self.run_command("--status"))
+
+    def test_rare_gear_comes_and_goes_without_touching_the_mod(self):
+        files = Town().files()
+        package = self.package(files)
+        with mock.patch.object(rare, "build", return_value={rare.NAME: b"rare"}) as build:
+            for option, there in ((None, False), ("--rare", True), (None, True), ("--no-rare", False), (None, False)):
+                with self.subTest(option=option, there=there):
+                    self.run_command("--package", package, *[option] * bool(option))
+                    self.assertEqual({name: data for name, data in tree(self.data).items() if data is not None},
+                                     {"Skyrim.esm": b"stock", **files, **({rare.NAME: b"rare"} if there else {})})
+                    self.assertEqual(self.listed.read_bytes(), LIST + b"*SkyrimIndustry.esp\r\n"
+                                     + b"*SIRare.esp\r\n" * there)
+            build.assert_called_with(self.data)
+            self.run_command("--package", package, "--rare")
+        before = self.game()
+        for option in ("--remove", "--status"):  # It must not take out more than somebody has asked for
+            self.assertIn("belong to an installation", self.run_command(option, "--rare"))
+        self.assertEqual(self.game(), before)
+        self.run_command("--remove")
+        self.assertEqual((list(self.data.iterdir()), self.listed.read_bytes()), ([self.data / "Skyrim.esm"], LIST))
 
     def test_command_refuses_what_would_harm_the_saves_of_the_installed_version(self):
         first, smaller, larger = Town(), Town(), Town()

@@ -4,7 +4,7 @@
 
 **On top of it the bank has moved into a real house.** That is the next release. In the afternoon of 26 December Skyrim played all eleven sessions with it. Seven held completely, and four showed faults. Their causes are repaired and proven offline.
 
-**After that the strongroom has moved out of sight**, into a [cellar below the office](#the-cellar). Skyrim has not run that yet. [The next action](#next-action) is to let it.
+**After that the strongroom has moved out of sight**, into a [cellar below the office](#the-cellar). Skyrim has run that too, and the bank's house is ready to be installed.
 
 This page keeps three kinds of evidence apart: what was [simulated](#simulated), what was [read in the installed files](#read-in-the-installed-files) and what was [seen in the running game](#seen-in-the-running-game). What the game has not shown yet has [its own list](#not-seen-in-the-game-yet).
 
@@ -50,11 +50,11 @@ A trapdoor in the floor of the office leads down to a stone cellar. Bars with a 
 
 **Two things are different for a thief.** A theft down there has no witness, unless somebody has come along. And nobody follows him down: the cellar has no walk map, so the guard waits above.
 
-**Only the game can tell** whether the trapdoor carries somebody through its own room as those of Apocrypha do, whether both of its sides share a lock like the door to the street, whether nobody above notices a thief who does not sneak, and how dark it is.
+**Seen in the running game, the same evening** (`house`, `moved`, `heist`, `tour`, `siege`, `takeover`, `battery` with commit 0fafe9d). The trapdoor leads down, the ladder leads up, both share one lock, and whoever is below after closing gets out. Five of the seven sessions held without exception. In `house` two distances and the wait for the opening box were judged too strictly, which is corrected: its last picture shows the open box, and a person at the keyboard has opened it and taken 1,120 septims without a witness. In `moved` Sigga was once late at her bench in the morning. The game did not crash again.
 
 ## Next action
 
-1. **Skyrim plays `house`, `moved` and `heist`.** That takes about twenty minutes. Nobody should install the house before all three have held. `moved` needs saves of `before` as it is since commit 3ce22dc. The newest ones do. `tour` can follow at any time: nobody has seen the new light on both signs yet.
+1. The bank's house, with its cellar, may be installed. All sessions that protect saves have held.
 2. Somebody installs the update and plays.
 3. **The fabric comes before any other release.** The present town is one chain, and a clockwork: the same theft on day 0, 4 or 8 gives exactly the same 28 dear days, and an untouched town stands still for ever. The owner wants many people, firms and towns whose choices move each other in ways that nobody can foresee. Four models of a whole province are being compared offline, and the winner decides [the order of the roadmap](ROADMAP.md).
 

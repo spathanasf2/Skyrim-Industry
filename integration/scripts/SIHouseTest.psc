@@ -254,7 +254,10 @@ Function Open()
     player.SetPosition(Xs[i], Ys[i], Zs[i])
     Utility.Wait(1.0)
     Mover.Strongbox.Activate(player)
-    Utility.WaitMenuMode(0.5)
+    Float since = Utility.GetCurrentRealTime()
+    While !Utility.IsInMenuMode() && Utility.GetCurrentRealTime() - since < 4.0 ; The lid takes its time
+        Utility.WaitMenuMode(0.2)
+    EndWhile
     Say("house,opens," + (Utility.IsInMenuMode() as Int))
     Picture("the open strongbox")
 EndFunction

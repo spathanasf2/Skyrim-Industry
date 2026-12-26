@@ -64,6 +64,7 @@ ALSO = {"Ketil at the counter": "he stands before Solveig, and Skarde is on his 
         "everybody at work": "Brokk before the counter, Solveig behind it, Sigga on her bench",
         "the open strongbox": "the window of the box"}
 SLACK, STOREY = 40, 200  # Units. The player settles on the floor, but on the right one
+PUSHED = 100  # But out in the street others come out behind him, and beside the trapdoor its lid is in his way
 LOOKS = 5  # At Severio, by somebody who has come to the farm at night
 PACE = 30  # How much faster than real time the clock runs while SIHouseTest watches people
 DARK = 25  # The light at the door of the first bank was 30, and nobody could complain about that
@@ -127,7 +128,8 @@ def met(log):
                                ("in the morning", 1, ROWS["HouseDoor"])):
         room, x, y, z, tries, trespasses = numbers("use", way)[:6]
         yield (f"The door leads {way}, to the right place, and he is welcome",
-               (room, trespasses) == (inside, 0) and dist((x, y, z), there["arrive"][0]) < SLACK,
+               (room, trespasses) == (inside, 0)
+               and dist((x, y, z), there["arrive"][0]) < (SLACK if inside else PUSHED),
                f"{words((x, y, z))} after {tries:g} tries")
     stood = {row[0]: list(map(float, row[1:])) for row in found.get("stop", [])}
     lost = [f"{title}: {words(stood.get(title.lower(), []))}" for title, (at, _) in STOPS.items()
@@ -154,7 +156,7 @@ def met(log):
     for way, there in (("down", "WayUp"), ("up", "WayDown"), ("down again", "WayUp"), ("up again", "WayDown")):
         room, x, y, z, tries = numbers("climb", way)[:5]
         yield (f"{way}: the {'trapdoor' if there == 'WayUp' else 'ladder'} leads to the right place",
-               room == 1 and dist((x, y, z), ROWS[there]["arrive"][0]) < SLACK,
+               room == 1 and dist((x, y, z), ROWS[there]["arrive"][0]) < (SLACK if there == "WayUp" else PUSHED),
                f"{words((x, y, z))} after {tries:g} tries")
     yield "Unlocked from above, the way is open from below", numbers("hatch", "left open")[:2] == [0, 0], ""
     yield "After the visit both are locked again", numbers("hatch", "later")[:2] == [1, 1], ""

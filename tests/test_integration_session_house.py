@@ -113,7 +113,7 @@ class HouseTests(unittest.TestCase):
                 ("house,hatch,later,1,1", "house,hatch,later,0,0", "After the visit both"),
                 ("house,climb,down,1,272.000000,372.000000,-2998", "house,climb,down,1,272.000000,372.000000,68",
                  "down: the trapdoor"),
-                ("house,climb,up again,1,195", "house,climb,up again,1,272", "up again: the ladder"),
+                ("house,climb,up again,1,195", "house,climb,up again,1,372", "up again: the ladder"),
                 ("house,door,closed above him,20.", "house,door,closed above him,19.", "The bank had closed"),
                 ("house,opens,1", "house,opens,0", "Whoever stands before the strongbox"),
                 ("house,owner,alone,0,1", "house,owner,alone,0,0", "And he has the key"),

@@ -205,6 +205,10 @@ class EngineFunctions(World):
             self.assertEqual([self.ask(thing, "IsDisabled") for thing in (self.lever, self.box, self.other)],
                              [gone, gone, False], change)
             self.refused("Box .* appears and disappears with Lever", self.box, change)
+        self.box.against = True  # Now it is something old in whose place the lever has come
+        for change, gone in (("Disable", False), ("Enable", True)):
+            self.ask(self.lever, change)
+            self.assertEqual(self.ask(self.box, "IsDisabled"), gone, change)
 
     def test_a_place_on_the_map_is_found_from_nearby_and_then_one_can_travel_to_it(self):
         spot = self.game.add(Static("Spot"))
@@ -296,8 +300,32 @@ class EngineFunctions(World):
             ("Far", "OnCellAttach"), ("Far", "OnLoad"), ("Off", "OnCellAttach")])
         self.assertEqual(heard.count(("Near", "OnCellDetach")), 1)
 
+    def test_a_thing_is_turned_only_where_somebody_is(self):
+        """Read in SkyrimSE.exe, and seen when a strongbox went from room to room: it stood right, but looked away."""
+        self.box.cell, self.box.heading, self.lever.heading = self.room, 270.0, 180.0
+        other = self.game.add(Cell("Elsewhere"))
+        self.lever.cell = other
+        self.ask(self.box, "MoveTo", self.lever)
+        self.ask(self.box, "SetAngle", 0.0, 0.0, 90.0)
+        self.assertEqual((self.box.cell, self.box.position, self.box.heading), (other, self.lever.position, 270.0))
+        self.game.player.cell = other
+        self.ask(self.box, "MoveTo", self.lever, 0.0, 0.0, 0.0, False)
+        self.assertEqual(self.box.heading, 270.0)
+        self.ask(self.box, "MoveTo", self.lever)
+        self.assertEqual(self.box.heading, 180.0)
+
+    def test_only_two_doors_that_lead_to_each_other_have_one_lock(self):
+        inner, outer, old = (self.game.add(ObjectReference(name, cell=self.room)) for name in ("In", "Out", "Old"))
+        inner.leads_to, outer.leads_to, old.leads_to = (outer, (0, 0, 0)), (inner, (0, 0, 0)), (outer, (0, 0, 0))
+        self.ask(inner, "Lock")
+        self.assertEqual([door.locked for door in (inner, outer, old)], [True, True, False])
+        self.ask(old, "Lock")
+        self.ask(inner, "Lock", False)
+        self.assertEqual([door.locked for door in (inner, outer, old)], [False, False, True])
+
     def test_fixed_things_stay_where_a_plugin_has_put_them(self):
         """As a floor did in Skyrim. A script that is to move something one day needs another kind of thing."""
+        self.game.player.cell = self.room
         for kind in (Static, Furniture, Flora, Container):
             base = self.game.add(kind(f"{kind.__name__} type"))
             ours = self.game.add(ObjectReference(f"Our {kind.__name__}", base, self.room, (1.0, 2.0, 3.0)))
@@ -518,6 +546,7 @@ class ListsAndLinks(World):
         self.assertEqual(self.game.audit(), {letter: 0, self.gold: 300})
 
     def test_headings_prices_and_angles(self):
+        self.game.player.cell = self.box.cell
         for angle, heading in (90.0, 90.0), (-90.0, 270.0), (370.0, 10.0):
             self.ask(self.box, "SetAngle", 5.0, 0.0, angle)
             self.assertEqual(self.ask(self.box, "GetAngleZ"), heading)

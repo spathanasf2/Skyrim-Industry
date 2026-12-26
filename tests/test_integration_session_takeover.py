@@ -40,7 +40,7 @@ class RehearsalTests(unittest.TestCase):
     def test_the_old_town_goes_on(self):
         self.assertEqual(self.failed, [])
         self.assertEqual(self.log.count("takeover,look,"), 12)
-        self.assertEqual(self.log.count("|picture|"), 3)
+        self.assertEqual(self.log.count("|picture|"), 4)
 
     def test_the_four_come_out_of_the_file_if_the_list_does_not_arrive(self):
         """Skyrim has taken over a list that is new to a script in the one old save that was tried."""
@@ -66,7 +66,7 @@ class RehearsalTests(unittest.TestCase):
     def test_a_broken_release_is_noticed(self):
         for title, change, complaint in (
                 ("the watch leaves the old gate and the old sign", forgets("SIWatchQuest", "SIWatch", "Retired"),
-                 "The gate and the sign of the first release are gone"),
+                 "Doors and signs of the bank in the arch are gone"),
                 ("the street door is somewhere else", ASIDE, "Every object stands where this release wants it"),
                 ("the quest of the crew does not start", ASLEEP, "Everything new has begun by itself")):
             with self.subTest(title):
@@ -101,10 +101,10 @@ class RehearsalTests(unittest.TestCase):
         looks = [line for line in self.log.splitlines() if line.startswith("takeover,look,")]
         poorer = looks[4].rsplit(",", 5)
         for old, new, complaint in (
-                ("takeover,quests,6,1,1,1", "takeover,quests,6,1,1,0", "Everything new has begun"),
+                ("takeover,quests,7,1,1,1", "takeover,quests,7,1,1,0", "Everything new has begun"),
                 ("1,0,0,0\ntakeover,trader", "1,0,0,3\ntakeover,trader", "The books know"),
-                ("takeover,hidden,4,1,1,0,0", "takeover,hidden,4,0,1,0,0", "The gate and the sign"),
-                ("takeover,hidden,4,1,1,0,0", "takeover,hidden,4,1,1,0,1", "The gate and the sign"),
+                ("takeover,hidden,8,1,1,1,1", "takeover,hidden,8,0,1,1,1", "Doors and signs of the bank"),
+                ("takeover,hidden,8,1,1,1,1,0,0", "takeover,hidden,8,1,1,1,1,0,1", "Doors and signs of the bank"),
                 ("takeover,placed,", "takeover,elsewhere,2432,80.0\ntakeover,placed,1", "Every object stands"),
                 ("takeover,business,100,100", "takeover,business,100,0", "The old account can be used"),
                 (looks[4], f"{poorer[0]},4189," + ",".join(poorer[2:]), "Books, boxes, pockets and people"),

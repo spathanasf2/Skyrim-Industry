@@ -3,7 +3,7 @@
     python -B -m integration.live heist         about seven minutes
     python -B -m integration.rehearse heist     the same in the simulated game
 
-A customer stays until the bank closes and watches Skarde's round. At night Solveig sleeps upstairs, and while nobody
+A customer stays until the bank closes and watches Skarde's round. At night Solveig sleeps in her room, and while nobody
 looks, 700 are taken. In the morning the door opens. The rest is taken before witnesses, and a fine makes good for both
 thefts. The next one ends in jail. Then Skarde dies, a watchman takes his place, and a day later the body is gone. The
 watchman dies too, and another one comes. SIHeist does all that.
@@ -23,7 +23,7 @@ from integration.vm import native
 NAME = "SIHeistTest.esp"
 # What the script needs, by its name in the mod or by its number in the stock game. One name stands in no plan
 OURS = {"Branch": "SIBranchQuest", "Law": "SIWatchQuest", "RoomKey": "SIStrongroomKey", "Solveig": "Solveig",
-        "Skarde": "Skarde", "StreetDoor": "StreetDoor", "ExitDoor": "ExitDoor", "Gate": "StrongroomGate",
+        "Skarde": "Skarde", "StreetDoor": session_days.STREET_DOOR, "ExitDoor": "HouseDoor", "Gate": "CageGate",
         "Counter": "VisitorSpot", "Bed": "BedSpot"}
 WATCHMAN = 0xD13
 STOPS = "GuardPost", "GuardCounter", "GuardDoor"  # Of the guard's round: the gate, the counter, the street door
@@ -31,12 +31,12 @@ STOCK = {"Hold": (0x0267EA, b"FACT"), "Gold": (0x00000F, b"MISC"), "Errands": (0
 # When the script looks at the door: the hours between which that has to be, and whether it is locked then
 DOOR = {"evening": (19.4, 19.8, 0), "closing time": (20.19, 20.35, 1), "before eight": (7.6, 7.9, 1),
         "opening time": (7.88, 8.02, 0)}
-UPSTAIRS = 200  # Units. The ground floor lies at 64, the upper one at 319
-POST = 100  # Units. The watchman's own place is 57 away from the first stop
+BED, BEDROOM = (-573, 285), 200  # Beside Solveig's bed, and how far from it her room reaches
+POST = 150  # Units. The watchman's own place is 133 away from the first stop
 PICTURES = {
     "closing time": "Skarde somewhere on his round",
     "somebody has stayed": "he stands before the customer and warns him",
-    "Solveig upstairs": "she lies in her bed",
+    "Solveig at night": "she lies in her bed",
     "from inside the strongroom": "Skarde shows his back or is far away",
     "before eight": "Brokk waits at the door of the bank",
     "the guard stops the thief": "Skarde talks to him",
@@ -82,8 +82,9 @@ def met(log):
     yield ("Skarde walks from the gate to the counter, from there to the street door, and so on",
            set(stops) == set(range(len(STOPS))) and all(b == (a + 1) % len(STOPS) for a, b in zip(stops, stops[1:])),
            ", ".join(f"{row[0]} after {float(row[1]):.0f} s" for row in found.get("round", ())))
-    state, seconds, *_, height = numbers(5, "sleeps")
-    yield ("Solveig sleeps upstairs, or gets up because somebody is there", state >= 2 and height > UPSTAIRS,
+    state, seconds, *spot = numbers(5, "sleeps")
+    yield ("Solveig sleeps in her room, or gets up because somebody is there",
+           state >= 2 and math.dist(spot[:2], BED) < BEDROOM,
            f"state {state:g} after {seconds:.0f} seconds")
     taken = [-int(row[3]) for row in session_days.town_rows(log) if row[2] == "vault" and int(row[3]) < 0]
     for i, title in enumerate(("night", "day", "again")):

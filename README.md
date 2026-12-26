@@ -4,7 +4,7 @@ What happens at the forge a week after the local bank is robbed?
 
 Skyrim Industry is an economy mod for Skyrim Special Edition on the PC. A mine needs cash for payroll. If the bank cannot supply it, shifts stop, the smith draws down stored iron and a buyer may miss a sword delivery. A player can carry in cash, deliver iron, profit from the shortage or avert it entirely.
 
-**Stage** · The second release is assembled. A bank, a mine and a smithy in Whiterun share one supply of coin and iron. Eight people live from it, and the ordinary shops of the city feel what happens to it. [See what you can do there](docs/BRANCH.md). The guide's first part gives nothing away. Skyrim has run all of it together, [by itself](integration/README.md#let-skyrim-test-itself). [The next step](docs/STATUS.md#next-action) is to let it do so once more, because what went wrong there has been repaired.
+**Stage** · The second release is assembled, and its bank has moved into a house of its own. A bank, a mine and a smithy in Whiterun share one supply of coin and iron. Eight people live from it, and the ordinary shops of the city feel what happens to it. [See what you can do there](docs/BRANCH.md). The guide's first part gives nothing away. Skyrim has run all of it together, [by itself](integration/README.md#let-skyrim-test-itself), but the bank was still in its first rooms then. [The next step](docs/STATUS.md#the-banks-house) is to let it do so once more in the house.
 
 **Earlier trials** · The economy also runs offline in several experiments, listed below. The [C2 playtest guide](docs/C2_PLAYTEST.md) covers observations of unmodified merchants. Keep them separate from tests of the mod.
 

@@ -170,8 +170,9 @@ class SameFilesTests(Hamlet):
 
 def with_real_numbers():
     """The invented site of the small town, with the numbers that its boxes, books and doors have in the real one."""
-    plan, site = json.loads(REAL.read_text(encoding="utf-8")), copy.deepcopy(SITE)
-    known = {row["name"]: row["id"] for row in (*plan["inside"], *plan["outside"])}
+    plan, home = (json.loads(REAL.with_name(name).read_text(encoding="utf-8")) for name in ("site.json", "house.json"))
+    site = copy.deepcopy(SITE)
+    known = {row["name"]: row["id"] for row in (*plan["inside"], *plan["outside"], *home["inside"])}
     for n, row in enumerate((*site["inside"], *site["outside"])):
         row["id"] = known.get(row["name"], f"{0xF00 + n:X}")
     return site

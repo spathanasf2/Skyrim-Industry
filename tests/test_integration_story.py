@@ -402,7 +402,7 @@ class TextTests(unittest.TestCase):
         letter, page = texts.LETTER[1], lambda name: " ".join(texts.PAGES[f"SI{name}Text"][1].split())
         for words, body in (
                 ("open at eight and close at eight", letter), (f"owed {PAYROLL} septims", letter),
-                ("inside the arch, on the left", letter), ("in the Bannered Mare until eleven", letter),
+                ("the tall house above it, with two lanterns", letter), ("in the Bannered Mare until eleven", letter),
                 ("from eight in the morning to eight in the evening", page("Hours")), ("before eight on", texts.ERRAND),
                 ("arrive at seven every evening", page("ClerkLow")), (f"the last {CUSHION} stay", page("ClerkLow")),
                 ("come up from the smithy at seven", page("ClerkTakings")), ("Five new swords", page("QuietCaptain")),
@@ -446,7 +446,8 @@ class TextTests(unittest.TestCase):
         old = {"SIOrdersText"}  # Only the script of the first release shows it
         self.assertEqual({name: given for name, given in filled.items() if given},
                          {name: given for name, given in texts.NUMBERS.items() if name not in old})
-        self.assertEqual(texts.PAGES.keys() - filled.keys(), {"SIHoursText", "SIShaftText"} | old)  # Things to look at
+        self.assertEqual(texts.PAGES.keys() - filled.keys(),
+                         {"SIHoursText", "SIMovedText", "SIShaftText"} | old)  # Things to look at
 
     def test_every_answer_does_what_its_remark_says(self):
         """The game knows the functions of SIAnswer by numbers only."""

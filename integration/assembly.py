@@ -3,9 +3,9 @@
     python -B -m integration.assembly            compile, build and check. Writes nothing
     python -B -m integration.assembly <folder>   the same, and write the files there. Installs nothing
 
-branch_plugin.py builds the bank and the smithy. The mine, the people, their crew, the story, the law, the shops and the
-talk are modules of their own. Each first makes its names known, and adds its records once the building stands. So any
-plan can name anything, whoever makes it.
+branch_plugin.py builds the smithy and the town's boxes and books. The bank's house, the mine, the people, their crew,
+the story, the law, the shops and the talk are modules of their own. Each first makes its names known, and adds its
+records once the building stands. So any plan can name anything, whoever makes it.
 """
 
 import json
@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 import sys
 
-from integration import branch_plugin, crew, esp, law, mine, people, shops, story, talk
+from integration import branch_plugin, crew, esp, house, law, mine, people, shops, story, talk
 from integration.branch_plugin import MASTER, NAME, SCRIPTS, VALUES, check_scripts, stock, textures
 from integration.build_counter import installed_game
 from integration.rehearse import compiled
@@ -35,15 +35,18 @@ def plan(name):
 def assemble(data):
     """The Builder with every record in its plugin. data is the installed Data folder."""
     site, land, folk, words = plan("site.json"), plan("mine.json"), plan("people.json"), plan("talk.json")
-    wanted = {**mine.WANTED, **crew.WANTED, **story.WANTED, **law.WANTED}
+    home = plan("house.json")
+    wanted = {**mine.WANTED, **crew.WANTED, **story.WANTED, **law.WANTED, **house.wanted(home)}
     builder = branch_plugin.Builder(site, stock(data, site, {**people.wanted(folk), **talk.wanted(words), **wanted}))
     builder.learn([{"name": name, "cell": f"{number:06X}"} for name, (number, _) in wanted.items()
                    if not re.fullmatch("[0-9A-F]{6}", name)])
-    parts = [mine.Mine(builder, land, data), people.People(builder, folk), crew.Crew(builder, folk),
-             story.Story(builder), law.Law(builder), shops.Shops(builder, data), talk.Talk(builder, words)]
+    parts = [house.House(builder, home, plan(home["walk"])), mine.Mine(builder, land, data),
+             people.People(builder, folk), crew.Crew(builder, folk), story.Story(builder), law.Law(builder),
+             shops.Shops(builder, data), talk.Talk(builder, words)]
     builder.build()
     for part in parts:
         part.add()
+    parts[0].move()
     builder.extend("SIBranchQuest", "SIBranch", **TOWN)
     return builder
 

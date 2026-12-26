@@ -105,12 +105,12 @@ Function Evening()
     Say("heist,leaves," + (Inside() as Int) + "," + (StreetDoor.IsLocked() as Int))
 EndFunction
 
-; Half past one. Solveig sleeps upstairs, and Skarde walks his round alone.
+; Half past one. Solveig sleeps in her room, and Skarde walks his round alone.
 Function Night()
     Until(1, 1.5)
-    Utility.Wait(8.0) ; Or she is still on her way through the hall. While nobody is there she is upstairs at once
-    player.MoveTo(Bed, 126.0, -300.0, 2.0)
-    player.SetAngle(0.0, 0.0, 328.0)
+    Utility.Wait(8.0) ; Or she is still on her way through the hall. While nobody is there she is in bed at once
+    player.MoveTo(Bed, 73.0, 185.0, 2.0)
+    player.SetAngle(0.0, 0.0, 205.0)
     player.StartSneaking()
     Float since = Utility.GetCurrentRealTime()
     Int asleep = 0 ; 2 she lies down, 3 she sleeps. Whoever notices somebody beside the bed gets up again, which is 4
@@ -123,10 +123,10 @@ Function Night()
     EndWhile
     String row = asleep + "," + (Utility.GetCurrentRealTime() - since)
     Say("heist,sleeps," + row + "," + Where(Solveig))
-    Picture("Solveig upstairs")
+    Picture("Solveig at night")
     ; In the strongroom, as if he had picked the lock and shut the gate behind him
-    player.SetPosition(246.0, -46.0, 67.0)
-    player.SetAngle(0.0, 0.0, 303.0)
+    player.SetPosition(-110.0, 505.0, 68.0)
+    player.SetAngle(0.0, 0.0, 220.0)
     Utility.Wait(2.0)
     Picture("from inside the strongroom")
     Float waited = Moment(False, 90.0)
@@ -141,8 +141,8 @@ EndFunction
 ; The clock runs by itself again. Wages are due on this day, so Brokk waits at the door.
 Function Morning()
     Until(1, 7.7)
-    player.MoveTo(StreetDoor, 213.0, 25.0, -48.0)
-    player.SetAngle(0.0, 0.0, 264.0)
+    player.MoveTo(StreetDoor, -82.0, -400.0, -158.0)
+    player.SetAngle(0.0, 0.0, 20.0)
     Utility.Wait(3.0)
     Door("before eight")
     Picture("before eight")

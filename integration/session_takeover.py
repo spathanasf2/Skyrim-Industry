@@ -35,8 +35,10 @@ PURSE, STOLEN = 4190, 1900  # Gold that the player carries in that save, and wha
 HOUR, DAYS = 15, 9  # All of it happened at three in the afternoon. Days that go by after the takeover
 GOLD, IRON, SWORD, COURIER, STORE = 0x00000F, 0x05ACE4, 0x012EB7, 0x039F82, 0x09CAF9
 QUESTS = {"SICrewQuest": 0x1104, "SIStoryQuest": 0x860, "SITalk": 0xB08, "SIGuardTalk": 0xB0E, "SIWatchQuest": 0xD00,
-          "SIShopsQuest": 0x1300}  # No save of the first release knows them
-PAIRS = ("VaultDoor", "BankSign", "StrongroomGate", "HouseSign")  # Two things that are gone, and what stands there now
+          "SIShopsQuest": 0x1300, "SIHouseQuest": 0x1600}  # No save of the first release knows them
+ROOM = 0x036ED5  # Of Severio Pelagia's house in Skyrim.esm, where the bank is now
+GONE = ("VaultDoor", "BankSign", "StreetDoor", "HouseSign")  # Of the bank in the arch, and what there is instead
+THERE = ("HouseDoor", "CageGate", "GableSign", "MovedSheet")
 
 
 def kept():
@@ -64,9 +66,10 @@ def files(scripts):
 
 def watcher(scripts, mod):
     shop = Workshop("SITakenOver.esp", "Watches the mod take over an old save. Not part of it.", (MASTER, NAME))
-    site, land = (json.loads(branch_plugin.SITE.with_name(name).read_text(encoding="utf-8"))
-                  for name in ("site.json", "mine.json"))
-    placed = [row for row in site["inside"] if row.get("persistent")] + site["outside"] + land["scenery"]
+    site, home, land = (json.loads(branch_plugin.SITE.with_name(name).read_text(encoding="utf-8"))
+                        for name in ("site.json", "house.json", "mine.json"))
+    placed = [row for row in (*site["inside"], *home["inside"]) if row.get("persistent")]
+    placed += [*site["outside"], *home["street"], *land["scenery"]]
     ids = {row["name"]: int(row["id"], 16) for row in placed}
     contents = esp.load(mod[NAME])
     there = {row.id & 0xFFFFFF for row in contents.records}  # The guards' sentence can be left out
@@ -74,9 +77,9 @@ def watcher(scripts, mod):
         Branch=shop.ours(IDS["SIBranchQuest"]), Crew=shop.ours(QUESTS["SICrewQuest"]),
         Quests=[shop.ours(number) for number in QUESTS.values() if number in there],
         Courier=shop.stock(COURIER), Letter=shop.ours(0x861),
-        Bank=shop.ours(IDS["SIWhiterunBranch"]), Gold=shop.stock(GOLD), GameHour=shop.stock(CLOCK["GameHour"]),
+        Bank=shop.stock(ROOM), Gold=shop.stock(GOLD), GameHour=shop.stock(CLOCK["GameHour"]),
         DaysPassed=shop.stock(CLOCK["GameDaysPassed"]), TimeScale=shop.stock(CLOCK["TimeScale"]),
-        Pairs=[ids[name] for name in PAIRS], Numbers=list(ids.values()),
+        Pairs=[ids[name] for name in (*GONE, *THERE)], Numbers=list(ids.values()),
         **{key: [float(row["at"][i]) for row in placed] for i, key in enumerate(("Xs", "Ys", "Zs"))})))
     return shop.finish(scripts, kinds={**KINDS, COURIER: b"QUST"}, master=contents)
 
@@ -178,8 +181,9 @@ def met(log):
     count = len(quests[0]) - 1 if quests else 0
     yield ("Everything new has begun by itself", len(QUESTS) - 1 <= count <= len(QUESTS)
            and quests == [[str(count)] + ["1"] * count], words("quests"))
-    yield ("The gate and the sign of the first release are gone, and the new ones are there",
-           told("hidden") == [["4", "1", "1", "0", "0"]] * 2, words("hidden"))
+    hidden = [str(len(GONE) + len(THERE)), *["1"] * len(GONE), *["0"] * len(THERE)]
+    yield ("Doors and signs of the bank in the arch are gone, and those of the house are there",
+           told("hidden") == [hidden] * 2, words("hidden"))
     yield ("Every object stands where this release wants it",
            [there == count for count, there in told("placed")] == [True, True], words("elsewhere") or words("placed"))
     seen = list(looks(rows, start))

@@ -30,7 +30,7 @@ NAME = "SIErrandTest.esp"
 # What the script needs, by its name in the mod or by its number in the stock game
 OURS = {"Branch": "SIBranchQuest", "Journal": "SIStoryQuest", "Letter": "SILetter", "Talk": "SITalk",
         "Meals": "SICrewFood", "Solveig": "Solveig", "Brokk": "Brokk", "Hallbera": "Hallbera",
-        "StreetDoor": "StreetDoor", "Counter": "VisitorSpot"}
+        "StreetDoor": session_days.STREET_DOOR, "Counter": "VisitorSpot"}
 STOCK = {"Courier": (0x039F82, b"QUST"), "Smithy": (0x01DB52, b"REFR"), "Gold": (0x00000F, b"MISC")}
 FOOD = 0x065C97, 0x064B2E, 0x064B31  # Bread, a red apple and a wedge of cheese, in the order in which the crew eats
 OF_COURSE = 0x0DBA22  # A recorded line for an answer that nobody ever hears

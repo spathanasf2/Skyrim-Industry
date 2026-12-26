@@ -35,16 +35,17 @@ STAFF = ("Solveig", "Skarde")  # These two never leave the bank. SICrew puts eve
 # While a bard sings, a quest of the stock game takes guests out of their chairs. They stand around him until he is done
 AUDIENCE, AT_THE_INN = range(0x108EDC, 0x108EE1), ("SIPackSupper", "SIPackInn")
 ULFBERTH, HIS_CHEST, STABLES = 0x0D15B0, 0x09CAFE, 0x108D8D  # The last is where the carriages to Whiterun stop
+STREET_DOOR = "01A6F6"  # Of the bank, which is that of a house of the stock game
 FOR_ALL = 0x0914EE  # VendorItemTool. Every merchant takes such things, so his window lists the errand
 GOODS = ("Iron Sword", "Hallbera's Pickaxe")  # What an errand of one and of four pieces buys
 SWORD, PICKAXE = 25, 5  # What the two are worth in the stock game
 
 # Where the player stands: something near it, then place and heading
 VIEWS = {
-    "corner": ("10C076", -80, -720, 66, 140), "hall": ("BedSpot", -150, 50, 65, 195),
+    "corner": ("10C076", -80, -720, 66, 140), "hall": ("VisitorSpot", -110, 70, 62, 300),
     "smithy": ("StrikeSpot", 20850, -7380, -3600, 175), "shop": ("01F891", 10, -540, 66, 350),
     "plain": ("HuntLook2", 10150, -8900, -4796, 262), "field": ("FieldSpot", 15650, -11650, -4672, 290),
-    "door": ("DoorPostNorth", 24840, -5190, -3005, 201), "stairs": ("BegSeat", 25050, -7960, -3388, 55),
+    "door": ("HoursSheet", 23470, -7392, -3262, 20), "stairs": ("BegSeat", 25050, -7960, -3388, 55),
     "camp": ("BerthFlavian", 12980, -6500, -4772, 315), "walls": ("09CAFE", -60, -70, 66, 0),
     "riverwood": ("08AFC4", -700, -40, 4, 66), "village": ("013424", 23260, -44476, 0, 0)}
 # Each stop in the order of the story: its day, its hour and what is to be seen there
@@ -77,7 +78,7 @@ PICTURES = {
 def plans():
     """The numbers of everything that the plans place somewhere, by name."""
     found = {}
-    for name in ("site.json", "mine.json", "people.json"):
+    for name in ("site.json", "house.json", "mine.json", "people.json"):
         for rows in json.loads((HERE / name).read_text(encoding="utf-8")).values():
             for row in rows if isinstance(rows, list) else ():
                 things = (row, row.get("placed", {})) if isinstance(row, dict) else ()
@@ -138,7 +139,7 @@ def files(scripts, pictures=True):
     shop.quest("SIDaysQuest", Script("SIDays", dict(
         Branch=form("SIBranchQuest"), Shops=form("SIShopsQuest"), Talk=form("SITalk"), People=forms(PEOPLE),
         Berths=forms(CREW, "Berth"), Beds=forms(CREW, "Bed"), Smith=form(ULFBERTH), Chest=form(HIS_CHEST),
-        StreetDoor=form("StreetDoor"), ExitDoor=form("ExitDoor"), Stables=form(STABLES), Quiet=quiet, Loot=loot,
+        StreetDoor=form(STREET_DOOR), ExitDoor=form("HouseDoor"), Stables=form(STABLES), Quiet=quiet, Loot=loot,
         Errand=errand, Views=list(VIEWS), Anchors=forms(anchors),
         **{key: [float(value) for value in row] for key, row in zip(("Xs", "Ys", "Zs", "Headings"), columns)},
         **{key: form(CLOCK[key]) for key in ("GameHour", "TimeScale")})))
@@ -194,7 +195,7 @@ def books(town):
 class Days:
     """What people.json says about somebody at some hour."""
 
-    BANK = 0x000830
+    BANK = 0x036ED5
     # The rooms of those marks that belong to the stock game
     ROOMS = {"10C076": 0x01605E, "0DDDC9": 0x01605E, "01F891": 0x0165B3, "08AFC4": 0x0133C6}
 
@@ -222,7 +223,7 @@ class Days:
             return room == self.ROOMS[name]
         own = {"berth": f"Berth{who}", "link": next((row[0] for row in self.people[who]["placed"]["links"]), None)}
         mark = self.marks[own.get(name, name)]
-        if mark["cell"] == "SIWhiterunBranch":
+        if mark["cell"] == "Room":
             return room == self.BANK
         return not room and all(abs(a - b) < reach for a, b in zip(at, mark["at"]))
 

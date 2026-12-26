@@ -4,6 +4,27 @@
 
 This page keeps three kinds of evidence apart: what was [simulated](#simulated), what was [read in the installed files](#read-in-the-installed-files) and what was [seen in the running game](#seen-in-the-running-game). What the game has not shown yet has [its own list](#not-seen-in-the-game-yet).
 
+## The bank's house
+
+**The bank has left the arch and lives in Severio Pelagia's house above the market.** It is built on top of the second release and has only been played offline so far. Everything that the second release does goes on in there: clerk, guard, runner and watchman, hours, locks, law, letter, errand and wages. [house.py](../integration/house.py) says what changes in the game for it, [house.json](../integration/house.json) where everything stands, and [SIHouse.psc](../integration/scripts/SIHouse.psc) how an older save moves in.
+
+| Kind of evidence | What it says |
+| --- | --- |
+| Seen in the running game, 26 December 2026, sessions `severio`, `severio-moved`, `severio-siege` | A trial of the house on top of the first release. Doors, light, counters and gate are right, and somebody walked from the street to the counter, through the locked gate and to the office. A strongbox can be carried from room to room, and saves of the first release kept every coin. The battle for the city left the house standing, before and after the move. |
+| What went wrong there, and what has become of it | The strongbox looked the wrong way, because the game turns a thing only while somebody is near: now its mark looks again when he comes in. A visitor slid down the steps behind the door: he arrives on the landing now. Solveig stood at the door of her room and did not sleep: she had noticed the visitor, as in the first bank, where she got up again. Her place to sleep ends at the wall now, so she walks up to her bed in any case. Severio did not sleep: he has hours for it now, and a bed. The bedroom was dark: a candle stands beside the bed. |
+| Simulated | Saves of both earlier releases, from quiet days and after a robbery, by day and at night, from the counter, the vault, Severio's house and elsewhere. Every place, every heading and every property is that of a new game afterwards. 40 towns with business under way lived another six days with the old files and with the new ones, and no figure differed. The tests repeat that with five. 96 more moves, in which the scripts interrupted each other at random moments, ended the same. All live sessions hold in the rehearsal, with the house in place of the arch. |
+| Measured and drawn offline | From the street everybody finds his way to counter, office, bench, bed, strongbox and to every stop of the guard. The signs can be read from the street and from the market, by day and at night. |
+
+**Only the game can tell** whether a save of the second release moves in as the simulated one does, whether the strongbox turns before anybody notices, whether Skarde walks his new round, whether Solveig lies down while nobody is there, and whether the new inner door locks together with the stock street door. `house` asks all of this in one start, but it needs a save that was made inside the old bank with the second release. The last session `takeover` of that release has left one. Better copy one into `.local/releases/town-2/saves`, beside the package.
+
+```powershell
+python -B -m integration.live battery
+python -B -m integration.live takeover
+python -B -m integration.live house
+python -B -m integration.live tour
+python -B -m integration.live heist
+```
+
 ## Next action
 
 Run the sessions once more, because town script, people, conversations and the watch have changed since. They need Skyrim, but nobody at the keyboard. One at a time, in this order. [What they showed the first time](#seen-in-the-running-game) stands below.
@@ -167,7 +188,7 @@ if ($LASTEXITCODE) { throw 'Something is missing in the finished mod' }
 python -B branch.py 1370 --days 30
 ```
 
-On 26 December 2026 1,495 tests passed on a PC with the game, the Creation Kit and the package of the first release. 23 were skipped, 20 of them until [the older test counter is built](../integration/README.md#local-preparation).
+On 26 December 2026 1,518 of 1,541 tests passed on a PC with the game, the Creation Kit and the packages of both earlier releases. 23 were skipped, 20 of them until [the older test counter is built](../integration/README.md#local-preparation).
 
 Every live session can be rehearsed in the same way, for example with `python -B -m integration.rehearse days`. `python -B -m integration.live days --build` compiles and builds it without starting the game.
 

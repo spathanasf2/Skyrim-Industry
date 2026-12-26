@@ -61,8 +61,8 @@ class HeistTests(unittest.TestCase):
                   "In jail", "fine: all", "jail: all"]),
                 ("nobody owns the bank", nobody_owns_the_bank,
                  ["day: a witness", "again: the watch", "Skarde stops", "fine: all", "jail: all"]),
-                ("the gate stays open", without(places["StrongroomGate"], b"VMAD"), ["The gate has shut"]),
-                ("Solveig never goes to bed", loses("SIClerk", "SIPackSleep"), ["Solveig sleeps upstairs"]),
+                ("the gate stays open", without(places["CageGate"], b"VMAD"), ["The gate has shut"]),
+                ("Solveig never goes to bed", loses("SIClerk", "SIPackSleep"), ["Solveig sleeps in her room"]),
                 ("the watchman has no key", loses("SIWatchman", "SIStrongroomKey"),
                  ["evening: a watchman", "next day: a watchman", "another one: a watchman"]),
                 ("nobody buries the guard", nobody_buries_the_guard, ["A day later the body is gone"])):

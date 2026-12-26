@@ -212,7 +212,9 @@ class PluginTests(unittest.TestCase):
         broken(more("inside", "Lamp", "900", "SIStrongbox", (0, 0, 0)), "already used")  # A number
         broken(lambda site: site["outside"].pop(1), "MineNotice")  # Nothing for the order book to read
         broken(lambda site: site["inside"][0].update(persistent=False), "persistent")  # A script needs it at any time
-        broken(lambda site: site["inside"][1].update(leads_to="Nowhere"), "does not lead back")
+        broken(lambda site: site["inside"][1].update(leads_to="Nowhere"), "does not lead back")  # The street door
+        broken(more("inside", "BackDoor", "9F0", "00D00D", (0, 0, 0), leads_to="Nowhere",
+                    arrive=[[0, 0, 0], [0, 0, 0]]), "BackDoor leads to Nowhere, but no plan")
         broken(more("inside", "BackDoor", "9F0", "00D00D", (0, 0, 0), leads_to="StreetDoor",
                     arrive=[[0, 0, 0], [0, 0, 0]]), "does not lead back")
         broken(lambda site: site["outside"][1].update(form="SIOrderBook"), "Board .* needs a")  # The wrong kind
@@ -249,7 +251,8 @@ class StreetTests(unittest.TestCase):
             row("Sign", "9D0", "SISign", (5000, 6000, 200), scale=17),
             row("Lamp", "9D1", "SILamp", (5000, 6000, 300)), row("Mark", "9D2", "000034", (5100, 6000, 0)),
             row("Place", "9D3", "000010", (5000, 6000, 0),
-                marker=dict(title="The Bank", type=3, radius=500, arrive="Mark"))]
+                marker=dict(title="The Bank", type=3, radius=500, arrive="Mark")),
+            row("OldLamp", "9D4", "SILamp", (5000, 6000, 300), until="Lamp", radius=-252, fade=-0.2, kept="9D5")]
         next(row for row in site["inside"] if row["name"] == "ExitDoor").update(
             lock=50, key="0A0B0D", owner="SIBankers")
         cls.found = Contents(build(site, invented(site), COMPILED))
@@ -273,8 +276,20 @@ class StreetTests(unittest.TestCase):
         self.assertEqual(self.found.rows[0x010009D0].first(b"XSCL"), struct.pack("<f", 17))
 
     def test_lamp_shines_as_the_plan_says(self):
-        light = self.found.names["SILamp"]
+        light, smaller = self.found.names["SILamp"], self.found.rows[0x010009D4]
         self.assertEqual(light.fields[2:], esp.lamp(360, (250, 197, 118), 1.5))
+        self.assertEqual((smaller.first(b"XRDS"), smaller.first(b"XLIG")), (
+            struct.pack("<f", -252), struct.pack("<4fi", 0, -0.2, 0, 1, 0)))
+
+    def test_something_old_is_gone_while_its_successor_is_there(self):
+        self.assertEqual(self.found.rows[0x010009D4].first(b"XESP"), struct.pack("<II", 0x010009D1, 1))
+
+    def test_a_mark_stands_where_a_script_has_to_fetch_something_to(self):
+        """A save keeps the place of whatever a script has named."""
+        lamp, mark = self.found.rows[0x010009D4], self.found.rows[0x010009D5]
+        self.assertEqual((mark.first(b"NAME"), mark.first(b"DATA")), (struct.pack("<I", 0x34), lamp.first(b"DATA")))
+        script, = esp.read_scripts(mark.kind, mark.first(b"VMAD")).scripts
+        self.assertEqual((script.name, script.properties), ("SIKept", {"Thing": lamp.id}))
 
     def test_a_door_that_leads_away_is_locked_by_the_watch_and_no_gate(self):
         door = self.found.rows[0x01000000 | number("ExitDoor")]
@@ -353,20 +368,23 @@ class SiteTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.site = json.loads(REAL.read_text(encoding="utf-8"))
+        cls.site, home, folk = (json.loads(REAL.with_name(name).read_text(encoding="utf-8"))
+                                for name in ("site.json", "house.json", "people.json"))
         cls.rows = {row["name"]: row for row in cls.site["inside"] + cls.site["outside"]}
+        cls.stops = home["stops"] + cls.site["stops"]
+        cls.lasting = [row for row in home["inside"] if row.get("persistent")] + home["street"] + cls.site["outside"]
+        cls.known = {row["name"]: row for row in (*cls.lasting, *folk["markers"])}
 
     def test_tour_looks_for_every_object_once_and_from_a_place_nearby(self):
         """A script can only ask for persistent objects. Pieces that follow another are seen in the pictures, and marks
         for the map and for arrivals have no body."""
-        lasting = [row for row in self.site["inside"] if row.get("persistent")] + self.site["outside"]
-        seen = [name for stop in self.site["stops"] for name in stop["sees"]]
+        seen = [name for stop in self.stops for name in stop["sees"]]
         self.assertEqual(sorted(seen), sorted(
-            row["name"] for row in lasting if "follows" not in row and row["form"] not in ("000010", "000034")))
-        for stop in self.site["stops"]:
-            self.assertNotIn("disabled", self.rows[stop["near"]])
+            row["name"] for row in self.lasting if "follows" not in row and row["form"] not in ("000010", "000034")))
+        for stop in self.stops:
+            self.assertFalse({"disabled", "until"} & self.known[stop["near"]].keys())
             for name in (*stop["sees"], stop["near"]):
-                self.assertLess(math.dist(self.rows[name]["at"], stop["at"]), 2000, (stop["title"], name))
+                self.assertLess(math.dist(self.known[name]["at"], stop["at"]), 2000, (stop["title"], name))
 
     def test_stock_on_show_starts_hidden_and_follows_its_first_piece(self):
         stock = {name: row for name, row in self.rows.items() if name.startswith(("Stack", "Blade"))}
@@ -383,6 +401,13 @@ class SiteTests(unittest.TestCase):
         for name, digits, form in (("VaultDoor", "906", "SIVaultDoor"), ("BankSign", "985", "0EA629")):
             there = self.rows[name]
             self.assertEqual((there["id"], there["form"], there.get("disabled")), (digits, form, True))
+
+    def test_nothing_of_the_bank_is_left_in_the_arch(self):
+        """The door, its posts, the lights and the signs that led there are gone once the bank has moved. What belongs
+        to the smithy stays."""
+        left = {name for name, row in self.rows.items() if row in self.site["outside"] and "until" not in row}
+        self.assertEqual({name for name in left if not name.startswith(("Stack", "Blade"))}, {
+            "MineNotice", "StreetNoticePage", "OrderBook", "ForgeBox", "MineBox", "BankSign"})  # The last is hidden
 
     def test_doors_arrive_close_to_themselves(self):
         for name in ("StreetDoor", "ExitDoor"):
@@ -447,6 +472,8 @@ def shown(contents):
         payload = thing.first(b"VMAD")
         for script in esp.read_scripts(thing.kind, payload).scripts if payload else ():
             pages = {name.lower(): form for name, form in script.properties.items()}
+            if not (SOURCES / f"{script.name}.psc").is_file():  # Of the game, on something that we only change
+                continue
             source = (SOURCES / f"{script.name}.psc").read_text(encoding="ascii")
             for name, given in re.findall(r"\b(\w+)\.Show\((.*)\)", source):
                 depth, count = 0, bool(given.strip(") "))

@@ -363,9 +363,9 @@ class ObjectReference(Form):
     """Something placed in the world, with an inventory of whole numbers in items. links are what it is linked
     to, by the keyword of the link or None. owner is a faction or a person's record. carried tells of a sword or
     the like that somebody has picked up. Nobody does so here by himself. follows is a thing with which this one
-    appears and disappears."""
+    appears and disappears, or, if against is set, one that takes its place."""
 
-    owner, filters, carried, follows = None, (), False, None
+    owner, filters, carried, follows, against = None, (), False, None, False
     marker, found = None, False  # A place on the map: how near the player has to come to find it, and whether he has
 
     def __init__(self, name, base=None, cell=None, position=(0.0, 0.0, 0.0), disabled=False):
@@ -493,7 +493,7 @@ class ObjectReference(Form):
         self.disabled = not there
         for thing in game.names.values():
             if getattr(thing, "follows", None) is self:
-                thing.disabled = self.disabled
+                thing.disabled = self.disabled != thing.against
 
     @native
     def Enable(self, game, fade: "Bool" = False):
@@ -564,6 +564,13 @@ class ObjectReference(Form):
         if target is None:
             raise ValueError(f"{self} has nowhere to go")
         self.free().arrive(game, target.cell, tuple(single(a + b) for a, b in zip(target.position, (x, y, z))))
+        if match_rotation:
+            self.turn(game, target.heading)
+
+    def turn(self, game, heading):
+        """The game turns a thing only if its place is loaded, and people always. It says nothing about it."""
+        if hasattr(self, "live") or game.near(self):
+            self.heading = heading % 360
 
     @native
     def GetDistance(self, game, other: "ObjectReference") -> "Float":
@@ -580,7 +587,7 @@ class ObjectReference(Form):
     @native
     def SetAngle(self, game, x: "Float", y: "Float", z: "Float"):
         """Only the heading is kept. Nobody here looks up or down."""
-        self.free().heading = z % 360
+        self.free().turn(game, z)
 
     @native
     def GetAngleZ(self, game) -> "Float":
@@ -598,10 +605,15 @@ class ObjectReference(Form):
     def GetPositionZ(self, game) -> "Float":
         return self.position[2]
 
+    def with_one_lock(self):
+        """This door and the other one, if both lead to each other."""
+        there = self.leads_to and self.leads_to[0]
+        return [self, there] if there and there.leads_to and there.leads_to[0] is self else [self]
+
     @native
     def Lock(self, game, locked: "Bool" = True, as_owner: "Bool" = False):
         """The two doors that lead to each other have one lock."""
-        for door in (self, *(self.leads_to or ())[:1]):
+        for door in self.with_one_lock():
             if locked != door.locked:
                 door.locked = locked
                 game.tell(door, "OnLockStateChanged")

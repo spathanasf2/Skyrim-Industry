@@ -1,11 +1,11 @@
-"""Build SkyrimIndustry.esp: the bank with its boxes, books and doors, the smithy, and the signs in the streets.
+"""Build SkyrimIndustry.esp: the town's boxes, books and pages, the smithy, and the rooms in which the bank began.
 
 Every form has a fixed number, because saves refer to forms by number. Give a new form a
 new number and never use an old one again. The building is copied from the installed game
 at build time by the numbers in site.json, so the project itself holds no game data.
 
-assembly.py adds the mine, the people and everything else, and checks the finished mod. build() makes only what is in
-this file. Tests use it for a small town that needs no installed game.
+assembly.py adds the bank's house, the mine, the people and everything else, and checks the finished mod. build() makes
+only what is in this file. Tests use it for a small town that needs no installed game.
 """
 
 import argparse
@@ -30,12 +30,10 @@ from records import DELETED, iter_records
 NAME, MASTER = "SkyrimIndustry.esp", "Skyrim.esm"
 HEAVY_COIN, COIN_WEIGHT = "SIHeavyCoin.esp", 0.01  # An optional plugin that nothing else needs
 SITE = Path(__file__).with_name("site.json")
-# The walk map of the stock game before the street door, and its triangle where people arrive. Both change with the door
-STREET_MAP, STREET_TRIANGLE = 0x0664BF, 412
 SCRIPTS = (  # Of the finished mod
     "SIBranch", "SIPlayer", "SITeller", "SINotice", "SIForgeBook", "SIShelf", "SIGate", "SISheet",
     "SICrew", "SIPlace", "SIStory", "SILetter", "SITalk", "SIAnswer", "SISpeaker",
-    "SIWatch", "SIOwned", "SIPurse", "SIShops", "SIShopkeeper")
+    "SIWatch", "SIOwned", "SIPurse", "SIShops", "SIShopkeeper", "SIHouse", "SIKept", "SIOldOwner")
 TEXTS = {name: (body, buttons) for name, (_, body, buttons) in texts.PAGES.items()}
 
 IDS = {
@@ -43,6 +41,7 @@ IDS = {
     # Objects
     "SIStrongbox": 0x810, "SISmithStock": 0x811, "SIDesk": 0x812, "SIAccountBook": 0x813, "SIOrderBook": 0x814,
     "SINoticeSheet": 0x815, "SICashBox": 0x816, "SINoticeBoard": 0x817, "SIHoursSheet": 0x886,
+    "SIMovedSheet": 0x1602,
     # Texts
     **{name: number for name, (number, *_) in texts.PAGES.items()},
     # Cells, the one reference that is not in site.json, and where people can walk in the bank
@@ -89,7 +88,9 @@ ENDS = {b"STAT": (b"DNAM", numbers("fII", 90, 0, 0)), b"DOOR": (b"FNAM", bytes(1
 # What a row can say about a model, by its kind, and about something that it puts somewhere
 MADE = {"TXST": "name id kind colour relief rim back", "LIGH": "name id kind radius colour fade"}
 THING = "name id kind title mesh low high picture pictures opens closes"
-PUT = "name id form at turn scale persistent disabled follows owner lock key leads_to arrive daylight marker"
+PUT = ("name id form at turn scale persistent disabled follows until owner lock key leads_to arrive daylight radius "
+       "fade marker kept")
+MARK = "000034"  # A mark that nobody sees, with a direction
 
 
 def borrowed(plugin, name):
@@ -107,9 +108,11 @@ class Builder:
     def __init__(self, site, stock):
         self.site, self.stock, self.plan = site, stock, {}
         self.portals = {}  # Door: the walk map before it and the triangle there
+        self.maps, self.kept = [], []  # What the list of all walk maps says of ours, and the marks made by keep()
         self.learn([*site["models"], *site["inside"], *site["outside"]])
         for name, row in self.plan.items():
-            if "leads_to" in row and self.plan.get(row["leads_to"], {}).get("leads_to") != name:
+            back = self.plan.get(row.get("leads_to"), {}).get("leads_to", name)  # Other plans have doors too
+            if back != name and "until" not in row:
                 raise ValueError(f"{row['leads_to']} does not lead back to {name}")
         self.plugin = Plugin(NAME, (MASTER,), "Skyrim Industry",
                              "A bank branch, a mine and a smith in Whiterun share one supply of coin.", version=1.7)
@@ -274,6 +277,8 @@ class Builder:
         self.page("SINoticeSheet", "Notice from the Mine", "NoteOpens", notice, *PLANKS)
         self.page("SINoticeBoard", "Notice from the Mine", "NoteOpens", notice, *BOARD)
         self.page("SIHoursSheet", "Opening Hours", "NoteOpens", self.script("SISheet", Page="SIHoursText"), *PLANKS)
+        self.page("SIMovedSheet", "Notice from the Bank", "NoteOpens", self.script("SISheet", Page="SIMovedText"),
+                  *PLANKS)
         self.plugin.quest(
             IDS["SIBranchQuest"], "SIBranchQuest", start=True, once=True,
             scripts=[self.script("SIBranch", VaultBox="VaultBox", MineBox="MineBox", ForgeBox="ForgeBox", Desk="Desk",
@@ -282,8 +287,21 @@ class Builder:
 
     # Places
 
+    def keep(self, cell, number, name, at, turn):
+        """An unseen mark at the place of something that an older save keeps elsewhere, because a script has named it.
+
+        SIKept.psc fetches the thing to its mark. number is that of the mark, as in the plans.
+        """
+        self.learn([{"name": f"PlaceOf{name}", "id": number}])
+        self.kept.append(self.plugin.place(cell, int(number, 16), self.raw(MARK), at, turn, persistent=True,
+                                           scripts=[self.script("SIKept", Thing=name)]))
+
     def put(self, cell, row):
-        """Place one thing as site.json describes it."""
+        """Place one thing as site.json describes it.
+
+        follows names a thing with which this one comes and goes. until names one that takes its place: this one is
+        gone while that is there, also in an older save. kept is the number of a mark for keep().
+        """
         extra, scripts, base = [], [], self.raw(row["form"])
         only_known(row["name"], row, PUT)
         if "marker" in row:
@@ -293,13 +311,15 @@ class Builder:
             only_known(row["name"], mark, "title type arrive radius")
             extra += on_compass(mark["title"], mark["type"], self.raw(mark["arrive"]), mark["radius"])
         if "leads_to" in row:
-            at, turn = self.plan[row["leads_to"]]["arrive"]
-            extra.append(teleport(self.raw(row["leads_to"]), at, turn))
-            extra += [portal(*self.portals[row["name"]])] if row["name"] in self.portals else []
-        if "daylight" in row:  # The window glows with the light of this region
+            extra += self.leading(row["name"])
+        if "radius" in row:  # Of a stock lamp, made larger or smaller by so much
+            extra += [(b"XRDS", numbers("f", row["radius"])), (b"XLIG", numbers("4fi", 0, row["fade"], 0, 1, 0))]
+        if "daylight" in row:  # The window glows with the light of this region, or a lamp with that of another one
             extra.append(self.link(b"XEMI", row["daylight"]))
         if "follows" in row:  # Appears and disappears together with that one, so it needs no flag of its own
-            extra.append((b"XESP", numbers("II", self.raw(row["follows"]), 0)))
+            extra.append(self.follows(row["follows"]))
+        if "until" in row:
+            extra.append(self.follows(row["until"], against=True))
         if "lock" in row:
             extra.append(lock(row["lock"], self.raw(row["key"]) if "key" in row else 0))
             if "leads_to" not in row:  # The watch looks after the door to the street
@@ -309,9 +329,27 @@ class Builder:
         flags = NO_RESPAWN * ("owner" in row) | STARTS_DISABLED * row.get("disabled", False)
         self.plugin.place(cell, int(row["id"], 16), base, row["at"], row["turn"], scale=row.get("scale"),
                           persistent=row.get("persistent", False), scripts=scripts, extra=extra, flags=flags)
+        if "kept" in row:
+            self.keep(cell, row["kept"], row["name"], row["at"], row["turn"])
+
+    def leading(self, name):
+        """The fields that make a door of some plan lead to the other one, and to the walk map before it if that is
+        ours."""
+        other = self.plan[name]["leads_to"]
+        if "arrive" not in self.plan.get(other, {}):
+            raise ValueError(f"{name} leads to {other}, but no plan says where one arrives there")
+        return [teleport(self.raw(other), *self.plan[other]["arrive"]),
+                *([portal(*self.portals[name])] if name in self.portals else [])]
+
+    def follows(self, name, against=False):
+        """The field of something that is there whenever another thing is, or whenever that is not."""
+        return b"XESP", numbers("II", self.raw(name), int(against))
 
     def inside(self):
-        """The bank: a bare copy of a stock building, then what site.json adds."""
+        """The rooms in which the bank began: a bare copy of a stock building, then what site.json adds.
+
+        It lives in a real house now, and nobody finds these rooms any more. But a game may have been saved in them.
+        """
         source = self.stock["cell"].fields
         cell = self.plugin.interior(IDS["SIWhiterunBranch"], "SIWhiterunBranch", "Gildergate Bank", [
             (b"DATA", numbers("H", INTERIOR | PUBLIC | SHOWS_SKY)),
@@ -327,35 +365,30 @@ class Builder:
 
     # Where people can walk
 
-    def walk_map(self):
-        """The walk map of the bank. Finds out for put() which triangle lies before each door.
+    def walk_map(self, plan, cell, doors, number=0):
+        """A walk map from its plan. Finds out for put() which triangle lies before each door, which has to be known
+        before the door is placed.
 
-        A door belongs to the triangle on which its user arrives.
+        A door belongs to the triangle on which its user arrives. doors are rows of a plan, and number is the map's.
         """
-        plan, doors = self.stock["walk"], [row for row in self.site["inside"] if "leads_to" in row]
-        walk = navmesh.geometry(plan["corners"], plan["triangles"], self.raw("SIWhiterunBranch"),
+        walk = navmesh.geometry(plan["corners"], plan["triangles"], cell,
                                 [(*row["arrive"][0], self.raw(row["name"])) for row in doors])
         faults = navmesh.faults(walk) or ["a room that nobody can reach"] * (len(navmesh.pieces(walk)) > 1)
         if faults:
             raise ValueError(f"the walk map of the bank has {', '.join(faults)}")
         names = {self.raw(row["name"]): row["name"] for row in doors}
-        self.portals = {names[door]: (self.raw("WalkMap"), triangle) for triangle, door in walk.doors}
-        self.portals["StreetDoor"] = self.plugin.ref(f"{MASTER}:{STREET_MAP:08X}"), STREET_TRIANGLE
+        self.portals |= {names[door]: (number, triangle) for triangle, door in walk.doors}
         return walk
 
-    def join(self, walk):
-        """Put the walk map into the bank, and tell the list of all walk maps which doors lead from one to the other.
-
-        The street itself stays as it is. Only its entry in that list is replaced, so a mod that has added doors to the
-        same entry and loads earlier loses those.
-        """
-        raw = self.plugin.walk_map(self.raw("SIWhiterunBranch"), IDS["WalkMap"], navmesh.encode(walk))
+    def join(self, cell, number, walk):
+        """Put a walk map into its cell, and tell the list of all walk maps which doors lead there."""
+        self.maps.append(navmesh.info(walk, self.plugin.walk_map(cell, number, navmesh.encode(walk))))
         listed = self.stock["maps"]
-        street = navmesh.decode_info(next(entry for entry in listed.fields[b"NVMI"]
-                                          if int.from_bytes(entry[:4], "little") == STREET_MAP))
-        street.doors.append(self.raw("StreetDoor"))
-        self.plugin.override(listed, fields=navmesh.listing([navmesh.info(walk, raw), street],
-                                                            listed.fields[b"NVPP"][0]))
+        fields, raw = navmesh.listing(self.maps, listed.fields[b"NVPP"][0]), self.plugin.ref(listed.key)
+        if raw in self.plugin.records:
+            self.plugin.records[raw].fields = fields
+        else:
+            self.plugin.override(listed, fields=fields)
 
     def outside(self):
         streets = self.plugin.open(self.stock["Streets"], self.stock["Whiterun"])
@@ -363,12 +396,15 @@ class Builder:
             self.put(streets, dict(row, persistent=True))
 
     def build(self):
-        walk = self.walk_map() if "walk" in self.stock else None
+        cell, walk = self.raw("SIWhiterunBranch"), None
+        if "walk" in self.stock:
+            doors = [row for row in self.site["inside"] if "leads_to" in row]
+            walk = self.walk_map(self.stock["walk"], cell, doors, self.raw("WalkMap"))
         self.objects()
         self.outside()
         self.inside()
         if walk:
-            self.join(walk)
+            self.join(cell, self.raw("WalkMap"), walk)
         # Nobody ever goes there. Coin rests here only between leaving one place and being counted
         office = self.plugin.interior(IDS["SIBackOffice"], "SIBackOffice")
         self.plugin.place(office, IDS["Desk"], self.raw("SIDesk"), (0, 0, 0), persistent=True, flags=NO_RESPAWN)
@@ -494,6 +530,8 @@ def check_scripts(data, scripts, kinds, master=None):
         items += [(item, ("referencealias",)) for _, rows in field.aliases for item in rows]
         for item, parents in items:
             compiled = scripts.get(item.name.lower())
+            if compiled is None and row.id >> 24 < len(found.masters) and not item.name.lower().startswith("si"):
+                continue  # Something of the game that we only change. It brings its own scripts
             if compiled is None:
                 raise ValueError(f"{row} uses the script {item.name}, which is not part of this build")
             if not set(parents) & set(line(item.name)):

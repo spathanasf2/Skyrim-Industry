@@ -7,7 +7,7 @@ import unittest
 
 from integration import tour
 from integration.branch_plugin import NAME, SITE
-from integration.tour import CLEAR, STORM, Route, met
+from integration.tour import CLEAR, STORM, Route, gone, met
 from tests.test_integration_compile import creation_kit
 from tests.whole_mod import altered, play, without, world
 
@@ -16,13 +16,13 @@ def perfect():
     """The log of a tour on which everything is as the plans say."""
     route = Route()
     lines = ["tour,branch,1,1370,30,10", "tour,coin,10", "tour,gate,1,3"]
-    for way, door, inside in (("in", "ExitDoor", 1), ("out", "StreetDoor", 0)):
-        lines.append(f"tour,{way},{inside}," + ",".join(map(str, route.rows[door]["arrive"][0])))
+    for way, door, inside in (("in", route.rows["HouseDoor"], 1), ("out", route.street, 0)):
+        lines.append(f"tour,{way},{inside}," + ",".join(map(str, door["arrive"][0])))
     for i, stop in enumerate(route.stops):
         lines.append(f"tour,stop,{i}," + ",".join(map(str, stop.at)))
         lines.append(f"tour,door,{i},{int(stop.hour > 20)}")
         lines.append(f"tour,known,{i}," + ",".join("1,1" if i >= route.found(mark) else "0,0" for mark in route.marks))
-        lines += [f"tour,thing,{number},{int('disabled' not in row)},{int('disabled' in row)},"
+        lines += [f"tour,thing,{number},{int(not gone(row))},{int(gone(row))},"
                   + ",".join(map(str, row["at"])) for number, (row, at) in enumerate(route.things) if at == i]
         lines.append(f"{i}|picture|{stop.title}")
     return "\n".join([*lines, f"tour,done,{len(route.stops)}"])
@@ -44,9 +44,10 @@ class RouteTests(unittest.TestCase):
 
     def test_it_looks_once_for_everything_that_has_a_body(self):
         """Pieces that follow another are only in the pictures, and marks have nothing to be seen."""
-        site, land = (json.loads(SITE.with_name(name).read_text(encoding="utf-8"))
-                      for name in ("site.json", "mine.json"))
-        lasting = [row for row in site["inside"] if row.get("persistent")] + site["outside"] + land["scenery"]
+        site, home, land = (json.loads(SITE.with_name(name).read_text(encoding="utf-8"))
+                            for name in ("site.json", "house.json", "mine.json"))
+        lasting = [row for row in home["inside"] if row.get("persistent")]
+        lasting += [*home["street"], *site["outside"], *land["scenery"]]
         self.assertEqual(sorted(row["name"] for row, _ in self.route.things), sorted(
             row["name"] for row in lasting if "follows" not in row and row["form"] not in ("000010", "000034")))
 
@@ -97,8 +98,9 @@ class JudgeTests(unittest.TestCase):
                 (line("gate"), "tour,gate,1,1", "The strongroom shuts and locks itself"),
                 (line("stop", 4), changed(line("stop", 4), 5, -4000), "The camera stood at all"),
                 (line("stop", 9), "", "The camera stood at all"),
-                (thing("Septim"), changed(thing("Septim"), 3, 0), "All "),
-                (thing("Septim"), changed(thing("Septim"), 4, 1), "All "),
+                (thing("GableSign"), changed(thing("GableSign"), 3, 0), "All "),
+                (thing("GableSign"), changed(thing("GableSign"), 4, 1), "All "),
+                (thing("StreetDoor"), changed(changed(thing("StreetDoor"), 3, 1), 4, 0), "All "),  # In the arch
                 (thing("MineDoor"), changed(thing("MineDoor"), 5, 0), "All "),
                 (thing("BankSign"), changed(changed(thing("BankSign"), 3, 1), 4, 0), "All "),  # Of the first release
                 (thing("Stack1"), changed(changed(thing("Stack1"), 3, 0), 4, 0), "All "),
@@ -143,10 +145,10 @@ class RehearsalTests(unittest.TestCase):
             return struct.pack("<f", struct.unpack_from("<f", data)[0] + 500) + data[4:]
 
         for title, change, complaint in (
-                ("the septim hangs elsewhere", altered(0xF50, b"DATA", further), "All "),
+                ("the sign hangs elsewhere", altered(0x1650, b"DATA", further), "All "),
                 ("the street door leads into a wall",
-                 altered(0x980, b"XTEL", lambda data: data[:4] + further(data[4:])), "The door leads in"),
-                ("the gate stays open", without(0xD20, b"VMAD"), "The strongroom shuts and locks"),
+                 altered(0x01A6F6, b"XTEL", lambda data: data[:4] + further(data[4:])), "The door leads in"),
+                ("the gate stays open", without(0x1627, b"VMAD"), "The strongroom shuts and locks"),
                 ("nobody finds the mine", altered(0xE38, b"XRDS", lambda data: struct.pack("<f", 100)),
                  "From there on Stillhammer Mine is on the map")):
             with self.subTest(title):

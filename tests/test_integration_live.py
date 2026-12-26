@@ -142,7 +142,7 @@ class StoryTests(unittest.TestCase):
     def test_a_story_is_found_by_the_name_of_its_module(self):
         self.assertIs(live.find("days"), session_days.TEST)
         self.assertIs(live.find("battery"), live.TESTS["battery"])
-        self.assertEqual(live.STORIES, ("days", "errand", "heist", "removed", "takeover"))
+        self.assertEqual(live.STORIES, ("days", "errand", "heist", "house", "removed", "takeover"))
         self.assertTrue(all(isinstance(live.find(name), live.Test) for name in live.STORIES))
 
     def test_a_test_says_how_long_to_wait(self):

@@ -927,13 +927,14 @@ class Alias:
     """A quest alias that always holds the same placed reference, for example ref(PLAYER).
 
     The quest cannot start while another quest has reserved that reference, unless flags has
-    0x200. The player can never be reserved.
+    0x200. The player can never be reserved. packages come before those that a person has himself.
     """
     id: int
     name: str
     reference: int
     scripts: tuple = ()
     flags: int = 0
+    packages: tuple = ()
 
 
 def _attach(kind, scripts, aliases=(), fragments=None):
@@ -1030,6 +1031,7 @@ class Plugin:
         for row in aliases:
             fields += [(b"ALST", numbers("I", row.id)), (b"ALID", text(row.name)),
                        (b"FNAM", numbers("I", row.flags)), (b"ALFR", numbers("I", row.reference)),
+                       *((b"ALPC", numbers("I", package)) for package in row.packages),
                        (b"VTCK", bytes(4)), (b"ALED", b"")]
         return self._new(b"QUST", form, editor_id, fields)
 
@@ -1118,6 +1120,36 @@ class Plugin:
         for record in (world, cell) if world else (cell,):
             raw = self.override(record, {b"FULL": []} if b"FULL" in record.fields else None)
             self.records[raw].flags |= PARTIAL
+        return raw
+
+    def take_over(self, room, changes, drop=()):
+        """Make a room of a master ours: its settings are replaced, and what stands in it can be changed.
+
+        room comes from records.py. changes maps fields to new payloads, and drop has those to leave out. All others
+        stay as they are, and so does everything in the room that change() is not called for.
+        """
+        if room.kind != b"CELL" or room.world:
+            raise ValueError("expected a room")
+        kept = [(tag, payload) for tag, (payload, *_) in room.fields.items() if tag not in drop]
+        fields = [(tag, changes.get(tag, payload)) for tag, payload in kept]
+        return self.override(room, fields=fields + [row for row in changes.items() if row[0] not in dict(kept)])
+
+    def change(self, cell, record, changes=None, drop=(), persistent=False):
+        """Replace something that a master has placed in an open cell. Every field that is not named stays as it is.
+
+        persistent makes it known to scripts even while nobody is near. In a city it also moves to the one cell that
+        keeps the lasting things.
+        """
+        if cell not in self.cells or record.kind not in PLACED:
+            raise ValueError("expected something that stands in a cell which this plugin replaces")
+        changes = dict(changes or {})
+        fields = [(tag, changes.pop(tag, payload)) for tag, payloads in record.fields.items() for payload in payloads
+                  if tag not in drop]
+        last = next(i for i, (tag, _) in enumerate(fields) if tag in (b"XSCL", b"DATA"))
+        fields[last:last] = changes.items()
+        flags = record.flags | PERSISTENT_FLAG * persistent
+        raw = self._store(Record(record.kind, self.ref(record.key), fields, flags))
+        self.cells[cell][1].append(self.records[raw])
         return raw
 
     def place(self, cell, form, base, position, rotation=(0, 0, 0), kind=b"REFR", persistent=False,

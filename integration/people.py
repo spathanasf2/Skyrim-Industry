@@ -20,7 +20,6 @@ from math import radians, tau
 import struct
 
 from integration import esp
-from integration.branch_plugin import IDS
 from integration.esp import COMPARE, Form, numbers, text
 from records import archived, iter_records
 
@@ -199,8 +198,9 @@ class People:
     def link(self, name, keyword=None):
         return b"XLKR", numbers("II", self.raw(keyword) if keyword else 0, self.raw(name))
 
-    def marker(self, name, id, form, cell, at, heading=0, persistent=False, wait=None, next=None, owner=None):
-        """Something to lean on, a spot to stand or write at, or one stop of a round.
+    def marker(self, name, id, form, cell, at, heading=0, persistent=False, wait=None, next=None, owner=None,
+               kept=None):
+        """Something to lean on, a spot to stand or write at, or one stop of a round. kept is for Builder.keep().
 
         wait are the seconds at a stop, and next names the stop after it. A stop is always persistent, and so has to
         be what a package names. Only the members of owner use the marker.
@@ -212,6 +212,8 @@ class People:
         extra += [esp.owner(self.raw(owner))] if owner else []
         self.plugin.place(self.raw(cell), int(id, 16), self.raw(form), at, (0, 0, radians(heading) % tau),
                           persistent=persistent or wait is not None, extra=extra)
+        if kept:
+            self.builder.keep(self.raw(cell), kept, name, at, (0, 0, radians(heading) % tau))
 
     def thing(self, name, id, form, cell, at, turn, owner, follows):
         """Something that belongs to a person or a faction, such as a bedroll. turn has radians around each axis.
@@ -313,7 +315,7 @@ RESPAWNS = 0x08
 # What SICrew tells somebody through values that the game leaves to scripts, by their number and with all that they can
 # be: Variable06, what he does by day, and Variable07, whether he has supper at the inn
 TOLD = {73: range(5), 74: range(2)}
-BANK = IDS["SIWhiterunBranch"]
+BANK = 0x036ED5  # The room in Skyrim.esm where the bank is. house.py gives it an owner
 
 
 def _number(fields, tag):
@@ -429,7 +431,7 @@ def _check_day(fields, known, links, own):
 def _check_marks(fields, known):
     """Refuse a package that leads back to where the plugin has put somebody in the bank.
 
-    The bank will move into another house. A script can take its marks along then, but nobody's start.
+    The bank has moved once and may do so again. A script can take its marks along then, but nobody's start.
     """
     for form in (int.from_bytes(row, "little") for row in fields.get(b"PKID", ())):
         place = known[form].get(b"PLDT", [b""])[0]  # It leads to the first one. Others tell whom to watch, and how far
@@ -490,7 +492,7 @@ def check(data, skyrim):
         try:
             if row.kind == b"NPC_":
                 _check_day(fields, known, links.get(row.id, ()), own)
-                if len(found.masters) << 24 | BANK in homes.get(row.id, ()):
+                if BANK in homes.get(row.id, ()):
                     _check_marks(fields, known)
                 if not struct.unpack_from("<I", row.first(b"ACBS"))[0] & RESPAWNS:
                     _check_face(fields, known, files)

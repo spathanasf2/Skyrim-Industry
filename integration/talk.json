@@ -35,7 +35,7 @@
     {"name": "Caius", "placed": "038258", "alias": 13},
     {"name": "Sinmir", "placed": "0813BA", "alias": 14}],
    "scripts": {"SITalk": {
-    "Branch": "SIBranchQuest", "Story": "SIStoryQuest", "Counter": "AccountBook", "Bank": "SIWhiterunBranch",
+    "Branch": "SIBranchQuest", "Story": "SIStoryQuest", "Counter": "AccountBook", "Bank": "Room",
     "Gold": "Gold", "Food": "SICrewFood", "Tools": "SICrewTools", "HerPickaxe": "SIHallberasPickaxe", "Brokk": "Brokk",
     "Asgrim": "Asgrim", "Flavian": "Flavian", "Hallbera": "Hallbera", "Strike": "SIStrike", "Out": "SIOut",
     "WagesAt": "SIWagesAt", "Owing": "SIOwing", "Lacking": "SILacking", "Late": "SILate", "Dear": "SIDear",

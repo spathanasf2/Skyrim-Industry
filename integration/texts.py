@@ -19,7 +19,7 @@ You don't know me. I asked the courier for somebody who goes armed and finishes 
 
 Every fourth morning the miners of Stillhammer are owed 600 septims. Our runner is hurt, and I pay whoever carries.
 
-In Whiterun, take the stairs from the market to the Gildergreen. Our door is inside the arch, on the left. We open \
+In Whiterun, follow the street from the gate to our sign. Ours is the tall house above it, with two lanterns. We open \
 at eight and close at eight. If you come later, the crew sits in the Bannered Mare until eleven. Follow the noise.
 
 Solveig, Gildergate Bank""")
@@ -440,6 +440,15 @@ Gildergate Bank
 Open from eight in the morning to eight in the evening.
 
 Knock if there is a fire. For anything else there is tomorrow.""", ()),
+    "SIMovedText": (0x1603, """\
+Gildergate Bank
+
+We have moved. Take the stairs down to the market and turn right. Ours is the tall house above the street now, with \
+two lanterns at the door.
+
+Every coin has come along. I counted them there, and I counted them here.
+
+Solveig""", ()),
     "SIShaftText": (0x891, """\
 Barred from the inside.
 

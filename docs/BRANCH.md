@@ -2,7 +2,7 @@
 
 A bank in Whiterun, a mine below the city walls and the smithy between them. They share one supply of real coin and real iron. Keep your savings there, work for them, trade with them or rob them. What you do has consequences. Some take a week to arrive, and nobody announces them.
 
-**Status** · This is the second release. Skyrim has run all of it, and what went wrong there has been repaired and played offline since. [STATUS.md](STATUS.md) has the evidence.
+**Status** · This is the second release, with the bank in a house of its own. Skyrim has run the second release, and a trial of the house. Both together have only been played offline so far. [STATUS.md](STATUS.md) has the evidence.
 
 **This page has two parts.** The first says what you can do and gives nothing else away. [The second](#for-developers) explains how the town works, day by day. Leave it for later if you want to find out for yourself.
 
@@ -22,7 +22,7 @@ A bank in Whiterun, a mine below the city walls and the smithy between them. The
 
 ## Where to find it
 
-- **The bank** is in the stone gate above Whiterun's market, on the stairs to the Gildergreen. A great golden septim hangs in the arch. Coming from the market, the door is inside the arch on the left, between a torch and a painted sign. It is open from eight to eight.
+- **The bank** is the tall gabled house above Whiterun's market, on the left when you come from the city gate. A sign hangs in its gable, and two more stand beside the street, where you turn off. Banners and two lanterns are at the door. It is open from eight to eight.
 - **The mine**, Stillhammer, lies below the drawbridge outside the city gate.
 - **The smithy** is Warmaiden's, just inside the city gate. The order book lies open on the workbench, with the crate for iron and swords beside it. The mine's cash box stands between the steps and the woodpile.
 
@@ -33,7 +33,7 @@ On an ordinary day you will find
 | Who | By day | In the evening |
 | --- | --- | --- |
 | Solveig, clerk | At the counter | In the bank |
-| Skarde Cold-Supper, guard | On his round through the bank | The same, all night |
+| Skarde Cold-Supper, guard | On his round through the hall | The same, all night |
 | Sigga Two-Stairs, runner | On a bench in the bank, with a bad foot | At the Bannered Mare |
 | Brokk Ember-Lung, foreman | At the mine | At the Bannered Mare, until eleven |
 | Asgrim, Flavian and Hallbera, miners | At the rock, from eight to six | At the Bannered Mare, until eleven |
@@ -51,7 +51,7 @@ On an ordinary day you will find
 
 - **The strongbox is fullest on the evening before a payday.** The account book counts the mornings: 1 means that tomorrow is payday. The first payday is the morning after the mod has started, so your very first evening is such an evening.
 - **Whoever has carried the wages has already saved that payday.** That coin lies in Brokk's pocket and no longer in the strongbox.
-- By day the street door is open, and three people are inside. At night it is locked, and only the guard is awake. Street door and strongroom gate have adept locks, and some people carry a key. Whoever stays after closing time is a trespasser.
+- By day the street door is open, and three people are inside. At night it is locked, and only the guard is awake. The clerk sleeps in a room behind her counter. Street door and strongroom gate have adept locks, and some people carry a key. Whoever stays after closing time is a trespasser.
 - The mine's cash box, the crates at the smithy and at the mine, Ketil's bag on his way down and every pocket are smaller targets.
 - If somebody sees you, half of what you took is added to your bounty. If nobody does, no one will ever ask you about it. Pay the fine or serve your time, and the coin that is still missing goes back where it came from.
 - Whoever dies stays dead. The town goes on without him.
@@ -81,7 +81,11 @@ The mod joins a new game or one in progress, and suits a beginner as well as a v
 
 ### Update
 
-Save, close Skyrim and run the same command again, or build the zip again and let your mod manager replace the old one. Your account, the coin in the boxes and whatever is going on in town go on. That is also true for the first release: people are at work now, and a courier has a letter for you. Keep a save from before the update, and never load a newer save with an older version. The installer refuses a version that would take something out of the saves of the installed one. If you want to go back all the same, remove the mod first.
+Save, close Skyrim and run the same command again, or build the zip again and let your mod manager replace the old one. Your account, the coin in the boxes and whatever is going on in town go on. That is also true for the first release: people are at work now, and a courier has a letter for you.
+
+**The bank has moved.** In the first two releases it was in the arch between the market and the Gildergreen. Its strongbox, its people and everything that is going on there move into the house when you load your save, and a sheet in the arch says where. If you saved inside the old rooms, you stand before the new door. Whatever you had put down on the floor in there stays behind, so pick it up before the update. Severio Pelagia, to whom the house belonged, lives with Nimriel at Pelagia Farm now. What you had left in his cupboard or his sacks is in a chest there, beside his bed.
+
+Keep a save from before the update, and never load a newer save with an older version. The installer refuses a version that would take something out of the saves of the installed one. If you want to go back all the same, remove the mod first.
 
 ### Remove
 
@@ -109,7 +113,7 @@ Do the same for `001051DA`, `001051D8`, `001051D9`, `001051DC` and `001051DB`.
 
 ### Other mods
 
-None has been tried together with this one yet. Open Cities moves the streets of Whiterun into another world, so our doors would stay behind in a city that nobody enters. Mods that rebuild the gate above the market or the yard of Warmaiden's may cover our things.
+None has been tried together with this one yet. Open Cities moves the streets of Whiterun into another world, so our things would stay behind in a city that nobody enters. Mods that change Severio Pelagia's house, inside or outside, cannot be used together with this one. Those that rebuild the yard of Warmaiden's or the street below the house may cover our things. The battle for Whiterun does not harm the bank's house.
 
 The build also writes `build/branch/SIHeavyCoin.zip`. It gives every coin a weight of 0.01, so a full strongbox weighs about 14. Nothing else needs it.
 

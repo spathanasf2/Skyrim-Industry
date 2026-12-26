@@ -490,7 +490,8 @@ class QuestAndMessageTests(unittest.TestCase):
     def test_quest_that_follows_the_player_has_the_official_fields(self):
         plugin = Plugin("Mine.esp")
         player = Alias(0, "Player", plugin.ref(esp.PLAYER), (Script("MyPlayer"),))
-        clerk = Alias(3, "Clerk", plugin.ref("Skyrim.esm:0001A67C"), flags=2)
+        clerk = Alias(3, "Clerk", plugin.ref("Skyrim.esm:0001A67C"), flags=2, packages=(plugin.ref(
+            "Skyrim.esm:0002C92A"),))
         quest = plugin.quest(0x800, "MyQuest", [Script("MyBank")], [player, clerk], start=True, once=True,
                              priority=60, name="The Bank")
         row, = esp.check(plugin.data()).records
@@ -502,7 +503,7 @@ class QuestAndMessageTests(unittest.TestCase):
             (b"ALST", u32(0)), (b"ALID", b"Player\0"), (b"FNAM", u32(0)), (b"ALFR", u32(0x14)),
             (b"VTCK", bytes(4)), (b"ALED", b""),
             (b"ALST", u32(3)), (b"ALID", b"Clerk\0"), (b"FNAM", u32(2)), (b"ALFR", u32(0x1A67C)),
-            (b"VTCK", bytes(4)), (b"ALED", b"")])
+            (b"ALPC", u32(0x2C92A)), (b"VTCK", bytes(4)), (b"ALED", b"")])
         self.assertEqual(read_scripts(b"QUST", row.first(b"VMAD")).aliases,
                          [(AliasOf(quest, 0), [Script("MyPlayer")])])
 
@@ -965,6 +966,30 @@ class WorldTests(unittest.TestCase):
         self.assertEqual((cell.id, cell.flags), (0x01605E, 0x4000))
         self.assertEqual(cell.fields, [(b"EDID", z("Shop")), (b"DATA", b"\1\0")])
         self.assertEqual(dict(box.groups)[6], 0x01605E)
+
+    def test_a_room_of_the_game_can_be_taken_over_with_what_stands_in_it(self):
+        """Only what is named changes, and everything else keeps its fields in their order."""
+        room = master_record(b"CELL", 0x036ED5, b"".join(field(*row) for row in (
+            (b"EDID", z("Home")), (b"FULL", u32(0x4C21)), (b"DATA", b"\x81\0"), (b"XOWN", u32(0x13)),
+            (b"XILL", u32(0x14)))))
+        chair = master_record(b"REFR", 0x036EF0, b"".join(field(*row) for row in (
+            (b"NAME", u32(int(BOX[-8:], 16))), (b"XOWN", u32(0x13)), (b"XSCL", pack("<f", 0.5)), (b"DATA", bytes(24)))))
+        room, chair = read_files({b"CELL", b"REFR"}, ("Skyrim.esm", master_file(
+            group(b"CELL", room), group(b"REFR", chair))))
+        plugin = Plugin("Mine.esp")
+        cell = plugin.take_over(room, {b"FULL": text("Bank"), b"XOWN": u32(0x15), b"XEZN": u32(0x16)}, drop=(b"XILL",))
+        plugin.change(cell, chair, {b"XESP": bytes(8)}, drop=(b"XOWN",), persistent=True)
+        found, thing = esp.load(plugin.data()).records
+        self.assertEqual(found.fields, [(b"EDID", z("Home")), (b"FULL", b"Bank\0"), (b"DATA", b"\x81\0"),
+                                        (b"XOWN", u32(0x15)), (b"XEZN", u32(0x16))])
+        self.assertFalse(found.flags & esp.PARTIAL)  # Or the game would read none of this
+        self.assertEqual([tag for tag, _ in thing.fields], [b"NAME", b"XESP", b"XSCL", b"DATA"])
+        self.assertEqual((thing.id, thing.flags & esp.PERSISTENT_FLAG, dict(thing.groups)[6]), (
+            0x036EF0, esp.PERSISTENT_FLAG, 0x036ED5))
+        with self.assertRaisesRegex(ValueError, "a cell which this plugin replaces"):
+            Plugin("Mine.esp").change(cell, chair)
+        with self.assertRaisesRegex(ValueError, "expected a room"):
+            plugin.take_over(self.cell, {})
 
     def test_world_can_be_replaced_without_its_streets(self):
         plugin = Plugin("Mine.esp")

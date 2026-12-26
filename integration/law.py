@@ -8,8 +8,8 @@ In Skyrim a theft is a crime only if it is somebody's loss. The game looks for a
 there, or who exists only once. Then it looks for a witness who tells crimes to the same hold. add() refuses plans
 under which it would find nobody, because the game would not say so.
 
-Doors, gate and boxes are in site.json and mine.json, with their locks and their owner. SIWatch.psc tells what the law
-does.
+Doors, gate and boxes are in house.json, site.json and mine.json, with their locks and their owner. SIWatch.psc tells
+what the law does.
 """
 
 from math import radians
@@ -34,7 +34,7 @@ GUARD = "0EA0A2"  # A guard of the city, after whom the watchman is made
 # nor his things, among which there is no key
 AS_GUARD = 0x0ADB
 RESPAWNS = 0x08  # As every guard without a name
-POST = (20, 42, 64), (0, 0, radians(250))  # Beside the gate and out of everybody's way. He sees the hall and the door
+POST = (0, 330, 67), (0, 0, radians(215))  # At the second counter, out of everybody's way. He sees gate, hall and door
 
 
 class Law:
@@ -55,8 +55,8 @@ class Law:
             IDS["SIWatchQuest"], "SIWatchQuest", start=True, once=True,
             scripts=[self.builder.script(
                 "SIWatch", Hold=HOLD, Owners="SIBankers", Token="Token", Boxes=list(BOXES), Gold="Gold",
-                Bank="SIWhiterunBranch", BankDoor="ExitDoor", Guard="Skarde", Deputy="Deputy", Clerk="Solveig",
-                RoomKey="SIStrongroomKey", Retired=["VaultDoor", "BankSign"], Gate="StrongroomGate",
+                Bank="Room", BankDoor="HouseDoor", Guard="Skarde", Deputy="Deputy", DeputyPost="DeputyPost",
+                Clerk="Solveig", RoomKey="SIStrongroomKey", Retired=["VaultDoor", "BankSign"], Gate="CageGate",
                 Witnessed="SIWitnessed")],
             aliases=[Alias(0, "Player", self.plugin.ref(PLAYER), (self.builder.script("SIPurse", Gold="Gold"),))])
 
@@ -129,7 +129,7 @@ class Law:
             (b"DNAM", numbers("18B18x3H10x", *[5] * 18, 51, 39, 25)), (b"NAM5", b"\xff\0"), (b"NAM6", numbers("f", 1)),
             (b"NAM7", numbers("f", 50)), (b"NAM8", numbers("I", 1)), link(b"DOFT", "0D33C6"), link(b"DPLT", "021E81"),
             link(b"CRIF", HOLD), (b"QNAM", bytes(12))])
-        bank = self.raw("SIWhiterunBranch")
+        bank = self.raw("Room")
         post = self.plugin.place(bank, IDS["DeputyPost"], self.raw("000034"), *POST, persistent=True)
         self.plugin.place(bank, IDS["Deputy"], self.raw("SIWatchman"), *POST, kind=b"ACHR", persistent=True,
                           extra=[(b"XLKR", numbers("II", 0, post))], flags=STARTS_DISABLED)

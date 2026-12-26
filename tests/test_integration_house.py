@@ -1,0 +1,401 @@
+"""The bank in Severio Pelagia's house: what changes in the game for it, and how an older save moves in.
+
+The first tests read the finished plugin. The others play saves of both earlier releases with today's files, in the
+simulated game. They need the packages of those releases, which are kept outside the repository."""
+
+import functools
+import json
+import math
+import random
+import struct
+import unittest
+
+from integration import assembly, esp, house, releases, takeover
+from integration.branch_plugin import NAME
+from integration.fake_game import ObjectReference
+from integration.vm import Array, Thing
+from tests.test_integration_compile import creation_kit
+from tests.whole_mod import finished, world
+
+
+PLAN = assembly.plan("house.json")
+FOLK = {row["name"]: row["at"] for row in assembly.plan("people.json")["markers"]}
+ROWS = {row["name"]: row for name in ("switches", "inside", "street", "farm") for row in PLAN[name]}
+ROOM, OLD_ROOM, FARM, STREETS, OFFICE = ("stock 036ED5", "SIWhiterunBranch", "stock 0161EE", "stock 01A270",
+                                         "SIBackOffice")
+STAFF = {"Solveig": 0xB0A, "Sigga": 0xC82, "Skarde": 0xC81, "Brokk": 0xC83, "Ketil": 0xC87, "Deputy": 0xD13}
+SEVERIO, SHELL, RUIN, FRONT_DOOR = "stock 02C927", "stock 028E18", "stock 0FC8A8", "stock 01A6F6"
+MOMENT = 0.05  # Hours, which are three minutes. Everybody has settled by then
+
+
+@unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
+class RecordTests(unittest.TestCase):
+    """What of the stock game changes. test_integration_assembly has the whole list."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = {row.id: row for row in esp.load(finished()[NAME]).records}
+        cls.names = {row.name: row for row in cls.rows.values() if row.name}
+
+    def own(self, name):
+        return 0x01000000 | int(ROWS[name]["id"], 16)
+
+    def follows(self, digits):
+        return struct.unpack("<II", self.rows[int(digits, 16)].first(b"XESP"))
+
+    def test_the_room_belongs_to_the_bank_and_is_open(self):
+        room = self.rows[0x036ED5]
+        self.assertEqual((room.first(b"FULL"), room.first(b"DATA")), (b"Gildergate Bank\0", b"\xa1\0"))
+        self.assertEqual(room.number(b"XOWN"), self.names["SIBankers"].id)
+        self.assertIsNone(room.first(b"XILL"))  # Severio's friends had a right to be there
+        self.assertEqual(room.number(b"XEZN"), 0x0F90B1)  # Never empties itself, so a picked lock has to be shut again
+        place = self.rows[0x08B5EB]
+        self.assertEqual((place.first(b"FULL"), place.first(b"KWDA")), (b"Gildergate Bank\0", None))
+
+    def test_old_furniture_is_gone_and_its_boxes_can_be_emptied(self):
+        gone = self.own("MovedIn"), 1  # The second number turns it round
+        for digits in (*PLAN["gone"], *PLAN["left behind"], *PLAN["farm gone"], "036EEF"):
+            self.assertEqual(self.follows(digits), gone, digits)
+        for digits in PLAN["left behind"]:  # Else no script could name them
+            self.assertTrue(self.rows[int(digits, 16)].flags & esp.PERSISTENT_FLAG, digits)
+        self.assertEqual(self.rows[0x036EF0].number(b"XOWN"), self.names["SIBankers"].id)  # Solveig's bed
+
+    def test_no_battle_burns_the_house(self):
+        """The stock quest of the battle switches two marks. House, door and ruin have one of their own now."""
+        for digits in PLAN["stands"]:
+            self.assertEqual(self.follows(digits), (self.own("Stands"), 0), digits)
+        for digits in PLAN["ruin"]:
+            self.assertEqual(self.follows(digits), (self.own("Stands"), 1), digits)
+        for name in ("MovedIn", "Stands"):
+            self.assertFalse(self.rows[self.own(name)].flags & esp.DISABLED_FLAG)
+
+    def test_the_door_has_a_lock_of_its_own(self):
+        """A save remembers the lock of the old one, with a key that nobody of the bank has."""
+        inner, front = self.rows[self.own("HouseDoor")], self.rows[0x01A6F6]
+        self.assertEqual((inner.first(b"XTEL")[:4], front.first(b"XTEL")[:4]), (
+            struct.pack("<I", front.id), struct.pack("<I", inner.id)))
+        self.assertEqual(struct.unpack("<B3xI", inner.first(b"XLOC")[:8]), (50, self.names["SIBranchKey"].id))
+        old = self.rows[0x01000904]  # Whoever is left in the first rooms comes out before the house
+        self.assertEqual((old.first(b"XTEL")[:4], old.first(b"XLOC")), (struct.pack("<I", front.id), None))
+
+    def test_severio_has_a_bed_and_a_day_at_his_farm(self):
+        quest = self.names["SIHouseQuest"]
+        self.assertEqual([data for tag, data in quest.fields if tag == b"ALFR"], [struct.pack("<I", 0x02C927)])
+        days = [int.from_bytes(data, "little") for tag, data in quest.fields if tag == b"ALPC"]
+        self.assertEqual(days, [0x0FE2A9, 0x02C92D, self.names["SIPackFarmBed"].id, 0x02C92A])
+        sleep, bed = self.names["SIPackFarmBed"], self.rows[self.own("FarmBed")]
+        self.assertEqual(sleep.first(b"PLDT")[4:8], struct.pack("<I", bed.id))
+        self.assertEqual(bed.number(b"XOWN"), 0x02C925)
+        self.assertEqual((self.rows[self.own("FarmChest")].number(b"XOWN")), 0x02C925)
+
+    def test_solveig_sleeps_within_reach_of_a_bed_that_is_hers(self):
+        """In the experiment she stood still at the door of her room. The place to sleep reached through the wall."""
+        package = next(row for row in assembly.plan("people.json")["packages"] if row["name"] == "SIPackSleep")
+        _, mark, reach = package["values"]["place"]
+        bed = struct.unpack_from("<3f", self.rows[0x036EF0].first(b"DATA"))
+        self.assertLess(math.dist(FOLK[mark], bed), reach)
+        self.assertGreater(math.dist(FOLK[mark], FOLK["ClerkSpot"]), reach)
+
+    def test_everything_that_a_save_keeps_has_a_mark(self):
+        quest = next(iter(esp.read_scripts(b"QUST", self.names["SIHouseQuest"].first(b"VMAD")).scripts))
+        marks = quest.properties["Kept"]
+        things = [next(iter(esp.read_scripts(b"REFR", self.rows[mark].first(b"VMAD")).scripts)).properties["Thing"]
+                  for mark in marks]
+        self.assertEqual({f"{thing & 0xFFFFFF:X}" for thing in things},
+                         {"908", "909", "C67", "C6C", "E37", "F55", "F56"})
+        for mark, thing in zip(marks, things):
+            self.assertEqual(self.rows[mark].first(b"DATA"), self.rows[thing].first(b"DATA"))
+            self.assertEqual(self.rows[mark].groups[-2:], self.rows[thing].groups[-2:])
+
+
+def package(name):
+    """The package of an earlier release, or None if nobody has kept it."""
+    path = releases.packages().get(name)
+    return path and path.parent
+
+
+@functools.lru_cache(maxsize=4)
+def lived(name, hours):
+    """An older release after so many hours, which begin at eight in the morning. Take a copy of the game."""
+    old = takeover.world_of(*takeover.release(package(name), heavy=False),
+                            skyrim=creation_kit() / "Data" / "Skyrim.esm", clamp=True)
+    old.game.settle()
+    old.game.play(hours)
+    return old
+
+
+class Save:
+    """A save of an older release on its way into the house. before changes the old game, and between what the save
+    remembers of the stock game before any script of today has run."""
+
+    def __init__(self, release="town-2", hours=2, before=lambda save: None, between=lambda save: None):
+        self.old, self.release = lived(release, hours), release
+        self.game = self.old.game.save()
+        before(self)
+        self.kept = self.game.save()
+        self.game = takeover.take_over(self.old, self.kept, world())
+        between(self)
+        self.game = self.game.load()
+        self.game.settle()
+        self.game.play(MOMENT)
+
+    def thing(self, name):
+        number = f"{int(ROWS[name]['id'], 16):06X}" if name in ROWS else name
+        return next(thing for key, thing in self.game.names.items() if key == number or key.endswith(f" {number}"))
+
+    def person(self, name):
+        return self.game.find(f"ACHR {STAFF[name]:06X}")
+
+    def script(self, quest, name):
+        return self.game.instance(self.game.find(quest), name)
+
+    @property
+    def repairs(self):
+        return self.script("SIHouseQuest", "SIHouse")["Repairs"]
+
+    def go(self, thing):
+        """The player goes there, on whatever way."""
+        self.game.player.arrive(self.game, thing.cell, thing.position)
+        self.game.settle()
+
+    def held(self, thing):
+        return thing.items.get(self.game.gold, 0)
+
+    def books(self):
+        """Every figure of the town, after a count of all its boxes."""
+        self.game.call(takeover.branch_of(self.game), "Refresh")
+        self.game.audit()
+        no_figures = "::people_var", "turn"  # Four people, and how many have asked so far
+        return {name: value for name, value in takeover.books(self.game).items() if name not in no_figures}
+
+    def differences(self):
+        """Whatever is not as in a new game: where things are and which way they look, whether one can see them, and
+        what a script property names. People have ways of their own."""
+        new, found = world().game, []
+        new.settle()
+
+        def words(value):
+            return value.name if isinstance(value, Thing) else list(map(words, value)) if isinstance(
+                value, Array) else None  # Figures may differ
+
+        for name, wanted in new.names.items():
+            there = self.game.names.get(name)
+            if isinstance(wanted, ObjectReference) and not hasattr(wanted, "live") and wanted is not new.player:
+                if there.cell is None or wanted.cell is None:
+                    continue
+                turned = abs(math.sin(math.radians(there.heading - wanted.heading) / 2)) > 0.01
+                if (there.cell.name, there.disabled) != (wanted.cell.name, wanted.disabled) or turned or math.dist(
+                        there.position, wanted.position) > 1:
+                    found.append(name)
+            for script, row in wanted.scripts.items():
+                for key, value in row.values.items():
+                    if key[1].startswith("::") and words(value) != words(there.scripts[script].values[key]):
+                        found.append(f"{name}: {key[1]}")
+        return found
+
+
+# The sheet in the arch is only there for those who have known the bank there. SIShelf and SICrew show and hide the rest
+MAY_DIFFER = ("REFR 001662", "REFR 001663", "REFR 00099", "REFR 0009A", "REFR 0009B", "REFR 0009C", "REFR 00113")
+
+
+def unexpected(differences):
+    return [name for name in differences if not name.startswith(MAY_DIFFER)]
+
+
+@unittest.skipUnless(creation_kit() and package("town-2"), "needs the Creation Kit and the package of release 2")
+class MoveTests(unittest.TestCase):
+    """Saves of the second release."""
+
+    def test_everything_is_where_a_new_game_has_it(self):
+        save = Save(hours=26)
+        self.assertEqual(save.repairs, 1 + 32)
+        # The game turns a thing only where somebody is. So strongbox, book and three marks wait until he comes near
+        self.assertEqual(unexpected(save.differences()), [
+            "REFR 000908", "REFR 000909", "REFR 000C67", "REFR 000C6C", "REFR 000E37"])
+        for place in (save.game.find(FRONT_DOOR), save.thing("HouseDoor")):
+            save.go(place)
+            save.game.play(MOMENT)
+        self.assertEqual(unexpected(save.differences()), [])
+        self.assertFalse(save.thing("MovedSheet").disabled)
+        self.assertTrue(world().game.find("REFR 001662").disabled)
+
+    def test_nothing_happens_twice(self):
+        save = Save()
+        save.game = save.game.load()
+        save.game.play(1)
+        self.assertEqual(save.repairs, 1 + 32)
+
+    def test_a_new_game_has_nothing_to_repair_but_where_severio_is(self):
+        game = world().game
+        game.play(1)
+        self.assertEqual(game.instance(game.find("SIHouseQuest"), "SIHouse")["Repairs"], 32)
+
+    def test_people_who_were_in_the_old_rooms_go_to_their_places(self):
+        for hours, there in ((2, {"Solveig", "Sigga", "Skarde"}), (11, {"Solveig", "Sigga", "Skarde", "Ketil"}),
+                             (18, {"Solveig", "Skarde"})):  # At ten, at seven in the evening, at two at night
+            save = Save(hours=hours)
+            with self.subTest(hours):
+                known = {name for name in STAFF if name != "Deputy"
+                         and save.kept.find(f"ACHR {STAFF[name]:06X}").cell.name == OLD_ROOM}
+                self.assertEqual(known, there)
+                self.assertEqual({name for name in STAFF if save.person(name).cell.name == ROOM}, there | {"Deputy"})
+                self.assertFalse([name for name in STAFF if save.person(name).cell.name == OLD_ROOM])
+        save.game.play(1)
+        self.assertLess(math.dist(save.person("Solveig").position, FOLK["BedSpot"]), 160)
+        self.assertEqual(save.person("Solveig").GetSleepState(save.game), 3)
+
+    def test_whoever_saved_in_the_old_rooms_stands_before_the_house(self):
+        """Whatever he was doing there. He keeps his loot and his bounty, and the bank misses what it has missed."""
+        def robs(save):
+            save.go(save.game.find("REFR 000D20"))
+            save.game.find("REFR 000D20").locked = False
+            save.game.rob(save.game.find("REFR 000908"))
+            save.game.play(MOMENT / 10)
+
+        for hours in (2, 17):  # Before the eyes of three people, and at one at night
+            save = Save(hours=hours, before=robs)
+            with self.subTest(hours):
+                player = save.game.player
+                self.assertEqual(save.repairs, 1 + 2 + 32)
+                self.assertEqual((player.cell.name, save.held(save.thing("VaultBox"))), (STREETS, 0))
+                self.assertLess(math.dist(player.position, ROWS["BankMark"]["at"]), 1)
+                watch = save.script("SIWatchQuest", "SIWatch")
+                self.assertEqual(watch["lost"][0], save.held(player))
+                self.assertGreater(save.held(player), 1000)
+                self.assertEqual((watch["Bank"].name, watch["BankDoor"], watch["Gate"]), (
+                    ROOM, save.thing("HouseDoor"), save.thing("CageGate")))
+                self.assertTrue(save.thing("CageGate").locked)
+
+    def test_whoever_saved_in_severios_house_is_not_locked_in_behind_the_bars(self):
+        """By day he stands at the counter, and by night in the street, because the bank is closed."""
+        def between(save):
+            save.game.player.cell, save.game.player.position = save.game.find(ROOM), (-192.0, 500.0, 68.0)
+
+        for hours, cell, spot in ((2, ROOM, FOLK["VisitorSpot"]), (17, STREETS, ROWS["BankMark"]["at"])):
+            save = Save(hours=hours, between=between)
+            with self.subTest(hours):
+                self.assertEqual(save.repairs, 1 + 4 + 32)
+                self.assertEqual(save.game.player.cell.name, cell)
+                self.assertLess(math.dist(save.game.player.position, spot), 1)
+                self.assertTrue(save.thing("CageGate").locked)
+
+    def test_a_visitor_somewhere_else_stays_there(self):
+        save = Save(before=lambda save: save.go(save.game.find("REFR 000983")))
+        self.assertEqual(save.repairs, 1 + 32)
+        self.assertEqual(save.game.player.position, save.kept.player.position)
+
+    def test_the_dead_stay_behind_and_their_successor_comes_along(self):
+        def kills(save):
+            for name in ("Skarde", "Solveig"):
+                save.person(name).Kill(save.game, save.game.player)
+
+        save = Save(hours=2, before=kills)
+        self.assertEqual({save.person(name).cell.name for name in ("Skarde", "Solveig")}, {OLD_ROOM})
+        for _ in range(3):  # One watchman after the other, each at his place in the house
+            save.game.wait(12)
+            save.game.play(MOMENT)
+            deputy = save.person("Deputy")
+            self.assertEqual((deputy.dead, deputy.disabled, deputy.cell.name), (False, False, ROOM))
+            self.assertLess(math.dist(deputy.position, (0, 330, 67)), 6)
+            deputy.Kill(save.game, save.game.player)
+
+    def test_the_bank_keeps_its_hours_in_the_house(self):
+        save = Save(hours=2)
+        for clock, closed in ((13, False), (21, True), (7.5, True), (8.2, False)):
+            save.game.wait((clock - float(save.game.clocks["game"])) % 24)
+            save.game.play(MOMENT)
+            door, street = save.thing("HouseDoor"), save.game.find(FRONT_DOOR)
+            self.assertEqual((door.locked, street.locked, door.cell.public), (closed, closed, not closed), clock)
+
+    def test_what_lay_in_severios_cupboard_is_at_his_farm(self):
+        bones = 7
+
+        def between(save):
+            save.game.move(save.game.gold, bones, None, save.game.find(f"stock {PLAN['left behind'][0]}"))
+
+        save = Save(between=between)
+        self.assertEqual(save.held(save.thing("FarmChest")), bones)
+        self.assertEqual(save.game.find(SEVERIO).cell.name, FARM)
+
+    def test_a_town_after_the_battle_gets_its_bank_all_the_same(self):
+        """The save remembers a ruin, and Severio dead in his house."""
+        def between(save):
+            save.game.find(SHELL).disabled, save.game.find(RUIN).disabled = True, False
+            body = save.game.find(SEVERIO)
+            body.dead, body.cell = True, save.game.find(ROOM)
+
+        save = Save(between=between)
+        self.assertEqual(save.repairs, 1 + 8 + 16)
+        self.assertEqual([save.game.find(name).disabled for name in (SHELL, FRONT_DOOR, RUIN)], [False, False, True])
+        body = save.game.find(SEVERIO)
+        self.assertEqual((body.cell.name, body.disabled), (OFFICE, True))
+
+    def test_a_battle_after_the_move_leaves_no_body_in_the_bank(self):
+        save = Save()
+        body = save.game.find(SEVERIO)
+        save.go(save.thing("HouseDoor"))
+        body.cell, body.position = save.game.find(ROOM), (0.0, 0.0, 68.0)  # As the stock quest does with the dead
+        body.Kill(save.game, None)
+        save.game.play(MOMENT * 2)
+        self.assertEqual(body.cell.name, ROOM)  # Nobody vanishes before the eyes of a visitor
+        save.go(save.game.find(FRONT_DOOR))
+        save.game.play(MOMENT * 2)
+        self.assertEqual((body.cell.name, body.disabled), (OFFICE, True))
+
+    def test_the_town_never_notices(self):
+        """The same saves go on with the old files and with the new ones. A week later every figure is the same."""
+        dice = random.Random(5)
+        for number in range(5):
+            hours = dice.choice((2, 11, 17, 26))
+
+            def acts(save, choice=dice.randrange(5)):
+                """Some business is under way while he saves."""
+                game, town = save.game, takeover.branch_of(save.game)
+                game.move(game.gold, 2000, None, game.player)
+                if choice == 1:
+                    game.rob(game.find("REFR 000908"))
+                elif choice == 2:
+                    game.call(town, "Entrust", game.player)
+                elif choice > 2:
+                    thread = game.start(town, "Deposit" if choice == 3 else "Withdraw", game.player, 300)
+                    thread.interrupts[dice.randrange(1, 30)] = lambda game: setattr(save, "game", game.save())
+                    game.settle()
+
+            save = Save(hours=hours, before=acts)
+            plugins, scripts = takeover.release(package("town-2"), heavy=False)
+            same = takeover.world_of(plugins, scripts, skyrim=creation_kit() / "Data" / "Skyrim.esm", clamp=True)
+            stayed = takeover.take_over(save.old, save.kept, same).load()
+            stayed.settle()
+            stayed.play(MOMENT)
+            other = Save.__new__(Save)
+            other.game = stayed
+            for _ in range(3):
+                for one in (save, other):
+                    one.game.play(50)
+                with self.subTest(number=number, hours=hours):
+                    mine, theirs = save.books(), other.books()
+                    self.assertEqual({key: (mine[key], value) for key, value in theirs.items()
+                                      if mine[key] != value}, {})
+                    self.assertEqual(save.held(save.thing("VaultBox")), save.books()["vault"])
+
+
+@unittest.skipUnless(creation_kit() and package("town-1"), "needs the Creation Kit and the package of release 1")
+class FirstReleaseTests(unittest.TestCase):
+    """A save of the first release skips the second one."""
+
+    def test_it_moves_too_and_gets_everybody_at_once(self):
+        def there(save):
+            save.go(save.game.find("REFR 000906"))
+
+        save = Save("town-1", 26, before=there)
+        self.assertEqual(save.repairs, 1 + 2 + 32)
+        self.assertEqual({name: save.person(name).cell.name for name in ("Solveig", "Skarde", "Sigga")},
+                         dict.fromkeys(("Solveig", "Skarde", "Sigga"), ROOM))
+        for place in (save.game.find(FRONT_DOOR), save.thing("HouseDoor")):
+            save.go(place)
+            save.game.play(MOMENT)
+        self.assertEqual(unexpected(save.differences()), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -21,7 +21,7 @@ GlobalVariable Property GameHour Auto
 GlobalVariable Property DaysPassed Auto
 GlobalVariable Property TimeScale Auto
 Int[] Property Pairs Auto
-{The gate and the sign of the first release, then those that stand in their places.}
+{Doors and signs of the bank in the arch, then those that stand in their places, and the sheet in the arch.}
 Int[] Property Numbers Auto
 {Every object that may have kept an old place, and where this release wants it.}
 Float[] Property Xs Auto
@@ -191,7 +191,7 @@ Bool Function There(Int who)
     Return SIPlace.Near(person, Crew.Places[row], Crew.Reaches[row])
 EndFunction
 
-; What is not where this release wants it, and which of the two old things and the two new ones nobody can see.
+; What is not where this release wants it, and which of the old things and the new ones nobody can see.
 Function Places()
     Int i = 0
     Int there = 0
@@ -219,10 +219,11 @@ Function Places()
     Say("hidden", i + row)
 EndFunction
 
-; From the inn to Whiterun, where the courier runs up by himself, through the arch into the bank, and to the smithy.
+; From the inn to Whiterun, where the courier runs up by himself, to the arch, where somebody who knows the old save
+; looks for the bank, from there into the house, and to the smithy.
 Function Visit(Actor player)
-    ObjectReference street = Mod(0x980)
-    player.MoveTo(street)
+    ObjectReference street = Game.GetForm(0x01A6F6) as ObjectReference
+    player.MoveTo(Mod(0x1662))
     Utility.Wait(5.0)
     player.SetPosition(24850.0, -5830.0, -3004.5)
     player.SetAngle(0.0, 0.0, 325.0)
@@ -239,13 +240,18 @@ Function Visit(Actor player)
     Utility.Wait(1.0)
     Debug.TraceUser("SkyrimIndustry", "2|picture|the arch in the old save")
     Utility.Wait(2.0)
+    player.MoveTo(street, -52.0, -238.0, -114.0)
+    player.SetAngle(0.0, 0.0, 15.0)
+    Utility.Wait(4.0)
+    Debug.TraceUser("SkyrimIndustry", "3|picture|the house in the old save")
+    Utility.Wait(2.0)
     street.Activate(player)
     Utility.Wait(6.0)
     Say("inside", (player.GetParentCell() == Bank) as Int)
-    player.SetPosition(-392.0, -110.0, 65.0)
-    player.SetAngle(0.0, 0.0, 92.0)
+    player.SetPosition(-300.0, 60.0, 67.0)
+    player.SetAngle(0.0, 0.0, 350.0)
     Utility.Wait(2.0)
-    Debug.TraceUser("SkyrimIndustry", "3|picture|the bank in the old save")
+    Debug.TraceUser("SkyrimIndustry", "4|picture|the bank in the old save")
     Utility.Wait(2.0)
     player.MoveTo(Branch.ForgeBox, 0.0, 300.0, 0.0)
     Utility.Wait(5.0)

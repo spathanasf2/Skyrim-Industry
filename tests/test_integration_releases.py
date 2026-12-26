@@ -232,12 +232,12 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(run(old, bad), (1, "first: 1 lost, 0 step, 0 note\n  lost MESG 820 Page is gone\n"))
             self.assertEqual(run(old, good), (0, "first: 0 lost, 0 step, 1 note\n"))
             self.assertIn("note KYWD 840 Word is new", run("--notes", old, good)[1])
-            with patch.multiple(releases, KEPT=Path(folder), BUILT=bad):
+            with patch.multiple(releases, KEPT=Path(folder), WAITING=Path(folder) / "none", BUILT=bad):
                 code, told = run()  # Every release that is kept
             self.assertEqual((code, [line.split(":")[0] for line in told.splitlines() if line[0] != " "]),
                              (1, ["first", "second", "third"]))
             os.utime(bad, (0, 0))  # Built long before today's sources
-            with (patch.multiple(releases, KEPT=Path(folder), BUILT=bad),
+            with (patch.multiple(releases, KEPT=Path(folder), WAITING=Path(folder) / "none", BUILT=bad),
                   contextlib.redirect_stderr(io.StringIO()) as why):
                 self.assertRaises(SystemExit, run)
             self.assertIn("is older than", why.getvalue())

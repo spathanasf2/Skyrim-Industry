@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import branch
-from integration import assembly, branch_plugin, esp, install, navmesh, pex, releases, session
+from integration import assembly, branch_plugin, esp, house, install, navmesh, pex, releases, session
 from integration.branch_plugin import COIN_WEIGHT, COPIED, NAME, SCRIPTS, TEXTS
 from integration.build_counter import installed_game
 from integration.compile import SOURCES
@@ -23,9 +23,10 @@ from tests.test_integration_install import LIST, tree
 from tests.test_integration_test_plugins import Contents
 
 
-# Numbers that wait for later releases: a second market, makers, the pawn trade, the bank's own house, a broker and
-# other trades, a bank that belongs to the player, a stash and a loading screen
-PROMISED = ((0x1200, 0x1288), (0x1400, 0x18FF), (0xE60, 0xE9F), (0xF00, 0xF09), (0xF2D, 0xF2D))
+# Numbers that wait for later releases: a second market, makers and the pawn trade, a broker and other trades, a bank
+# that belongs to the player, a stash and a loading screen
+PROMISED = ((0x1200, 0x1288), (0x1400, 0x15FF), (0x1700, 0x18FF), (0xE60, 0xE9F), (0xF00, 0xF09), (0xF2D, 0xF2D))
+HOME = assembly.plan("house.json")
 
 
 class OrderTests(unittest.TestCase):
@@ -70,7 +71,7 @@ def setUpModule():
 
 def kept():
     """The packages of all earlier releases. They lie outside the repository."""
-    found = sorted(releases.KEPT.glob("*/SkyrimIndustry.zip"))
+    found = list(releases.packages().values())
     if not found:
         raise unittest.SkipTest("no earlier release is kept in .local/releases")
     return found
@@ -93,12 +94,16 @@ class FinishedTests(unittest.TestCase):
         self.assertEqual({f"{number:X}" for number in own if number < COPIED} - now.keys(), set())  # All have names
         self.assertEqual([f"{number:X}" for number in own for first, last in PROMISED if first <= number <= last], [])
 
-    def test_of_the_game_only_two_worlds_and_the_list_of_walk_maps_are_touched(self):
-        """Whatever a plugin replaces, other mods can no longer change. Both worlds are here to hold what is ours."""
+    def test_of_the_game_only_the_house_and_what_holds_our_things_is_touched(self):
+        """Whatever a plugin replaces, other mods can no longer change. The worlds and the farm are here to hold what is
+        ours. Of the house only that changes which house.json names."""
         touched = {f"{raw:06X}": row for raw, row in self.found.rows.items() if not raw >> 24}
+        holders = {"01A26F": b"WRLD", "01A270": b"CELL", "0161EE": b"CELL", "00003C": b"WRLD", "000D74": b"CELL"}
+        changed = {f"{number:06X}": kind for number, kind in house.wanted(HOME).values()}
         self.assertEqual({number: row.kind for number, row in touched.items()}, {
-            "012FB4": b"NAVI", "01A26F": b"WRLD", "01A270": b"CELL", "00003C": b"WRLD", "000D74": b"CELL"})
-        self.assertTrue(all(touched[number].flags & esp.PARTIAL for number in ("01A26F", "01A270")))
+            "012FB4": b"NAVI", house.WALK_MAP: b"NAVM", **holders, **changed})
+        self.assertEqual([number for number, row in touched.items() if row.flags & esp.PARTIAL],
+                         ["0161EE", "01A26F", "01A270"])
 
     def test_nothing_is_lost_from_the_saves_of_earlier_releases(self):
         for package in kept():
@@ -108,16 +113,21 @@ class FinishedTests(unittest.TestCase):
                 self.assertEqual({what for verdict, what, _ in found if verdict != releases.NOTE},
                                  set(releases.GIVEN_UP) if package.parent.name == "town-1" else set())
 
-    def test_nothing_ties_a_save_to_the_present_place_of_the_bank(self):
-        """The bank will move into a house of its own. A save keeps the place of whatever a script or an alias names.
-        A quest of the stock game can hold a place on the compass all the same. In some saves CR04 does, for good. So
-        the release that moves the bank has to move BankPlace and BankMark with a script too."""
-        remembered = releases.Release(self.files).remembered() | {
+    def test_a_save_can_always_be_told_where_a_place_on_the_compass_is(self):
+        """A save keeps the place of whatever a script or an alias names. A quest of the stock game can hold a place on
+        the compass all the same. In some saves CR04 does, for good. So nothing of ours names those of the mine, and
+        those of the bank have a mark each, to which SIKept fetches them. A release that moves the bank again needs new
+        numbers for such marks, because a save keeps their places too."""
+        now = releases.Release(self.files)
+        remembered = now.remembered() | {
             int.from_bytes(form, "little") & 0xFFFFFF for row in self.found.rows.values() if row.kind == b"QUST"
             for form in releases.entries(row, b"ALST", b"ALFR").values()}
-        free = "StreetDoor", "BankPlace", "BankMark", "MinePlace", "MineArrival"
-        self.assertEqual([name for name in free if BUILDER.raw(name) & 0xFFFFFF in remembered], [])
-        self.assertIn(BUILDER.raw("VaultBox") & 0xFFFFFF, remembered)
+        numbers = {name: BUILDER.raw(name) & 0xFFFFFF for name in (
+            "MinePlace", "MineArrival", "BankPlace", "BankMark", "VaultBox")}
+        self.assertEqual([name for name, number in numbers.items() if number in remembered],
+                         ["BankPlace", "BankMark", "VaultBox"])
+        self.assertEqual([name for name, number in numbers.items() if number in now.fetched()],
+                         ["BankPlace", "BankMark", "VaultBox"])
 
     def test_a_forgotten_property_of_the_town_is_refused(self):
         script = compiled(["SIBranch"])["SIBranch"]
@@ -142,13 +152,14 @@ class FinishedTests(unittest.TestCase):
                                              if name != "SIOrdersText"})  # Only an old script in a save shows that one
 
     def test_people_find_the_street_door(self):
-        """The builder says on which triangle of the stock walk map they arrive. That changes with the door."""
-        site = json.loads(branch_plugin.SITE.read_text(encoding="utf-8"))
-        door = next(row for row in site["outside"] if row["name"] == "StreetDoor")
+        """The game knows on which triangle of its own walk map they arrive before the house, and we leave it so."""
+        door = self.found.rows[BUILDER.raw("FrontDoor")]
+        number, triangle, _ = struct.unpack("<IHH", door.first(b"XNDP"))
         street = next(row for row in iter_records([data() / "Skyrim.esm"], {b"WRLD", b"NAVM"})
-                      if row.kind == b"NAVM" and row.key.endswith(f"{branch_plugin.STREET_MAP:08X}"))
-        self.assertEqual(navmesh.under(navmesh.decode(street.fields[b"NVNM"][0]), *door["arrive"][0]),
-                         branch_plugin.STREET_TRIANGLE)
+                      if row.kind == b"NAVM" and row.key.endswith(f"{number:08X}"))
+        self.assertEqual(navmesh.under(navmesh.decode(street.fields[b"NVNM"][0]), *HOME["street door"]["arrive"][0]),
+                         triangle)
+        self.assertEqual(door.first(b"XTEL")[:4], struct.pack("<I", BUILDER.raw("HouseDoor")))
 
     def test_package_holds_the_mod_and_nothing_of_this_pc(self):
         self.assertEqual(set(self.files), {

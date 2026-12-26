@@ -122,10 +122,10 @@ class PlanTests(unittest.TestCase):
                              [struct.pack("<I", self.builder.raw(item)) for item in items])
 
     def test_people_of_the_bank_go_by_marks(self):
-        """So they can move with it into another house. A script can take marks along, but nobody's first place."""
+        """So they could move with it into another house. A script can take marks along, but nobody's first place."""
         values = {row["name"]: row["values"] for row in PLAN["packages"]}
         for row in PLAN["people"]:
-            if row["placed"]["cell"] == "SIWhiterunBranch":
+            if row["placed"]["cell"] == "Room":
                 ways = [value[0] for name in row["packages"] if name in values for value in values[name].values()
                         if isinstance(value, list)]
                 self.assertNotIn("near_start", ways, row["name"])
@@ -372,12 +372,12 @@ class StoryTests(unittest.TestCase):
             self.assertEqual((waiting.bedrolls(), story.bedrolls()), (after, after))
 
     def test_people_of_the_bank_find_their_ways_themselves(self):
-        """No script puts them anywhere. The clerk sleeps upstairs, and the runner has her supper in the inn."""
+        """No script puts them anywhere. The clerk sleeps in her room, and the runner has her supper in the inn."""
         story, found = robbed().copy(), []
         for _, hour in story.looks(26):
             found += story.faults(("Solveig", "Sigga", "Skarde"))
             if hour == 2:
-                self.assertGreater(story.people["Solveig"].position[2], 200)
+                self.assertLess(math.dist(story.people["Solveig"].position, story.mark("BedSpot").position), 160)
                 self.assertEqual(story.people["Sigga"].cell.id, INN)
         self.assertEqual(found, [])
 

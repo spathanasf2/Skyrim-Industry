@@ -53,10 +53,10 @@ Function Watch()
     GameHour.SetValue(GameHour.GetValue() + 24.0) ; The world goes on
     Utility.Wait(4.0)
     Hidden("later")
-    player.SetPosition(24850.0, -5830.0, -3004.5)
-    player.SetAngle(0.0, 0.0, 325.0)
+    player.SetPosition(23500.0, -7230.0, -3218.0)
+    player.SetAngle(0.0, 0.0, 15.0)
     Utility.Wait(4.0)
-    Debug.TraceUser("SIGone", "2|picture|the arch without the mod")
+    Debug.TraceUser("SIGone", "2|picture|the house without the mod")
     Utility.Wait(2.0)
     ; What the guide tells a player to do in the console
     Int i = 0

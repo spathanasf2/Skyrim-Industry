@@ -102,7 +102,7 @@ def take_over(old, saved, new):
     _settle_in(game, fresh, twins, {id(thing) for key, thing in known.items() if key[0] != "skyrim.esm"})
     for thing in game.names.values():
         if getattr(thing, "follows", None):
-            thing.disabled = thing.follows.disabled
+            thing.disabled = thing.follows.disabled != thing.against
     game.journal += [_here(move, twins) for move in fresh.journal if move.target in added]  # What they brought along
     for quest in (thing for thing in added if isinstance(thing, Quest) and thing.running):
         for thing in game.things:

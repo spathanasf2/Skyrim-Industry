@@ -14,7 +14,7 @@ import unittest
 
 from branch import COIN
 from integration import esp, journal, law, rehearse, session, takeover
-from integration.branch_plugin import NAME, SCRIPTS, Builder
+from integration.branch_plugin import IDS, NAME, SCRIPTS, Builder
 from integration.compile import SOURCES, build_scripts
 from integration.esp import numbers
 from integration.people import UNIQUE
@@ -32,13 +32,15 @@ def plan(change=lambda guard, clerk, site: None):
     site = copy.deepcopy(SITE)
     for box in site["outside"]:
         box.update({"owner": "SIBankers"} if "owner" in box else {})
-    site["inside"] += [row("StrongroomGate", "906", "SIVaultDoor", (0, 140, 0), persistent=True, owner="SIBankers")]
+    site["inside"] += [row("CageGate", "906", "SIVaultDoor", (0, 140, 0), persistent=True, owner="SIBankers")]
     site["outside"] += [row("PitBox", "985", "SISmithStock", (5500, 6000, 0), owner="SIBankers"),
                         row("BankSign", "986", "00BEEF", (5600, 6000, 0), disabled=True)]
     change(guard, clerk, site)
     builder = Builder(site, invented(site))
     people = {"Skarde": (0xC01, 0xC81, guard), "Solveig": (0xB09, 0xB0A, clerk)}
     builder.learn([{"name": name, "id": f"{place:X}"} for name, (_, place, _) in people.items()])
+    door = next(one["id"] for one in site["inside"] if one["name"] == "ExitDoor")
+    builder.learn([{"name": "Room", "id": f"{IDS['SIWhiterunBranch']:X}"}, {"name": "HouseDoor", "id": door}])
     rules = law.Law(builder)
     builder.build()
     for name, (number, place, who) in people.items():
@@ -123,7 +125,8 @@ class RecordTests(unittest.TestCase):
 
         ours = set(law.SCRIPTS)
         for script in SCRIPTS:
-            self.assertFalse(names(script) - ours if script in ours else names(script) & ours, script)
+            if script != "SIHouse":  # It moves the bank, and tells the watch once where that is now
+                self.assertFalse(names(script) - ours if script in ours else names(script) & ours, script)
 
 
 # The whole mod
@@ -131,8 +134,9 @@ class RecordTests(unittest.TestCase):
 MOMENT = Fraction(1, 25)  # Hours. In these seven seconds the watch has looked and settled
 PEOPLE = {"Skarde": 0xC81, "Solveig": 0xB0A, "Sigga": 0xC82, "Ketil": 0xC87, "Brokk": 0xC83, "Asgrim": 0xC84,
           "Flavian": 0xC85, "Hallbera": 0xC86, "Deputy": 0xD13}
-PLACES = {"VaultBox": 0x908, "MineBox": 0x984, "ForgeBox": 0x983, "PitBox": 0xE03, "ExitDoor": 0x904,
-          "StreetDoor": 0x980, "Gate": 0xD20, "OldGate": 0x906, "OldSign": 0x985}
+PLACES = {"VaultBox": 0x908, "MineBox": 0x984, "ForgeBox": 0x983, "PitBox": 0xE03, "HouseDoor": 0x1604,
+          "Gate": 0x1627, "OldGate": 0x906, "OldSign": 0x985}
+FRONT_DOOR = "stock 01A6F6"
 THINGS = {"iron": "stock 05ACE4", "sword": "stock 012EB7", "room key": "SIStrongroomKey", "street key": "SIBranchKey"}
 FIRST_RELEASE = session.PRIVATE.parent / "releases" / "town-1"  # Its package, kept outside the repository
 
@@ -162,7 +166,7 @@ class Bank:
     # What is there
 
     def place(self, name):
-        return self.game.find(f"REFR {PLACES[name]:06X}")
+        return self.game.find(FRONT_DOOR if name == "FrontDoor" else f"REFR {PLACES[name]:06X}")
 
     def person(self, name):
         return self.game.find(f"ACHR {PEOPLE[name]:06X}")
@@ -325,10 +329,10 @@ class Bank:
     def hours(self):
         """Doors and people that do not fit the hour. The visitor was away when the bank opened or closed last."""
         found, closed = [], not 7.9 <= self.clock < 20.2
-        for name in ("ExitDoor", "StreetDoor"):
+        for name in ("HouseDoor", "FrontDoor"):
             if self.place(name).locked != closed:
                 found.append(f"{name} is {'open' if closed else 'locked'} at {self.clock:.2f}")
-        if self.place("ExitDoor").cell.public == closed:
+        if self.place("HouseDoor").cell.public == closed:
             found.append(f"a guest is {'welcome' if closed else 'a trespasser'} at {self.clock:.2f}")
         guard, deputy, clerk = map(self.person, ("Skarde", "Deputy", "Solveig"))
         stands = not deputy.dead and not deputy.disabled and self.held("room key", deputy) == 1
@@ -357,7 +361,7 @@ class DoorTests(unittest.TestCase):
 
     def test_locks_and_the_keys_to_them(self):
         rows = {row.id: row for row in esp.load(finished()[NAME]).records}
-        for door, key, keepers in (("ExitDoor", 0x01000D01, {"SIClerk", "SIKetil"}),
+        for door, key, keepers in (("HouseDoor", 0x01000D01, {"SIClerk", "SIKetil"}),
                                    ("Gate", 0x01000D02, {"SIClerk", "SISkarde", "SIWatchman"})):
             lock = rows[0x01000000 | PLACES[door]]
             self.assertEqual((*struct.unpack("<B3xI12x", lock.first(b"XLOC")), lock.number(b"XOWN")),
@@ -373,7 +377,7 @@ class DoorTests(unittest.TestCase):
             bank.game.unseen = unseen
             bank.game.leave()  # Far away, where he sees nobody
             bank.game.play(12)
-            door, street = bank.place("ExitDoor"), bank.place("StreetDoor")
+            door, street = bank.place("HouseDoor"), bank.place("FrontDoor")
             people = {name: bank.person(name) for name in PEOPLE if name != "Deputy"}
             changes, inside = [], []
             for _ in range(2 * 24 * 60):
@@ -397,12 +401,12 @@ class DoorTests(unittest.TestCase):
     def test_a_visit_leaves_the_doors_as_the_hour_wants_them(self):
         for hours, closed in ((2, False), (14, True)):
             bank = Bank(hours)
-            door, gate = bank.place("ExitDoor"), bank.place("Gate")
+            door, gate = bank.place("HouseDoor"), bank.place("Gate")
             for _ in range(2):  # The next visitor finds the same
                 door.Lock(bank.game, False)  # At night with a pick or a stolen key
-                bank.go("ExitDoor")
+                bank.go("HouseDoor")
                 gate.locked, gate.opened = False, True
-                bank.go("StreetDoor")
+                bank.go("FrontDoor")
                 self.assertEqual((door.locked, gate.locked, gate.opened), (closed, True, False))
 
     def test_doors_keep_their_hours_after_any_wait(self):
@@ -445,7 +449,7 @@ class DoorTests(unittest.TestCase):
 
         def returns():
             """He leaves the bank and comes back a moment later."""
-            bank.go("StreetDoor")
+            bank.go("FrontDoor")
             bank.game.play(MOMENT)
             bank.go("VaultBox")
 
@@ -509,16 +513,15 @@ class DoorTests(unittest.TestCase):
         self.assertEqual((bank.held("gold"), bank.kept, bank.faults()), (5000, 0, []))
 
     @unittest.skipUnless(FIRST_RELEASE.is_dir(), "needs the package of the first release")
-    def test_nobody_is_locked_in_by_the_new_gate(self):
-        """He had picked the old one, whose lock was easier, and saved in the strongroom."""
+    def test_nobody_is_locked_in_by_a_gate_that_has_moved(self):
+        """He had picked the one of the first release, and saved in its strongroom. That is an empty room now."""
         old = takeover.world_of(*takeover.release(FIRST_RELEASE, heavy=False), clamp=True)
         old.game.play(38)
         bank = Bank(game=old.game)
         bank.go("OldGate")
         bank = Bank(game=takeover.take_over(old, old.game, world()).load())
         gate = bank.place("Gate")
-        self.assertEqual((bank.player.cell, gate.locked, gate.opened), (gate.cell, False, True))
-        bank.go("StreetDoor")
+        self.assertIs(bank.player.cell, bank.place("FrontDoor").cell)
         self.assertEqual((gate.locked, gate.opened), (True, False))
 
 
@@ -641,7 +644,7 @@ FREE = {
     "steals a key": (1, lambda bank, dice: bank.game.rob(bank.person("Solveig"), bank.item("room key"))),
     "kills": (2, lambda bank, dice: bank.person(dice.choice(("Skarde", "Deputy", "Solveig"))).Kill(
         bank.game, bank.player)),
-    "goes away": (1, lambda bank, dice: bank.go("StreetDoor")),
+    "goes away": (1, lambda bank, dice: bank.go("FrontDoor")),
     "waits": (3, lambda bank, dice: bank.game.wait(dice.choice((1, 5, 12, 24, 60)))),
     "loads a save": (1, lambda bank, dice: bank.load())}
 JAILED = {

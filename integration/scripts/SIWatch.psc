@@ -17,11 +17,14 @@ ObjectReference[] Property Boxes Auto
 {Every box of the town. The script SIOwned on each knows its place in here.}
 MiscObject Property Gold Auto
 Cell Property Bank Auto
+{SIHouse changes this, the door and the gate in a save from the time when the bank was in the arch.}
 ObjectReference Property BankDoor Auto
 {The bank's inner door. The street door shares its lock and its owner.}
 Actor Property Guard Auto
 Actor Property Deputy Auto
 {A watchman without a name. He waits until the guard is dead.}
+ObjectReference Property DeputyPost Auto
+{His place. A man who follows a dead one appears where a save has first seen that one, and the bank may have moved.}
 Actor Property Clerk Auto
 Key Property RoomKey Auto
 {A key that was stolen from the clerk is replaced by the morning.}
@@ -58,10 +61,6 @@ Event OnInit()
         EndIf
         i += 1
     EndWhile
-    If Game.GetPlayer().GetParentCell() == Bank
-        Gate.Lock(False) ; He may have saved behind the old gate, which he had opened. This one shuts when he has left
-        Gate.SetOpen(True)
-    EndIf
     Round(True)
 EndEvent
 
@@ -104,6 +103,7 @@ Function Attend(Actor person, Bool present)
     If person.IsDead()
         person.Disable()
         person.Reset()
+        person.MoveTo(DeputyPost)
     EndIf
     If present && person.IsDisabled()
         person.Enable()

@@ -30,12 +30,15 @@ from integration.session import PRIVATE
 
 
 ROOT = Path(__file__).resolve().parents[1]
-KEPT = PRIVATE.parent / "releases"  # A folder for each. Outside the repository, because the bank copies a stock room
+KEPT = PRIVATE.parent / "releases"  # A folder for each. Outside the repository, because the bank copied a stock room
+WAITING = ROOT / "build" / "releases"  # The same for one that is not out yet, but has to be taken over already
 BUILT = ROOT / "build" / "branch" / "SkyrimIndustry.zip"
 NUMBERS = ROOT / "tests" / "fixtures" / "released.json"
 LOST, STEP, NOTE = "lost", "step", "note"
 # Thrown away on purpose. prepaid only told for one morning whether the wages had been paid ahead
 GIVEN_UP = ("SIBranch.prepaid",)
+# What SIHouse.psc gives another value in an old save, because the bank has moved. SIKept.psc fetches what has moved
+BROUGHT = ("siwatch.bank", "siwatch.bankdoor", "siwatch.gate", "sitalk.bank")
 FIXED = (b"STAT", b"SCOL", b"TREE", b"FLOR", b"FURN")  # No script can move a reference of these
 SHOWS_ON_MAP = b"XMRK"  # A field of a place on the compass
 
@@ -81,6 +84,12 @@ class Release:
         return {item[1] for item in items if isinstance(item, tuple) and item[0] == self.files[-1]}
 
 
+    def fetched(self):
+        """The numbers of everything that SIKept.psc brings to its place in an old save."""
+        return {given["thing"][1] for row in self.records.values()
+                for (_, script), given in self.attached(row).items() if script == "sikept"}
+
+
 def entries(record, tag, value):
     """{number: bytes} of the numbered parts of a quest. Each begins with tag, and value is one of its fields."""
     found, number = {}, None
@@ -100,7 +109,9 @@ def _reference(old, new, was, now, what, remembered):
     rooms = [release.meaning(esp.Form(row.groups[-1][1])) for release, row in ((old, was), (new, now))]
     if rooms[0] != rooms[1] or max(abs(a - b) for a, b in zip(before, after)) > 0.01:
         base = old.records.get(was.number(b"NAME") & 0xFFFFFF)
-        if was.first(SHOWS_ON_MAP) is not None:  # Stock quests borrow such places, and then a save keeps them
+        if was.id & 0xFFFFFF in new.fetched():
+            yield NOTE, what, "has moved, and SIKept fetches it in old saves"
+        elif was.first(SHOWS_ON_MAP) is not None:  # Stock quests borrow such places, and then a save keeps them
             yield STEP, what, "has moved, but not where a quest of the stock game holds it. It needs SetPosition"
         elif not remembered or was.kind == b"ACHR":
             yield NOTE, what, "has moved"
@@ -148,7 +159,9 @@ def _records(old, new):
         for key in before.keys() & after.keys():
             for name, value in after[key].items():
                 if before[key].get(name, value) != value:
-                    yield STEP, what, f"gives {key[1]}.{name} another value, but not in old saves"
+                    brought = f"{key[1]}.{name}" in BROUGHT and "sihouse" in new.scripts
+                    yield (NOTE if brought else STEP), what, f"gives {key[1]}.{name} another value, but " + (
+                        "SIHouse does so in old saves" if brought else "not in old saves")
     for number in new.records.keys() - old.records.keys():
         yield NOTE, f"{new.records[number].kind.decode()} {number:X} {new.records[number].name}".rstrip(), "is new"
 
@@ -234,6 +247,11 @@ def record(now, path=NUMBERS):
     return len(now) - len(was)
 
 
+def packages():
+    """The package of every earlier release, by the name of its folder."""
+    return {path.parent.name: path for folder in (WAITING, KEPT) for path in sorted(folder.glob(f"*/{BUILT.name}"))}
+
+
 def fresh(package):
     """The same path, unless one of the sources is newer than this package. Then it is not the mod of today."""
     sources = [path for pattern in ("*.py", "integration/*.py", "integration/*.json", "integration/scripts/*.psc")
@@ -258,7 +276,7 @@ def main():
 
             print(f"{record(numbers(assembly.assemble(installed_game() / 'Data')))} new numbers in {NUMBERS.name}")
             return 0
-        old = args.packages[:1] or sorted(KEPT.glob(f"*/{BUILT.name}"))
+        old = args.packages[:1] or list(packages().values())
         if not old:
             raise ValueError("no earlier release is kept")
         new, bad = Release(contents(args.packages[1] if args.packages else fresh(BUILT))), []

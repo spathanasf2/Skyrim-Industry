@@ -23,7 +23,8 @@ The first command compiles, builds and checks the whole mod and packs nothing. T
 
 | Part | Python | Plan | Scripts |
 | --- | --- | --- | --- |
-| Town, boxes, books, sheets, the bank's rooms | [branch_plugin.py](branch_plugin.py) | [site.json](site.json), [texts.py](texts.py), [bank_map.json](bank_map.json) | [SIBranch](scripts/SIBranch.psc), SIPlayer, SITeller, SIForgeBook, SINotice, SIShelf, SIGate, SISheet |
+| Town, boxes, books, sheets, and the rooms in which the bank began | [branch_plugin.py](branch_plugin.py) | [site.json](site.json), [texts.py](texts.py), [bank_map.json](bank_map.json) | [SIBranch](scripts/SIBranch.psc), SIPlayer, SITeller, SIForgeBook, SINotice, SIShelf, SIGate, SISheet |
+| The bank's house, the way there, and the move | [house.py](house.py) | [house.json](house.json), [house_map.json](house_map.json) | [SIHouse](scripts/SIHouse.psc), [SIKept](scripts/SIKept.psc), SIOldOwner |
 | The mine | [mine.py](mine.py) | [mine.json](mine.json) | |
 | People and their days | [people.py](people.py) | [people.json](people.json) | |
 | The crew | [crew.py](crew.py) | people.json | [SICrew](scripts/SICrew.psc), SIPlace |
@@ -32,9 +33,9 @@ The first command compiles, builds and checks the whole mod and packs nothing. T
 | The ordinary shops | [shops.py](shops.py), [price_ext.py](price_ext.py) | | [SIShops](scripts/SIShops.psc), SIShopkeeper |
 | Conversations | [talk.py](talk.py) | [talk.json](talk.json) | [SITalk](scripts/SITalk.psc), SIAnswer, SISpeaker |
 
-Below them lie [esp.py](esp.py) for plugins, [navmesh.py](navmesh.py) for walk maps, [signpaint.py](signpaint.py) for the painted signs, [pex.py](pex.py) for compiled scripts and [compile.py](compile.py) for compiling. The project holds nothing of the game. Building, faces and voices are borrowed by number while building.
+Below them lie [esp.py](esp.py) for plugins, [navmesh.py](navmesh.py) for walk maps, [signpaint.py](signpaint.py) for the painted signs, [pex.py](pex.py) for compiled scripts and [compile.py](compile.py) for compiling. The project holds nothing of the game. Rooms, faces and voices are borrowed by number while building.
 
-**What can be left out**, if Skyrim does not like it: the dear prices ([shops.py](shops.py) says what changes with them), the places on the compass in site.json and mine.json, and the guards' sentence, the second quest of talk.json. The rest goes on without them, and so do the live sessions.
+**What can be left out**, if Skyrim does not like it: the dear prices ([shops.py](shops.py) says what changes with them), the places on the compass in house.json and mine.json, and the guards' sentence, the second quest of talk.json. The rest goes on without them, and so do the live sessions.
 
 ### Numbers
 
@@ -45,16 +46,17 @@ Saves refer to a form by its number. A number never moves and is never used twic
 | 800 to 833 | The town: quest, owners, boxes, books, pages, the bank's rooms and their walk map |
 | 840 to 848, F20 to F56 | Models, signs, lights and marks on the way to the bank. F2D is kept for a loading screen. |
 | 860 to 89E | Letter and errand, pages, the sheets at the bank's door and the shaft. 862, 863 and 89F are free. |
-| 900 to 9C7 | Places in the bank and at the smithy. 906 and 985, gate and sign of the first release, are hidden. |
+| 900 to 9C7 | Places in the bank's first rooms and at the smithy. Strongbox 908 and account book 909 stand in the house now. 906 and 985, gate and sign of the first release, are hidden. |
 | B00 to BAA | Conversations, and Solveig |
 | C01 to C87 | People, clothes, packages, marks |
 | D00 to D20 | The law |
 | E00 to E51 | The mine |
 | 1101 to 116B | The crew |
 | 1300 to 133C | The shops. 1303 is free |
+| 1600 to 1680 | The bank's house: the quest that moves in, marks, furniture, signs, Severio's things at his farm. 1605 to 160F, 1619 to 161F and 1681 to 16FF are free |
 | A00000 and up | Pieces of the stock building, each at its own number moved up by A00000 |
 
-Kept for later releases: 1200 to 12FF for the second market, 1400 to 14FF for makers and masterworks, 1500 to 15FF for hard times, 1600 to 16FF for Severio's house, 1700 to 17FF for the broker, 1800 to 18FF for breweries and timber, E60 to E9F for the owned bank and F00 to F09 for a stash. Hard times also needs the value Variable08 of each person, and the market between x 24200 and 24630, y -7980 and -7550.
+Kept for later releases: 1200 to 12FF for the second market, 1400 to 14FF for makers and masterworks, 1500 to 15FF for hard times, 1700 to 17FF for the broker, 1800 to 18FF for breweries and timber, E60 to E9F for the owned bank and F00 to F09 for a stash. Hard times also needs the value Variable08 of each person, and the market between x 24200 and 24630, y -7980 and -7550.
 
 ### What other scripts can ask the town
 
@@ -83,7 +85,8 @@ A save keeps every variable and property of a script by its name, and the place 
 - let a new variable mean "nothing yet" with its first value, and bring old books up to date in `SIBranch.Migrate()`, which knows them by the number `version`,
 - give a property a new name if old saves need another value, because an old one keeps what it had,
 - put new things into quests of their own, which start by themselves in an old save, and give the town's old quest no new alias,
-- never name the bank's or the mine's place on the compass in a script or a quest, or every save keeps the old one. Some saves do so anyway, because quests of the stock game borrow such places. So whoever moves one moves it with a script as well,
+- give whatever has moved a mark at its new place, if a script has named it: the key `kept` in a plan, with a new number. `SIKept` fetches the thing. The game turns it only while somebody is near, so the mark looks again when he comes. A place on the compass needs one as well, because quests of the stock game borrow such places,
+- never move anything that is fixed, such as furniture, after a script has named it. No script can fetch it. Hide it with the key `until`, and put a new one there,
 - never change the buttons of a page in front of which a script waits. A save can have caught the old script there, and it goes on counting the old ones. Give the new page a number and a property of its own, like the order book,
 - never load a save with an older release than the one that made it.
 
@@ -99,7 +102,7 @@ python -B -m integration.releases --record
 2. [releases.py](releases.py) compares the new package with every release that is kept in the ignored `.local/releases`. It refuses a package that is older than the sources. Nothing may be lost. For each step `Migrate()` has to follow. [takeover.py](takeover.py) plays old saves with the new files, and the tests do so with dozens.
 3. The last command adds the new numbers to released.json. A test asks for it as soon as one is missing.
 4. The live tests `battery` and `takeover` hold in Skyrim.
-5. Keep the package in `.local/releases`, with a save that was made with it in the middle of business. Every later release has to take it over.
+5. Keep the package in `.local/releases`, with a save that was made with it in the middle of business. Every later release has to take it over. The second release belongs into the folder `town-2`, where the tests look for it. Until then a package of it in `build/releases/town-2` does.
 
 ## People and conversations
 
@@ -122,13 +125,13 @@ A condition is `[function, what it asks for, comparison, value, who is asked]`. 
 
 A person borrows the face and voice of somebody in the stock game whom hardly anybody meets. An answer shares a line that this voice has recorded. What matters stands in the player's own sentence or on the page behind the answer, because subtitles are off by default.
 
-The bank's staff belongs to marks in the bank. Never let a package of theirs say "near the start", or they stay behind when the bank moves.
+The bank's staff belongs to marks in the bank. Never let a package of theirs say "near the start", or they stay behind when the bank moves, as it has done once.
 
 The game never complains. People stand there with a black face, do nothing or say nothing. So the checks read the finished file again and compare it with the installed game. Among other things they refuse
 
 - a face that its owner has borrowed too, and a crime faction that takes no notice of crimes,
 - an hour without a package, a package that never has its turn, one that opens locked doors, and one with which somebody greets and notices nobody,
-- somebody in the bank whose package leads back to where the plugin has put him, because the bank will move,
+- somebody in the bank whose package leads back to where the plugin has put him, because the bank may move again,
 - people among whom a theft would be no crime, because no owner of the bank exists only once and tells the hold, or because the guard is an owner himself or a coward,
 - a line that the speaker's voice has not recorded or that the game reads too late,
 - a sentence that is missing, a figure that no script renews, and an answer that another one always forestalls,
@@ -193,6 +196,7 @@ python -B -m integration.live tour
 python -B -m integration.live heist
 python -B -m integration.live errand
 python -B -m integration.live removed
+python -B -m integration.live house
 python -B -m integration.live probe
 ```
 
@@ -201,7 +205,8 @@ Each is one start of the game, and nobody has to touch the keyboard. Many save o
 - **Battery** plays ten towns side by side on one clock. They have no people and differ only in what happens to them. Each writes a journal, which [journal.py](journal.py) repeats in the reference. It also compares boxes, purse and books, sends several customers at one bank at once, and withdraws 100 coins after loading a save.
 - **Takeover** puts a kept save of the first release in the place of its own. That game goes on with the new version. **Removed** goes on from there without the mod.
 - **Days** plays the whole robbery in the finished mod. At each stop it compares people, pockets, boxes, books and the ordinary shop windows with the reference, and takes pictures. It says what each of them should show, but somebody has to look.
-- **Tour** begins like somebody who knows nothing, at the city gate and on the road, and asks what the compass shows. Then it goes from stop to stop by day, in the rain and at night, uses both doors of the bank, travels to bank and mine by map, checks that every object stands where the plan puts it, and takes a picture at each stop. [tour.py](tour.py) does the comparing. Somebody still has to look at the pictures. The last one shows an open page. Add `--read OrderBook`, for example, for another one. The game shows only one page until somebody answers it.
+- **Tour** begins like somebody who knows nothing, at the city gate and in the street, and asks what the compass shows. Then it goes from stop to stop by day, in the rain and at night, uses both doors of the bank, travels to bank and mine by map, checks that every object stands where the plan puts it, and takes a picture at each stop. [tour.py](tour.py) does the comparing. Somebody still has to look at the pictures. The last one shows an open page. Add `--read OrderBook`, for example, for another one. The game shows only one page until somebody answers it.
+- **House** goes on with a save that was made in the bank behind the arch. It looks at where people, strongbox and player have come, by day, at night and after the battle for the city.
 - **Heist** plays a thief before the law, and **errand** the letter, the wages and a hungry miner.
 - **Probe** asks the engine what its files could not settle: whether boxes in unvisited rooms can be counted, whether they keep their coin for thirty-five days, whether a jump in time reaches the timers, and whether a waiting script survives a save.
 

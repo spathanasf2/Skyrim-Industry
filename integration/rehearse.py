@@ -169,10 +169,11 @@ class World:
         for thing in [thing for thing in self.forms.values() if getattr(thing, "follows", None)]:
             if thing.follows.follows:
                 raise ValueError(f"{thing} follows {thing.follows}, which follows something itself. Not simulated")
-            thing.disabled = thing.follows.disabled
+            thing.disabled = thing.follows.disabled != thing.against
         for door in [thing for thing in self.forms.values() if getattr(thing, "leads_to", None)]:
             there, arrival = door.leads_to
-            door.locked = there.locked = door.locked or there.locked
+            for one in door.with_one_lock():
+                one.locked = one.locked or door.locked
             if there.cell and there.cell.mapped:
                 doors.append((door.cell.id, door.position, there.cell.id, arrival))
         self.game.doors = Doors(doors)
@@ -283,9 +284,7 @@ class World:
         thing.disabled = bool(record.flags & esp.DISABLED_FLAG)
         if record.first(b"XESP") and self.masters[-1] != "skyrim.esm":  # What a stock thing follows is not known here
             there, against = struct.unpack("<II", record.first(b"XESP"))
-            thing.follows = self.form(there, ObjectReference)
-            if against & 1:
-                raise ValueError(f"{thing} appears when {thing.follows} disappears. Not simulated")
+            thing.follows, thing.against = self.form(there, ObjectReference), bool(against & 1)
         thing.locked = record.first(b"XLOC") is not None
         thing.owner = self.named(record, b"XOWN", Faction)
         for keyword, there in (struct.unpack("<II", data) for tag, data in record.fields if tag == b"XLKR"):
@@ -387,6 +386,8 @@ class World:
         if payload is None:
             return
         found, thing = esp.read_scripts(record.kind, payload), self.form(record.id)
+        if self.key(record.id)[0] == "skyrim.esm":  # We only change it. Scripts of the game are not known here
+            found.scripts = [row for row in found.scripts if row.name.lower() in self.game.program.scripts]
         if record.kind in (b"ACTI", b"CONT", b"DOOR", b"NPC_"):
             owners = [row for row in self.forms.values() if isinstance(row, ObjectReference) and row.base is thing]
         elif record.kind == b"BOOK":

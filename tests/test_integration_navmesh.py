@@ -126,9 +126,7 @@ class PluginTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         corners = [(x, y, 0) for x, y in ((-90, -590), (90, -590), (90, 90), (-90, 90))]
-        cls.street = navmesh.Info(branch_plugin.STREET_MAP, at=(1.0, 2.0, 3.0), merged=[7], doors=[8, 9],
-                                  world=0x01A26F)
-        entries = [navmesh.encode_info(entry) for entry in (navmesh.Info(5, cell=6), cls.street)]
+        entries = [navmesh.encode_info(entry) for entry in (navmesh.Info(5, cell=6), navmesh.Info(7, doors=[8]))]
         cls.stock = invented() | {
             "walk": {"corners": corners, "triangles": [[0, 1, 2], [0, 2, 3]]}, "maps": record(navmesh.NAVI, b"NAVI", {
                 b"NVER": [b"\x0c\0\0\0"], b"NVMI": entries, b"NVPP": [b"roads"]})}
@@ -146,18 +144,26 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(names[names.index(b"XTEL") + 1], b"XNDP")
         self.assertEqual(self.found.rows[door].first(b"XNDP"), struct.pack("<IHH", 0x01000833, triangle, 0))
         listing = self.found.rows[navmesh.NAVI]
-        self.assertEqual([tag for tag, _ in listing.fields], [b"NVER", b"NVMI", b"NVMI", b"NVPP"])
+        # Only ours. The game adds up what all files say, so the streets keep what they have
+        self.assertEqual([tag for tag, _ in listing.fields], [b"NVER", b"NVMI", b"NVPP"])
         self.assertEqual(listing.first(b"NVPP"), b"roads")
         self.assertEqual(navmesh.decode_info(listing.first(b"NVMI")), info(walk, 0x01000833))
 
-    def test_street_learns_of_the_door_and_nothing_else_changes(self):
-        door = 0x01000000 | number("StreetDoor")
-        self.assertEqual(self.found.rows[door].first(b"XNDP"), struct.pack("<IHH", branch_plugin.STREET_MAP,
-                                                                           branch_plugin.STREET_TRIANGLE, 0))
-        rows = [navmesh.decode_info(data) for tag, data in self.found.rows[navmesh.NAVI].fields if tag == b"NVMI"]
-        self.assertEqual(rows[1].doors, [8, 9, door])
-        self.assertEqual(dataclasses.replace(rows[1], doors=[8, 9]), self.street)
-        self.assertNotIn(branch_plugin.STREET_MAP, self.found.rows)
+    def test_a_second_room_with_a_walk_map_joins_the_same_list(self):
+        """The bank's house is a room of the game, whose own map we replace under its number."""
+        builder = branch_plugin.Builder(SITE, self.stock)
+        builder.build()
+        cell, number = builder.plugin.interior(0xEEE, "House"), builder.raw("0C8399")
+        door = dict(name="Door", id="EEF", arrive=[(0, 0, 0), (0, 0, 0)])
+        builder.learn([door])
+        walk = builder.walk_map(self.stock["walk"], cell, [door], number)
+        self.assertEqual(builder.portals["Door"], (number, walk.doors[0][0]))
+        builder.join(cell, number, walk)
+        rows = [navmesh.decode_info(data) for tag, data in builder.plugin.records[navmesh.NAVI].fields
+                if tag == b"NVMI"]
+        self.assertEqual([(row.mesh, row.cell) for row in rows], [(0x01000833, ROOM), (0x0C8399, cell)])
+        self.assertEqual(rows[1].doors, [builder.raw("Door")])
+        self.assertEqual(builder.plugin.records[number].kind, b"NAVM")
 
     def test_a_map_on_which_people_would_be_stuck_is_refused(self):
         def upside_down(walk):
@@ -192,21 +198,24 @@ class PluginTests(unittest.TestCase):
 
 
 class BankTests(unittest.TestCase):
-    """The map that the mod ships with."""
+    """The two maps that the mod ships with: that of the house, and that of the rooms in which the bank began."""
 
-    def test_bank_is_one_sound_piece_that_reaches_every_place(self):
+    def test_each_is_one_sound_piece_and_that_of_the_house_reaches_every_place(self):
         """Every place of the camera, every mark of the staff and everybody's first place in there lies on it."""
-        site, folk = (json.loads(branch_plugin.SITE.with_name(name).read_text(encoding="utf-8"))
-                      for name in ("site.json", "people.json"))
-        walk = json.loads(branch_plugin.SITE.with_name(site["walk"]).read_text(encoding="utf-8"))
-        door = next(row for row in site["inside"] if row["name"] == "ExitDoor")
-        bank = geometry(walk["corners"], walk["triangles"], ROOM, [(*door["arrive"][0], DOOR)])
-        self.assertEqual(faults(decode(encode(bank))), [])
-        self.assertEqual(len(navmesh.pieces(bank)), 1)
-        inside = {row["name"] for row in site["inside"]}
-        places = {stop["title"]: stop["at"] for stop in site["stops"] if stop["near"] in inside}
+        site, home, folk = (json.loads(branch_plugin.SITE.with_name(name).read_text(encoding="utf-8"))
+                            for name in ("site.json", "house.json", "people.json"))
+        for plan, exit in ((site, "ExitDoor"), (home, "HouseDoor")):
+            walk = json.loads(branch_plugin.SITE.with_name(plan["walk"]).read_text(encoding="utf-8"))
+            door = next(row for row in plan["inside"] if row["name"] == exit)
+            bank = geometry(walk["corners"], walk["triangles"], ROOM, [(*door["arrive"][0], DOOR)])
+            with self.subTest(exit):
+                self.assertEqual(faults(decode(encode(bank))), [])
+                self.assertEqual(len(navmesh.pieces(bank)), 1)
+        inside = {row["name"] for row in home["inside"]} | {row["name"] for row in folk["markers"]
+                                                            if row["cell"] == "Room"}
+        places = {stop["title"]: stop["at"] for stop in home["stops"] if stop["near"] in inside}
         places.update((row["name"], row["at"]) for row in (*folk["markers"], *(row["placed"] for row in folk["people"]))
-                      if row["cell"] == "SIWhiterunBranch")
+                      if row["cell"] == "Room")
         self.assertGreater(len(places), 20)
         self.assertEqual([title for title, at in places.items() if navmesh.under(bank, *at) is None], [])
 

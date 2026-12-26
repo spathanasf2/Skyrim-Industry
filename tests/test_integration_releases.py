@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -41,11 +42,12 @@ class Town:
         chest = plugin.add(b"CONT", 0x810, "Chest", [esp.bounds((0, 0, 0), (1, 1, 1))], [Script("SIShelf")])
         ingot = plugin.add(b"STAT", 0x811, "Ingot", needed(b"STAT"))
         guard = plugin.add(b"NPC_", 0x812, "Guard", needed(b"NPC_", (b"OBND", bytes(12))))
-        plugin.message(0x820, "Page", "Coin: %.0f")
+        plugin.message(0x820, "Page", "Coin: %.0f", ("Take", "Leave"))
         for number, base, name, lasting in (
                 (0x900, chest, "Box", True), (0x901, ingot, "Stack", True), (0x902, ingot, "Litter", False),
-                (0x903, chest, "Sign", True)):
-            plugin.place(room, number, base, (1, 2, 3), editor_id=name, persistent=lasting)
+                (0x903, chest, "Sign", True), (0x905, ingot, "Compass", True)):
+            plugin.place(room, number, base, (1, 2, 3), editor_id=name, persistent=lasting,
+                         extra=[(b"XMRK", b"")] if name == "Compass" else ())
         plugin.place(room, 0x904, guard, (1, 2, 3), kind=b"ACHR", editor_id="Bjorn", persistent=True)
         player, bjorn = Alias(0, "Player", plugin.ref(esp.PLAYER)), Alias(1, "Bjorn", plugin.own(0x904))
         plugin.quest(0x800, "Bank", [Script("SIBank", {
@@ -127,6 +129,8 @@ class CompareTests(unittest.TestCase):
             (down_the_stairs, STEP, "REFR 900 Box", "needs SetPosition"),
             (moved(0x901), STEP, "REFR 901 Stack", "no script can move it"),
             (moved(0x903), NOTE, "REFR 903 Sign", "has moved"),
+            (moved(0x905), STEP, "REFR 905 Compass", "a quest of the stock game"),
+            (lambda town: town.change(0x820, b"ITXT", text("Pay")), STEP, "MESG 820 Page", "has other buttons"),
             (moved(0x904), NOTE, "ACHR 904 Bjorn", "has moved"),  # People walk about anyway
             (lambda town: town.change(0x902, b"NAME", numbers("I", town.rows[0x810].id)), NOTE, "REFR 902 Litter",
              "shows something else"),
@@ -232,6 +236,11 @@ class CommandTests(unittest.TestCase):
                 code, told = run()  # Every release that is kept
             self.assertEqual((code, [line.split(":")[0] for line in told.splitlines() if line[0] != " "]),
                              (1, ["first", "second", "third"]))
+            os.utime(bad, (0, 0))  # Built long before today's sources
+            with (patch.multiple(releases, KEPT=Path(folder), BUILT=bad),
+                  contextlib.redirect_stderr(io.StringIO()) as why):
+                self.assertRaises(SystemExit, run)
+            self.assertIn("is older than", why.getvalue())
 
 
 if __name__ == "__main__":

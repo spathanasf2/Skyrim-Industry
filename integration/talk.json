@@ -4,7 +4,8 @@
   {"name": "SIStrike", "id": "B00"}, {"name": "SIOut", "id": "B01"}, {"name": "SIWagesAt", "id": "B02"},
   {"name": "SIOwing", "id": "B03"}, {"name": "SILacking", "id": "B04"}, {"name": "SILate", "id": "B05"},
   {"name": "SIDear", "id": "B06"}, {"name": "SIAgain", "id": "B07"}, {"name": "SIGone", "id": "B0B"},
-  {"name": "SIShort", "id": "B0C"}, {"name": "SIShelf", "id": "B0D"}],
+  {"name": "SIShort", "id": "B0C"}, {"name": "SIShelf", "id": "B0D"}, {"name": "SIHeard", "id": "B0F"},
+  {"name": "SIHeardShort", "id": "B29"}, {"name": "SIHeardShelf", "id": "B2A"}],
  "lines": {
   "maybe you can help": "0DBA29", "just asked": "06CE5E", "can pay": "0DBA2C", "just this once": "0E0CBA",
   "changes nothing": "0E0CC5", "can't be helped": "0DBA24", "seems so": "0DBA26", "done well": "0DBA28",
@@ -39,9 +40,12 @@
     "Asgrim": "Asgrim", "Flavian": "Flavian", "Hallbera": "Hallbera", "Strike": "SIStrike", "Out": "SIOut",
     "WagesAt": "SIWagesAt", "Owing": "SIOwing", "Lacking": "SILacking", "Late": "SILate", "Dear": "SIDear",
     "Again": "SIAgain", "Gone": "SIGone", "Short": "SIShort", "Shelf": "SIShelf",
+    "Witnessed": "SIWitnessed", "Heard": "SIHeard", "HeardShort": "SIHeardShort", "HeardShelf": "SIHeardShelf",
     "OfferPage": "SIClerkOfferText", "RoadPage": "SIClerkRoadText", "DonePage": "SIClerkDoneText",
     "OwedPage": "SIClerkOwedText", "LowPage": "SIClerkLowText", "AlonePage": "SIClerkAloneText",
     "KeepPage": "SIClerkKeepText", "GonePage": "SIClerkGoneText", "TakingsPage": "SIClerkTakingsText",
+    "SeenPage": "SIClerkSeenText", "ReturnedPage": "SIClerkReturnedText", "EnoughPage": "SIForemanEnoughText",
+    "CaptainPaidPage": "SIForemanCaptainText", "ArmsPage": "SITrailArmsText",
     "LittlePage": "SIClerkLittleText", "HousePage": "SIClerkHouseText", "BoxPage": "SIForemanBoxText",
     "PitPage": "SIForemanPitText", "PickedPage": "SIForemanPickedText", "FullPage": "SIForemanFullText",
     "WaitsPage": "SIForemanWaitsText", "LostPage": "SIForemanLostText", "LatePage": "SIForemanLateText",
@@ -58,7 +62,8 @@
     "ShopPage": "SITrailShopText", "QuietShopPage": "SIQuietShopText"}},
    "topics": [
     {"name": "SIHello", "id": "B30", "kind": "greeting",
-     "_": "Variable06 is number 73. SICrew.psc keeps in it what somebody does by day.", "answers": [
+     "_": "Variable06 is number 73. SICrew.psc keeps in it what somebody does by day. 3 is far away in Riverwood.",
+     "answers": [
      {"id": "B93", "who": ["Solveig"], "line": "just asked", "when": [["GetGlobalValue", "SIWagesAt", "==", 3]],
       "hours": 1},
      {"id": "B94", "who": ["Solveig"], "line": "maybe you can help",
@@ -102,7 +107,8 @@
        "begin": "SIAnswer.Fragment_7", "_": "Repay"},
       {"id": "B65", "line": "funds", "says": "About the <Global=SIOwing> septims I owe you...",
        "when": [["GetGlobalValue", "SIWagesAt", "==", 3]], "end": "SIAnswer.Fragment_2", "_": "AskWork"},
-      {"id": "B66", "line": "can't be helped", "end": "SIAnswer.Fragment_2", "_": "AskWork"}]}]},
+      {"id": "B66", "line": "can't be helped", "begin": "SIAnswer.Fragment_31", "end": "SIAnswer.Fragment_2",
+       "_": "HearOfShort, AskWork"}]}]},
     {"name": "SITalkCarry", "id": "B11", "topics": [
      {"name": "SIAskCarry", "id": "B32", "who": ["Solveig"], "priority": 94,
       "says": "I'll carry the wages to Brokk.", "answers": [
@@ -112,7 +118,8 @@
      {"name": "SIAskRescue", "id": "B33", "who": ["Solveig"], "priority": 93,
       "says": "The miners' wages are <Global=SIShort> septims short. Take it from me.", "answers": [
       {"id": "B68", "line": "good use",
-       "when": [["GetGlobalValue", "SIShort", ">", 0], ["GetItemCount", "Gold", ">=", "SIShort", "Player"]],
+       "when": [["GetGlobalValue", "SIShort", ">", 0], ["GetGlobalValue", "SIHeardShort", "==", 1],
+                ["GetItemCount", "Gold", ">=", "SIShort", "Player"]],
        "begin": "SIAnswer.Fragment_8", "_": "Rescue"}]}]},
     {"name": "SITalkKeep", "id": "B13", "topics": [
      {"name": "SIAskKeep", "id": "B34", "who": ["Solveig"], "priority": 92,
@@ -124,11 +131,12 @@
      {"name": "SIAskLittle", "id": "B35", "who": ["Solveig"], "priority": 91,
       "says": "Why is there so little coin in the box?", "answers": [
       {"id": "B6B", "line": "note", "says": "Where were the miners' wages all that time?",
-       "when": [["GetGlobalValue", "SIAgain", "==", 1]], "end": "SIAnswer.Fragment_5", "_": "AskLittle"},
+       "when": [["GetGlobalValue", "SIAgain", "==", 1], ["GetGlobalValue", "SIHeard", "==", 2]],
+       "begin": "SIAnswer.Fragment_31", "end": "SIAnswer.Fragment_5", "_": "HearOfShort, AskLittle"},
       {"id": "B6A", "line": "seems so",
        "when": [[["GetGlobalValue", "SIGone", ">", 0], ["GetGlobalValue", "SIWagesAt", "==", 4],
                  ["GetGlobalValue", "SIShort", ">", 0]]],
-       "end": "SIAnswer.Fragment_5", "_": "AskLittle"}]}]},
+       "begin": "SIAnswer.Fragment_31", "end": "SIAnswer.Fragment_5", "_": "HearOfShort, AskLittle"}]}]},
     {"name": "SITalkAccount", "id": "B15", "topics": [
      {"name": "SIAskAccount", "id": "B36", "who": ["Solveig"], "priority": 80,
       "says": "I'd like to see my account.", "answers": [
@@ -139,7 +147,7 @@
       {"id": "B6D", "line": "note", "end": "SIAnswer.Fragment_1", "_": "Books"}]}]},
     {"name": "SITalkHouse", "id": "B17", "topics": [
      {"name": "SIAskHouse", "id": "B38", "who": ["Solveig"], "priority": 40,
-      "says": "Why are there three coins above your door?", "answers": [
+      "says": "Why are there three coins on your sign?", "answers": [
       {"id": "B6E", "line": "of course", "end": "SIAnswer.Fragment_6", "_": "AskHouse"}]}]},
     {"name": "SITalkPay", "id": "B18", "topics": [
      {"name": "SIAskPay", "id": "B39", "who": ["Brokk"], "priority": 90,
@@ -147,14 +155,20 @@
       {"id": "B6F", "line": "how much",
        "when": [[["GetGlobalValue", "SIWagesAt", "==", 1], ["GetGlobalValue", "SIWagesAt", "==", 3]],
                 ["GetGlobalValue", "SILacking", ">", 0]],
-       "then": ["SIGiveAll", "SIGiveHalf", "SIGiveNone"]},
+       "then": ["SIGiveAll", "SIGiveOwed", "SIGiveHalf", "SIGiveNone"]},
       {"id": "B70", "line": "how much", "says": "I'll pay your crew myself.",
        "when": [["GetGlobalValue", "SIShort", ">", 0], ["GetGlobalValue", "SILacking", ">", 0]],
-       "then": ["SIGiveAll", "SIGiveHalf", "SIGiveNone"]}]},
+       "then": ["SIGiveAll", "SIGiveOwed", "SIGiveHalf", "SIGiveNone"]}]},
      {"name": "SIGiveAll", "id": "B3A", "who": ["Brokk"], "priority": 90,
       "says": "Here are <Global=SILacking> septims. Count it.", "answers": [
       {"id": "B71", "line": "couldn't without you", "when": [["GetItemCount", "Gold", ">=", "SILacking", "Player"]],
        "begin": "SIAnswer.Fragment_10", "_": "GiveAll"}]},
+     {"name": "SIGiveOwed", "id": "B4D", "who": ["Brokk"], "priority": 89.5,
+      "says": "Here is all that the bank gave me.", "answers": [
+      {"id": "BA9", "line": "changes nothing",
+       "when": [["GetGlobalValue", "SIWagesAt", "==", 3], ["GetGlobalValue", "SIOwing", "<", "SILacking"],
+                ["GetItemCount", "Gold", ">=", "SIOwing", "Player"]],
+       "begin": "SIAnswer.Fragment_28", "_": "GiveOwed"}]},
      {"name": "SIGiveHalf", "id": "B3B", "who": ["Brokk"], "priority": 89,
       "says": "Three hundred for now.", "answers": [
       {"id": "B72", "line": "changes nothing",
@@ -181,7 +195,8 @@
       {"id": "B78", "line": "can't be helped", "when": [["GetGlobalValue", "SIOut", "==", 1]],
        "end": "SIAnswer.Fragment_13", "_": "AskMiner"},
       {"id": "B79", "line": "seems so", "says": "I hear you were without pay for a while.",
-       "when": [["GetGlobalValue", "SIAgain", ">", 0]], "end": "SIAnswer.Fragment_13", "_": "AskMiner"}]}]},
+       "when": [["GetGlobalValue", "SIAgain", ">", 0]],
+       "begin": "SIAnswer.Fragment_29", "end": "SIAnswer.Fragment_13", "_": "HearOfBank, AskMiner"}]}]},
     {"name": "SITalkLife", "id": "B1C", "topics": [
      {"name": "SIAskLife", "id": "B40", "who": ["Asgrim", "Flavian", "Hallbera"], "priority": 50,
       "says": "What is it like down there?", "answers": [
@@ -190,11 +205,19 @@
     {"name": "SITalkFood", "id": "B1D", "topics": [
      {"name": "SIAskFood", "id": "B41", "who": ["Asgrim", "Flavian", "Hallbera", "Brokk"], "priority": 55,
       "says": "You look hungry. Take something to eat.", "answers": [
-      {"id": "B7B", "who": ["Brokk", "Asgrim"], "line": "good use", "when": [["GetGlobalValue", "SIStrike", "==", 1]],
+      {"id": "BAA", "who": ["Brokk"], "line": "good use", "when": [["GetGlobalValue", "SIOut", "==", 1]],
        "end": "SIAnswer.Fragment_22", "_": "GiveFood"},
-      {"id": "B7C", "who": ["Flavian"], "line": "thank you", "when": [["GetGlobalValue", "SIStrike", "==", 1]],
+      {"id": "B7B", "who": ["Asgrim"], "line": "good use",
+       "when": [["GetGlobalValue", "SIStrike", "==", 1], ["GetActorValue", 73, "!=", 3],
+                [["GetGlobalValue", "SIOut", "==", 1], ["GetItemCount", "Gold", "<", 25]]],
        "end": "SIAnswer.Fragment_22", "_": "GiveFood"},
-      {"id": "B7D", "who": ["Hallbera"], "line": "kindness", "when": [["GetGlobalValue", "SIStrike", "==", 1]],
+      {"id": "B7C", "who": ["Flavian"], "line": "thank you",
+       "when": [["GetGlobalValue", "SIStrike", "==", 1], ["GetActorValue", 73, "!=", 3],
+                [["GetGlobalValue", "SIOut", "==", 1], ["GetItemCount", "Gold", "<", 25]]],
+       "end": "SIAnswer.Fragment_22", "_": "GiveFood"},
+      {"id": "B7D", "who": ["Hallbera"], "line": "kindness",
+       "when": [["GetGlobalValue", "SIStrike", "==", 1], ["GetActorValue", 73, "!=", 3],
+                [["GetGlobalValue", "SIOut", "==", 1], ["GetItemCount", "Gold", "<", 25]]],
        "end": "SIAnswer.Fragment_22", "_": "GiveFood"}]}]},
     {"name": "SITalkPick", "id": "B1E", "topics": [
      {"name": "SIAskPick", "id": "B42", "who": ["Asgrim", "Flavian", "Hallbera"], "priority": 58,
@@ -229,7 +252,7 @@
      {"name": "SIAskDear", "id": "B46", "who": ["Adrianne", "Ulfberth"], "priority": 46,
       "says": "How is business?", "answers": [
       {"id": "B86", "line": "can't be helped", "when": [["GetGlobalValue", "SIDear", ">=", 115]],
-       "end": "SIAnswer.Fragment_18", "_": "AskSmith"},
+       "begin": "SIAnswer.Fragment_29", "end": "SIAnswer.Fragment_18", "_": "HearOfBank, AskSmith"},
       {"id": "B87", "line": "of course", "end": "SIAnswer.Fragment_18", "_": "AskSmith"}]}]},
     {"name": "SITalkBlades", "id": "B23", "topics": [
      {"name": "SIAskBlades", "id": "B47", "who": ["Caius", "Sinmir"], "priority": 46,
@@ -247,30 +270,38 @@
      {"name": "SIAskPicks", "id": "B49", "who": ["Belethor"], "priority": 46,
       "says": "Anything unusual for sale?", "answers": [
       {"id": "B8C", "line": "not my problem", "when": [["GetGlobalValue", "SIShelf", ">", 0]],
-       "end": "SIAnswer.Fragment_21", "_": "AskShop"},
+       "begin": "SIAnswer.Fragment_32", "end": "SIAnswer.Fragment_21", "_": "HearOfShelf, AskShop"},
       {"id": "B8D", "line": "of course", "end": "SIAnswer.Fragment_21", "_": "AskShop"}]}]},
     {"name": "SITalkTake", "id": "B26", "topics": [
      {"name": "SIAskTake", "id": "B4A", "who": ["Belethor"], "priority": 45,
       "says": "That pickaxe. Here are sixteen septims.", "answers": [
       {"id": "B8E", "line": "of course",
-       "when": [["GetGlobalValue", "SIShelf", ">", 0], ["GetItemCount", "Gold", ">=", 16, "Player"]],
+       "when": [["GetGlobalValue", "SIShelf", ">", 0], ["GetGlobalValue", "SIHeardShelf", "==", 1],
+                ["GetItemCount", "Gold", ">=", 16, "Player"]],
        "begin": "SIAnswer.Fragment_27", "_": "BuyPickaxe"}]}]},
     {"name": "SITalkWrong", "id": "B27", "topics": [
      {"name": "SIAskWrong", "id": "B4B", "who": ["Brokk"], "priority": 78,
       "says": "What went wrong up at the bank?", "answers": [
-      {"id": "B8F", "line": "can't be helped", "when": [["GetGlobalValue", "SIAgain", "==", 1]],
-       "end": "SIAnswer.Fragment_24", "_": "AskWrong"}]}]},
+      {"id": "B8F", "line": "can't be helped",
+       "when": [["GetGlobalValue", "SIAgain", "==", 1], ["GetGlobalValue", "SIHeard", ">=", 1]],
+       "begin": "SIAnswer.Fragment_30", "end": "SIAnswer.Fragment_24", "_": "HearOfClerk, AskWrong"}]}]},
     {"name": "SITalkAlms", "id": "B28", "topics": [
      {"name": "SIAskAlms", "id": "B4C", "who": ["Asgrim", "Flavian", "Hallbera"], "priority": 56,
       "says": "Here. Buy yourself some bread.", "answers": [
       {"id": "B90", "who": ["Asgrim"], "line": "good use",
-       "when": [["GetGlobalValue", "SIStrike", "==", 1], ["GetItemCount", "Gold", ">=", 25, "Player"]],
+       "when": [["GetGlobalValue", "SIStrike", "==", 1], ["GetActorValue", 73, "!=", 3],
+                [["GetGlobalValue", "SIOut", "==", 1], ["GetItemCount", "Gold", "<", 25]],
+                ["GetItemCount", "Gold", ">=", 25, "Player"]],
        "begin": "SIAnswer.Fragment_25", "_": "GiveCoin"},
       {"id": "B91", "who": ["Flavian"], "line": "thank you",
-       "when": [["GetGlobalValue", "SIStrike", "==", 1], ["GetItemCount", "Gold", ">=", 25, "Player"]],
+       "when": [["GetGlobalValue", "SIStrike", "==", 1], ["GetActorValue", 73, "!=", 3],
+                [["GetGlobalValue", "SIOut", "==", 1], ["GetItemCount", "Gold", "<", 25]],
+                ["GetItemCount", "Gold", ">=", 25, "Player"]],
        "begin": "SIAnswer.Fragment_25", "_": "GiveCoin"},
       {"id": "B92", "who": ["Hallbera"], "line": "kindness",
-       "when": [["GetGlobalValue", "SIStrike", "==", 1], ["GetItemCount", "Gold", ">=", 25, "Player"]],
+       "when": [["GetGlobalValue", "SIStrike", "==", 1], ["GetActorValue", 73, "!=", 3],
+                [["GetGlobalValue", "SIOut", "==", 1], ["GetItemCount", "Gold", "<", 25]],
+                ["GetItemCount", "Gold", ">=", 25, "Player"]],
        "begin": "SIAnswer.Fragment_25", "_": "GiveCoin"}]}]}]},
   {"name": "SIGuardTalk", "id": "B0E", "priority": 32,
    "when": [["GetInFaction", "02BE3B", "==", 1], ["GetInFaction", "0267EA", "==", 1],

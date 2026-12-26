@@ -1,6 +1,7 @@
 """The compiled town script against the reference: months of play, random strangers, and what can come between any two
 steps of the script. Once as a town of figures and once with people. Without the Creation Kit all of it is skipped."""
 
+import itertools
 import random
 import re
 import unittest
@@ -275,8 +276,9 @@ class TownTests(unittest.TestCase):
 
     def test_save_made_at_any_moment_goes_on(self):
         for name in BUSINESS:
-            for point in points(self.bad, name):
-                self.assertEqual(saved_at(self.bad, name, point).faults(), [], f"{name}, switching point {point}")
+            start = self.town if name == "FirstVisit" else self.bad  # No family fetches coin while wages are late
+            for point in points(start, name):
+                self.assertEqual(saved_at(start, name, point).faults(), [], f"{name}, switching point {point}")
 
     def test_crowd_in_any_order(self):
         rolls = random.Random(7)
@@ -313,6 +315,18 @@ class TownTests(unittest.TestCase):
         after.game.finish()
         self.assertEqual(after.game.call(after.quest, "Deposit", after.player, 10), 10)
         self.assertEqual(after.faults(), [])
+
+    def test_somebody_at_work_shows_it_on_a_slow_pc(self):
+        """Loaded() takes the lock away if nothing has moved for five seconds. Nights with people are most work."""
+        PeopleTests.setUpClass()
+        for start in (PeopleTests.bad, PeopleTests.sold, PeopleTests.bought):
+            for name in ("Refresh", "HandOver"):
+                seen, town = [], start.copy()
+                thread = begin(town, name)
+                thread.interrupts.update(dict.fromkeys(points(start, name), lambda _: seen.append(town.branch["turn"])))
+                town.game.finish(thread)
+                longest = max(len(list(same)) for _, same in itertools.groupby(seen))
+                self.assertLess(longest * 0.2, 5, name)  # Seconds, if a call takes a dozen times as long as usual
 
     def test_loading_leaves_work_in_progress_alone(self):
         town = self.town.copy()
@@ -416,7 +430,7 @@ class Stranger:
         name = self.rng.choice((*CREW, "Hulda", "Ketil"))
         item, most = ("iron", 14) if name == "Ketil" else ("gold", 60 if name == "Hulda" else 400)
         count = self.rng.choice((-1, -1, 1)) * self.rng.randint(1, most)
-        if not self.town.place(name).dead and (name != "Hulda" or count > 0 or self.town.branch["till"] >= -count):
+        if not self.town.place(name).dead:
             self.note(f"moves {self.town.carry(item, count, name)} of {count} {item}, {name}")
 
     def meal(self):
@@ -541,8 +555,9 @@ class PeopleTests(unittest.TestCase):
 
     def test_save_made_at_any_moment_goes_on(self):
         """At every sixth moment of each kind of business, and at every third one of a night that changes much."""
-        for start, names, every in ((self.bad, BUSINESS, 6), (self.sold, ["Refresh"], 3),
-                                    (self.bought, ["Refresh"], 3)):
+        for start, names, every in ((self.bad, [name for name in BUSINESS if name != "FirstVisit"], 6),
+                                    (Town(12, people=True), ["FirstVisit"], 6),  # Nobody fetches coin in a strike
+                                    (self.sold, ["Refresh"], 3), (self.bought, ["Refresh"], 3)):
             for n, name in enumerate(names):
                 for point in points(start, name)[n % every::every]:
                     self.assertEqual(saved_at(start, name, point).faults(), [], f"{name}, switching point {point}")
@@ -606,6 +621,21 @@ class PeopleTests(unittest.TestCase):
         self.assertEqual((town.ask("FirstVisit"), town.branch["heardFrom"]), (170, 1 + 8))
         self.assertEqual(town.faults(), [])
 
+    def test_a_first_visitor_who_brings_the_missing_sum_brings_enough(self):
+        """The clerk names what the wages lack. Nobody fetches coin before the crew is paid, or she would ask twice."""
+        town = self.bad.copy()
+        settle(town)
+        self.assertEqual(town.ask("FirstVisit"), 0)
+        lacks = max(0, town.branch["owed"] - town.branch["pouch"] + 500 - town.held("gold", town.place("VaultBox")))
+        self.assertGreater(lacks, 0)
+        self.assertEqual((town.ask("Deposit", "me", lacks), town.ask("FirstVisit")), (lacks, 0))
+        town.game.play(24)
+        self.assertEqual((town.branch["noticeKind"], town.branch["owed"] < 600), (0, True))  # The crew has been paid
+        self.assertEqual(town.ask("FirstVisit") > 0, town.branch["customer"] > 0)
+        town.game.play(24 * 3)
+        self.assertGreater(town.branch["customer"] or town.ask("FirstVisit"), 0)  # At a later visit the family comes
+        self.assertEqual(town.faults(), [])
+
     def test_two_visitors_at_once_cost_the_family_its_coin_once(self):
         town = Town(3, people=True)
         for _ in range(3):
@@ -651,6 +681,11 @@ class PeopleTests(unittest.TestCase):
         final = {(who, args.split(", ")[0]) for who, args in calls if len(args.split(", ")) < 4}
         self.assertEqual(final, {("Desk", "item"), ("who", "Meals"), ("who", "kind")})
         self.assertNotIn("EquipItem(", text.replace("UnequipItem(", ""))
+        for name in ("SITalk", "SIStory", "SITeller", "SIForgeBook"):  # Here everything goes from hand to hand
+            text = (SOURCES / f"{name}.psc").read_text(encoding="ascii")
+            for args in re.findall(r"\w+\.RemoveItem\(([^)]*)\)", text):
+                self.assertTrue(args.startswith("Letter") or len(args.split(", ")) == 4, f"{name}: {args}")
+            self.assertNotIn(".AddItem(", text, name)  # What a script makes is plain
 
     def test_what_the_dead_carried(self):
         town = Town(24 * 5 + 1.8, people=True)  # Day 5, ten minutes to ten. All have just been paid
@@ -699,6 +734,29 @@ class PeopleTests(unittest.TestCase):
             self.assertEqual(town.faults(), [])
             self.assertEqual(town.held("hers", town.place("Hallbera")), 1)
         self.assertEqual(town.ask("DayOf", 3), 4)  # She begs with it at her belt
+
+    def test_whoever_robs_the_innkeeper_every_hour_gets_last_evenings_coin_once(self):
+        """The rest of the town's coin stays out of his reach, and what she has of her own is not the town's loss."""
+        town, loot = Town(17, people=True), []
+        for _ in range(52):
+            loot.append(town.carry("gold", -ALL, "Hulda"))
+            town.game.play(1)
+            self.assertEqual(town.faults(), [])
+        evenings = [row["inn"] for row in town.reference()[0].rows]
+        self.assertEqual([coins for coins in loot if coins], [7, *evenings])
+        self.assertGreater(min(evenings), 100)
+
+    def test_a_coin_stolen_back_earns_no_second_fee(self):
+        """Whoever takes one coin out of Brokk's pocket can fetch one from the clerk, but he signs for it only once."""
+        town = Town(24 * 5 + 21, people=True)
+        self.assertEqual((town.ask("Entrust", "me"), town.ask("HandOver", "me", 600)), (600, 600))
+        self.assertEqual(town.branch["playerClaim"], 30)
+        for hour in range(1, 9):
+            town.carry("gold", -1, "Brokk")
+            town.game.play(1)
+            self.assertEqual((town.ask("Entrust", "me"), town.ask("HandOver", "me", 1)), (1, 1))
+            self.assertEqual(town.branch["playerClaim"], 30 - hour)
+            self.assertEqual(town.faults(), [])
 
     def test_people_are_found_by_their_numbers_if_a_save_does_not_know_the_list(self):
         town = Town.found_in(world(people=True).game)

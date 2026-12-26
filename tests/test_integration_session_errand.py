@@ -1,7 +1,6 @@
 """The errand with the simulated game in place of Skyrim, and the two windows that work by themselves. The windows are
 tried without the game. The rest needs it, and the Creation Kit too."""
 
-import functools
 from fractions import Fraction
 import struct
 import unittest
@@ -12,77 +11,12 @@ from integration import (assembly, branch_plugin, esp, fake_forms, fake_game, li
 from integration.session_errand import (CLOSES, NAME, TALKS, TEST, WAYS, Stranger, chooses, expected, met, presses,
                                         script)
 from integration.vm import native
+from tests.flash import Movie
 from tests.test_integration_compile import creation_kit
 from tests.whole_mod import finished, other_words, play, rewritten, without
 
 
 # --- The windows
-
-class Movie:
-    """Plays an added script. It knows the actions that robot.py writes, and no others."""
-
-    TWO = {0x47: lambda a, b: a + b, 0x0B: lambda a, b: a - b, 0x48: lambda a, b: a < b, 0x49: lambda a, b: a == b,
-           0x67: lambda a, b: a > b}
-
-    def __init__(self, code, **names):
-        self.names, self.now = {"this": {}, **names}, 0
-        self.run(code)
-
-    def play(self, seconds):
-        """Thirty pictures a second."""
-        for self.now in range(self.now + 33, self.now + int(1000 * seconds), 33):
-            self.names["this"]["onEnterFrame"]()
-
-    def ask(self, thing, name):
-        return len(thing) if name == "length" else thing[name]
-
-    def call(self, thing, name, given):
-        return thing.find(*given) if (type(thing), name) == (str, "indexOf") else thing[name](*given)
-
-    def run(self, code):
-        at, stack = 0, []
-        while code[at]:
-            action, data, at = code[at], b"", at + 1
-            if action >= 0x80:
-                size, = struct.unpack_from("<H", code, at)
-                data, at = code[at + 2:at + 2 + size], at + 2 + size
-            if action == 0x96:  # A text or a number
-                stack.append(data[1:-1].decode() if data[0] == 0 else struct.unpack("<i", data[1:])[0])
-            elif action == 0x17:  # Forget it
-                stack.pop()
-            elif action == 0x1C:  # A variable
-                stack.append(self.names[stack.pop()])
-            elif action == 0x1D:
-                value, name = stack.pop(), stack.pop()
-                self.names[name] = value
-            elif action == 0x34:  # The time
-                stack.append(self.now)
-            elif action == 0x12:  # Not
-                stack.append(not stack.pop())
-            elif action == 0x4E:  # A part of a thing
-                name, thing = stack.pop(), stack.pop()
-                stack.append(self.ask(thing, name))
-            elif action == 0x4F:
-                value, name, thing = stack.pop(), stack.pop(), stack.pop()
-                thing[name] = value
-            elif action == 0x52:  # A call
-                name, thing, count = stack.pop(), stack.pop(), stack.pop()
-                stack.append(self.call(thing, name, [stack.pop() for _ in range(count)]))
-            elif action == 0x43:  # A new thing with one part
-                _, value, name = stack.pop(), stack.pop(), stack.pop()
-                stack.append({name: value})
-            elif action == 0x9B:  # A function
-                size, = struct.unpack("<H", data[-2:])
-                stack.append(functools.partial(self.run, code[at:at + size] + b"\0"))
-                at += size
-            elif action in (0x99, 0x9D):  # Go on elsewhere, always or if
-                at += struct.unpack("<h", data)[0] if action == 0x99 or stack.pop() else 0
-            else:
-                second, first = stack.pop(), stack.pop()
-                stack.append(self.TWO[action](first, second))
-        if stack:
-            raise ValueError(f"left behind: {stack}")
-
 
 class Dialogue:
     """What the dialogue window shows, and what has been done there."""

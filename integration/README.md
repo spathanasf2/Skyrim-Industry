@@ -17,7 +17,7 @@ python -B -m integration.assembly
 python -B -m integration.branch_plugin
 ```
 
-The first command compiles, builds and checks the whole mod and writes nothing. The second one also packs it into `build/branch/SkyrimIndustry.zip` for a mod manager. Neither installs anything.
+The first command compiles, builds and checks the whole mod and packs nothing. The second one also packs it into `build/branch/SkyrimIndustry.zip` for a mod manager. Neither installs anything.
 
 [assembly.py](assembly.py) is the only place where the finished plugin is made. Package, installer, live sessions and tests take it from there. Each part first learns its names and adds its records afterwards, so any plan can use any name. Every record has one owner:
 
@@ -34,7 +34,7 @@ The first command compiles, builds and checks the whole mod and writes nothing. 
 
 Below them lie [esp.py](esp.py) for plugins, [navmesh.py](navmesh.py) for walk maps, [signpaint.py](signpaint.py) for the painted signs, [pex.py](pex.py) for compiled scripts and [compile.py](compile.py) for compiling. The project holds nothing of the game. Building, faces and voices are borrowed by number while building.
 
-**What can be left out**, if Skyrim does not like it: the dear prices ([shops.py](shops.py) says what changes with them), the places on the compass in site.json and mine.json, and the guards' sentence, the second quest of talk.json. The rest goes on without them.
+**What can be left out**, if Skyrim does not like it: the dear prices ([shops.py](shops.py) says what changes with them), the places on the compass in site.json and mine.json, and the guards' sentence, the second quest of talk.json. The rest goes on without them, and so do the live sessions.
 
 ### Numbers
 
@@ -44,14 +44,14 @@ Saves refer to a form by its number. A number never moves and is never used twic
 | --- | --- |
 | 800 to 833 | The town: quest, owners, boxes, books, pages, the bank's rooms and their walk map |
 | 840 to 848, F20 to F56 | Models, signs, lights and marks on the way to the bank. F2D is kept for a loading screen. |
-| 860 to 898 | Letter and errand, pages, the sheets at the bank's door and the shaft. 862, 863 and 899 to 89F are free. |
+| 860 to 89E | Letter and errand, pages, the sheets at the bank's door and the shaft. 862, 863 and 89F are free. |
 | 900 to 9C7 | Places in the bank and at the smithy. 906 and 985, gate and sign of the first release, are hidden. |
-| B00 to BA8 | Conversations, and Solveig |
+| B00 to BAA | Conversations, and Solveig |
 | C01 to C87 | People, clothes, packages, marks |
 | D00 to D20 | The law |
 | E00 to E51 | The mine |
 | 1101 to 116B | The crew |
-| 1300 to 133C | The shops |
+| 1300 to 133C | The shops. 1303 is free |
 | A00000 and up | Pieces of the stock building, each at its own number moved up by A00000 |
 
 Kept for later releases: 1200 to 12FF for the second market, 1400 to 14FF for makers and masterworks, 1500 to 15FF for hard times, 1600 to 16FF for Severio's house, 1700 to 17FF for the broker, 1800 to 18FF for breweries and timber, E60 to E9F for the owned bank and F00 to F09 for a stash. Hard times also needs the value Variable08 of each person, and the market between x 24200 and 24630, y -7980 and -7550.
@@ -64,9 +64,10 @@ No script but SIBranch changes a figure of the town. It counts its boxes and poc
 | --- | --- |
 | Prices | `SwordPrice`, `IronPrice` in percent. `Offer()`, `Reward()`, `Retail()` in coins |
 | The crew | `CrewState` (0 paid, 1 late but digging, 2 out for food), `HungryDays`, `IdleDays`, `HandsLeft`, `DayOf(who)`, `HasSupper(who)`, `InnTakings` |
-| Wages | `OwedWages`, `Pouched`, `WagesLacking`, `WagesOnTheRoad`, `Owing`, `DaysToPayroll` |
+| Wages | `OwedWages`, `Pouched`, `WagesLacking`, `WagesOnTheRoad`, `Owing`, `DaysToPayroll`, `CaptainPaid` |
 | Coin and iron | `VaultCoin`, `PlayerAccount`, `OwnMoney`, `TakenHome`, `IronStock`, `SwordStock`, `PitIron`, `LastLoad`, `OnTheShelf`, `Overdue` |
 | What a count found missing | `MissingCoin`, `MissingTakings`, `MissingGoods`, `MissingPit`, `MissingLoad` |
+| What people remember until a sword has its usual price again | `IdleDays`, `Recovering`, `Strayed`, `CaptainHelped`, `Bought` |
 | To do | `Deposit`, `Withdraw`, `Entrust`, `HandOver`, `FirstVisit`, `SellIron`, `DeliverSwords`, `BuyOnAccount`, `SoldOver` |
 
 - **Two values of a person say what he does.** Variable06 is `DayOf`: 0 works, 1 waits, 2 looks for food, 3 has left town, 4 begs and keeps the pickaxe that somebody gave her. Variable07 is 1 if he goes to the inn tonight. Packages and greetings ask for nothing else.
@@ -82,7 +83,8 @@ A save keeps every variable and property of a script by its name, and the place 
 - let a new variable mean "nothing yet" with its first value, and bring old books up to date in `SIBranch.Migrate()`, which knows them by the number `version`,
 - give a property a new name if old saves need another value, because an old one keeps what it had,
 - put new things into quests of their own, which start by themselves in an old save, and give the town's old quest no new alias,
-- never name the bank's or the mine's place on the compass in a script or a quest, or it can never move again,
+- never name the bank's or the mine's place on the compass in a script or a quest, or every save keeps the old one. Some saves do so anyway, because quests of the stock game borrow such places. So whoever moves one moves it with a script as well,
+- never change the buttons of a page in front of which a script waits. A save can have caught the old script there, and it goes on counting the old ones. Give the new page a number and a property of its own, like the order book,
 - never load a save with an older release than the one that made it.
 
 ### Before a release goes out
@@ -94,8 +96,8 @@ python -B -m integration.releases --record
 ```
 
 1. All tests pass.
-2. [releases.py](releases.py) compares the new package with every release that is kept in the ignored `.local/releases`. Nothing may be lost. For each step `Migrate()` has to follow. [takeover.py](takeover.py) plays old saves with the new files, and the tests do so with dozens.
-3. The last command adds the new numbers to released.json.
+2. [releases.py](releases.py) compares the new package with every release that is kept in the ignored `.local/releases`. It refuses a package that is older than the sources. Nothing may be lost. For each step `Migrate()` has to follow. [takeover.py](takeover.py) plays old saves with the new files, and the tests do so with dozens.
+3. The last command adds the new numbers to released.json. A test asks for it as soon as one is missing.
 4. The live tests `battery` and `takeover` hold in Skyrim.
 5. Keep the package in `.local/releases`, with a save that was made with it in the middle of business. Every later release has to take it over.
 
@@ -125,9 +127,9 @@ The bank's staff belongs to marks in the bank. Never let a package of theirs say
 The game never complains. People stand there with a black face, do nothing or say nothing. So the checks read the finished file again and compare it with the installed game. Among other things they refuse
 
 - a face that its owner has borrowed too, and a crime faction that takes no notice of crimes,
-- an hour without a package, a package that never has its turn, and one that opens locked doors,
+- an hour without a package, a package that never has its turn, one that opens locked doors, and one with which somebody greets and notices nobody,
 - somebody in the bank whose package leads back to where the plugin has put him, because the bank will move,
-- people among whom a theft would be no crime, because no owner of the bank exists only once and tells the hold, or because the guard is an owner himself,
+- people among whom a theft would be no crime, because no owner of the bank exists only once and tells the hold, or because the guard is an owner himself or a coward,
 - a line that the speaker's voice has not recorded or that the game reads too late,
 - a sentence that is missing, a figure that no script renews, and an answer that another one always forestalls,
 - a function that an answer or a package calls in vain.
@@ -178,7 +180,7 @@ talk.say("I'd like to see my account.", 7)       # Her answer opens the account 
 
 - **People** take the first package that fits the hour and the conditions. They look again at every full hour, every fifteen seconds near the player and a moment after `EvaluatePackage`. Their ways take time and lead through doors.
 - **Repeat a test with `unseen=0`, `1` and `math.inf`.** In Skyrim, people whom nobody saw walked on, stood still for a while or were at the goal at once.
-- **A sentence shows the quest's own copy of a figure**, as in Skyrim. `offers(game, person)` tells what somebody would talk about now, without a conversation.
+- **A sentence shows the quest's own copy of a figure**, as in Skyrim. What an answer does when it begins shows in the next list, and what it does at its end only in the one after that. `offers(game, person)` tells what somebody would talk about now, without a conversation.
 - **What nobody has seen yet is marked as assumed** at the top of both modules. What only a stock person does all day or carries is not looked up. He stays where he is unless a test moves him.
 
 ## Let Skyrim test itself
@@ -205,7 +207,7 @@ Each is one start of the game, and nobody has to touch the keyboard. Many save o
 
 No key reaches the game while the PC is locked. So `days` and `errand` bring test copies of the game's own windows, which buy and choose by themselves. [robot.py](robot.py) makes that of the shops. They are made anew each time from the installed ones and never enter the package or the repository.
 
-A new test is a module `session_<name>.py` with a `TEST` in it: the files it builds, its scripts and plugins, its log, the last line of that log, and a judge that returns the number of failed claims. [live.py](live.py) and [rehearse.py](rehearse.py) find it by its name.
+A new test is a module `session_<name>.py` with a `TEST` in it: the files it builds, its scripts and plugins, its log, the last line of that log, and a judge that returns the number of failed claims. [live.py](live.py) and [rehearse.py](rehearse.py) find it by the name of its file.
 
 [session.py](session.py) keeps the player's setup safe. Before its first change it writes the original bytes of every file to `.local/sessions`. It refuses to start while Skyrim or another Steam game is running. Saves go to a new folder, so ordinary saves are never opened. The [installed mod](#install-the-mod-without-a-mod-manager) is out of the game during a test and comes back afterwards, byte for byte. No test starts if one of its files is missing or changed, or while it is being installed or removed. A worktree shares the `.local` folder of its main checkout, so its tests find the installed mod as well. If the PC loses power, this command puts everything back:
 

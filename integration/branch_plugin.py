@@ -268,7 +268,7 @@ class Builder:
             Ledger="SILedgerText"), *LEDGER)
         self.page("SIOrderBook", "Smith's Order Book", "BookOpens", self.script(
             "SIForgeBook", Branch="SIBranchQuest", Board="MineNotice", Iron="Iron", Sword="Sword",
-            Orders="SIOrdersText"), *LEDGER)
+            OrderBook="SIOrderBookText", Orders="SIOrdersText"), *LEDGER)
         notice = self.script("SINotice", Branch="SIBranchQuest", Opening="SIOpeningText",
                              Working="SIWorkingText", After="SIAfterText", VaultShort="SIVaultShortText")
         self.page("SINoticeSheet", "Notice from the Mine", "NoteOpens", notice, *PLANKS)

@@ -64,10 +64,7 @@ def simulated():
 
 def met(log):
     """Yields (what was checked, whether it held, detail)."""
-    found = {}
-    for row in journal.rows(log):
-        if row[0] == "gone":
-            found.setdefault(row[1], []).append([float(value) for value in row[2:]])
+    found = journal.figures(log, "gone")
 
     def told(name):
         return next(iter(found.get(name, [])), [])

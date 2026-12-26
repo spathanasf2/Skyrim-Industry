@@ -121,7 +121,7 @@ To repeat a comparison without watching, replace `--watch` with `--review Save6 
 
 ### Compare a single opening
 
-Use [c2_pair.py](../c2_pair.py) to subtract the entry adjustments from the adjustments after barter. Supply exactly the two reviewed shop observations from one visit in chronological order. Confirm which slots those are from the playtest notes. A recorded slot can be reused. The [entry check](STATUS.md#check-a-replay-before-repeating-the-wait) can flag a change in the observed data before a replay.
+Use [c2_pair.py](../c2_pair.py) to subtract the entry adjustments from the adjustments after barter. Supply exactly the two reviewed shop observations from one visit in chronological order. Confirm which slots those are from the playtest notes. A recorded slot can be reused. The [entry check](EARLIER.md#check-a-replay-before-repeating-the-wait) can flag a change in the observed data before a replay.
 
 For the **48-hour purchase replay only**, use the [checkpoint paths](#verify-an-isolated-checkpoint) and set `$entry` to the original single-entry observer log. Set `$newSlot` to the actual fresh manual slot. Keep both files under the ignored logs directory.
 

@@ -27,6 +27,10 @@ Key Property RoomKey Auto
 {A key that was stolen from the clerk is replaced by the morning.}
 ObjectReference[] Property Retired Auto
 {The gate and the sign of the first release. Newer ones stand in their places.}
+ObjectReference Property Gate Auto
+{The strongroom's gate of today.}
+GlobalVariable Property Witnessed Auto
+{1 after somebody saw who took coin out of the strongbox. Only what people say asks for it.}
 
 Float Property Opens = 7.9 AutoReadOnly Hidden
 {Six minutes before the packages of the day begin. The foreman and the runner have no key.}
@@ -35,7 +39,8 @@ Float Property Closes = 20.2 AutoReadOnly Hidden
 
 Bool due = False ; The bank has opened or closed, and nobody has looked yet who is missing
 Int[] lost ; Coin that the player took out of each box and that has not come back
-Int worth = 0 ; Value of everything taken since the last look
+Int worth = 0 ; Value of everything taken since the last look,
+Bool vault = False ; and whether some of it was coin from the strongbox
 Int bounty = 0 ; The bounty in this hold at the last look
 Int fine = 0 ; The fine that was paid since then
 Bool looking = False
@@ -53,6 +58,10 @@ Event OnInit()
         EndIf
         i += 1
     EndWhile
+    If Game.GetPlayer().GetParentCell() == Bank
+        Gate.Lock(False) ; He may have saved behind the old gate, which he had opened. This one shuts when he has left
+        Gate.SetOpen(True)
+    EndIf
     Round(True)
 EndEvent
 
@@ -134,8 +143,10 @@ Function Took(Int slot, Form item, Int count)
         If StillMissing == 0
             bounty = 0 ; Nobody has looked since the last loot came back. What was settled in between does not count
             fine = 0
+            Witnessed.SetValueInt(0)
         EndIf
         lost[slot] = lost[slot] + count
+        vault = vault || slot == 0
     EndIf
     worth += count * each
     RegisterForSingleUpdate(0.1) ; This timer stands still while the box is open
@@ -155,8 +166,10 @@ Event OnUpdate()
     looking = True
     Int value = worth
     worth = 0
-    If value > 0
-        Report(value)
+    Bool coin = vault
+    vault = False
+    If value > 0 && Report(value) && coin
+        Witnessed.SetValueInt(1)
     EndIf
     Settle()
     looking = False
@@ -166,8 +179,9 @@ Event OnUpdate()
 EndEvent
 
 ; The engine decides who saw it, calls the guards who are near enough and books one gold. A seen theft costs half
-; of what was taken, as everywhere in Skyrim, so the rest is added here. Only the engine's part shows by itself.
-Function Report(Int value)
+; of what was taken, as everywhere in Skyrim, so the rest is added here. Only the engine's part shows by itself. True
+; if somebody saw it.
+Bool Function Report(Int value)
     Int before = Hold.GetCrimeGold()
     Token.SendStealAlarm(Game.GetPlayer())
     Int seen = Hold.GetCrimeGold() - before
@@ -176,6 +190,7 @@ Function Report(Int value)
         Hold.ModCrimeGold(rest)
         Debug.Notification(rest + " bounty added to Whiterun") ; Skyrim shows its own bounties like this
     EndIf
+    Return seen > 0
 EndFunction
 
 ; SIPurse calls this for coin that left the player's purse and went to nobody. Only a fine is as large as the bounty

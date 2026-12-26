@@ -61,7 +61,7 @@ Paid in at the counter: %.0f
 Paid out at the counter: %.0f
 Difference when counted: %.0f
 At the next midnight: %.0f""", ()),
-    "SIOrdersText": (0x823, """\
+    "SIOrderBookText": (0x899, """\
 The smith's order book
 
 Ingots in the crate: %.0f. Missing: %.0f
@@ -73,12 +73,26 @@ Made on the last two days: %.0f, %.0f
 
 A sword takes two ingots. We buy iron from strangers only in bad times.""", (
         "Sell 5 ingots", "Sell all", "Buy on account", "Deliver one", "Deliver all", "The mine", "Leave")),
+    # That of the first release, for a save in the middle of a visit. SIForgeBook.psc says why
+    "SIOrdersText": (0x823, """\
+The smith's order book
+
+Ingots in the crate: %.0f. Missing: %.0f
+We pay a stranger for one: %.0f
+Swords the guard still waits for: %.0f
+Swords for sale: %.0f, at %.0f each
+The guard ordered last evening: %.0f
+Made on the last two days: %.0f, %.0f
+
+A sword takes two ingots. We buy iron from strangers only in bad times.""", (
+        "Sell 5 ingots", "Sell all", "Buy a sword", "Buy on account", "Deliver one", "Deliver all", "The mine",
+        "Leave")),
 
     # The foreman's sheet, at the smithy, in the bank and at the mine (SINotice)
     "SIOpeningText": (0x824, """\
 Stillhammer crew
 
-First pay is at eight in the morning. Be there. Be sober.
+Pay is at eight in the morning. Be there. Be sober.
 
 Brokk""", ()),
     "SIWorkingText": (0x825, """\
@@ -135,7 +149,8 @@ I don't ask where they are. I only write down whose they are. Put them back, and
     "SIClerkLowText": (0x865, """\
 Solveig, clerk of the Gildergate
 
-The strongbox holds %.0f. The miners need %.0f. I can't send what I don't have.
+The strongbox holds %.0f, and the last 500 stay there for everybody else. The miners need %.0f. I can't send what I \
+don't have.
 
 The mine's takings arrive at seven every evening. Or somebody brings coin. You, for example.""", ()),
     "SIClerkAloneText": (0x894, """\
@@ -156,6 +171,18 @@ Solveig
 %.0f septims are missing from the box. Nobody signed for them, so the column for names is empty.
 
 Every coin has an owner. I just don't know this one yet.""", ()),
+    "SIClerkSeenText": (0x89A, """\
+Solveig
+
+%.0f septims are missing from the box. Somebody saw in whose hands they left, and the guard has the name.
+
+Every coin has an owner. These want to go home.""", ()),
+    "SIClerkReturnedText": (0x89D, """\
+Solveig
+
+The miners' wages left my counter in time. They came back late, and what they did in between is not in my books.
+
+The miners could not wait that long.""", ()),
     "SIClerkTakingsText": (0x895, """\
 Solveig
 
@@ -171,13 +198,13 @@ The old families have taken %.0f septims home. Each had just learned who else ke
 It was theirs, so I counted it out. The miners don't care whether coin is stolen or only fetched. It isn't there.""",
                           ()),
     "SIClerkHouseText": (0x86B, """\
-The three septims above the door
+The three septims on the sign
 
 Torhild Even-Hand came home from the Great War with the pay of a hundred men, and without the men.
 
 She went from farm to farm until every widow had her share. Three septims were left. Nobody could say whose.
 
-So she nailed them up, and people asked her to keep their coin too. Every coin has an owner.""", ()),
+So she nailed them to her sign, and people asked her to keep their coin too. Every coin has an owner.""", ()),
 
     # Brokk
     "SIForemanWaitsText": (0x86C, """\
@@ -200,6 +227,12 @@ Brokk
 That makes %.0f. We still need %.0f.
 
 Nobody lives on part of a wage. Is the rest still at the bank, or in your boots?""", ()),
+    "SIForemanEnoughText": (0x89E, """\
+Brokk
+
+That makes %.0f. Before eight on payday it would have been enough. We have dug since then, and now we need %.0f more.
+
+Nobody lives on part of a wage.""", ()),
     "SIForemanLateText": (0x87D, """\
 Brokk Ember-Lung, foreman of Stillhammer
 
@@ -221,7 +254,7 @@ Days without pay: %.0f. We are owed %.0f, and I hold %.0f.
 
 The clerk says our wages left her counter. They never got here. She won't tell me who carried them.
 
-Bring me the coin and we start in the morning.""", ()),
+Bring me the coin, and the crew gets it the next morning.""", ()),
     "SIForemanPickedText": (0x888, """\
 Brokk
 
@@ -247,6 +280,13 @@ Brokk
 Days without pay: %.0f. By then I knew the bottom of that box better than my own bed.
 
 Then one morning there was enough in it. Where it had been all that time, ask the clerk. I still do.""", ()),
+    "SIForemanCaptainText": (0x89B, """\
+Brokk
+
+Days without pay: %.0f. By then I knew the bottom of that box better than my own bed.
+
+Then one morning the captain of the guard laid %.0f on the counter. He needs swords more than coin. Where ours had \
+been all that time, ask the clerk. I still do.""", ()),
     "SIForemanNameText": (0x87A, """\
 Brokk
 
@@ -259,6 +299,10 @@ So, Stillhammer. We don't talk about it down there.""", ()),
 Days without pay: %.0f. So we set snares, look for roots and ask strangers. You can't boil iron.
 
 Brokk does the talking for us. He waits for the same coin, only louder.""", ()),
+    "SITrailArmsText": (0x89C, """\
+Days without pay: %.0f. So we stand here, where everybody can see us. Tomorrow we look for something to eat.
+
+Brokk does the talking for us. He waits for the same coin, only louder.""", ()),
     "SISoldText": (0x880, """\
 I sold my pick to Belethor. Five septims. It was bread for a day.
 
@@ -266,7 +310,7 @@ Now somebody only has to bring the coin, and I only have to find something to di
     "SIRobbedText": (0x885, """\
 Somebody went through our pockets. All of us, in one night. I didn't feel a thing.
 
-So we set snares, look for roots and ask strangers until the next payday. You can't boil iron.""", ()),
+Until the next payday we live on snares, roots and strangers. You can't boil iron.""", ()),
     "SILeftText": (0x88A, """\
 Whiterun owes me for a week of digging. Here the stew is thin, but nobody promises me a better one tomorrow.
 
@@ -359,11 +403,11 @@ Where it was all that time? Ask the Stillhammer crew. They are back in the Mare.
 Somebody has been in the crate outside. Ingots and swords gone: %.0f. I hear a loose horseshoe across the market. This \
 I didn't hear.
 
-We make them again, but the guard gets its five a day first. Come back in two weeks.""", ()),
+We make up for it, but the guard gets its five a day first. That takes a while.""", ()),
     "SITrailRackText": (0x887, """\
-Somebody has bought the rack empty. We finish six a day, and five of those are the guard's.
+Somebody buys swords faster than we make them. We finish six a day, and five of those are the guard's.
 
-Iron we have. Time we don't. Come back in a week.""", ()),
+Iron we have. Time we don't. It gets cheaper when we have both.""", ()),
     "SIQuietCaptainText": (0x88E, """\
 Five new swords every evening, paid on delivery. My people have nothing to complain about.
 
@@ -406,7 +450,9 @@ NUMBERS = {  # Which properties and functions of SIBranch stand in place of each
     "SICounterText": "purse PlayerAccount DaysToPayroll",
     "SIReportText": "DayNumber VaultCoin Loans Claims OwnMoney MissingCoin OwedWages",
     "SILedgerText": "Entry(0) Entry(1) Entry(2) Entry(3) Entry(4) Entry(5) Entry(6) Entry(7)",
-    "SIOrdersText": "IronStock MissingGoods Offer() Overdue Reward() SwordStock Retail() MadeBefore(2) MadeBefore(1)",
+    "SIOrderBookText":
+        "IronStock MissingGoods Offer() Overdue Reward() SwordStock Retail() MadeBefore(2) MadeBefore(1)",
+    "SIOrdersText": "IronStock MissingGoods Bid() Overdue SwordStock Retail() LastOrder MadeBefore(2) MadeBefore(1)",
     "SIClerkOfferText": "WagesLacking DaysToPayroll",
     "SIClerkRoadText": "WagesOnTheRoad DaysToPayroll",
     "SIClerkDoneText": "PlayerAccount",
@@ -414,17 +460,21 @@ NUMBERS = {  # Which properties and functions of SIBranch stand in place of each
     "SIClerkLowText": "VaultCoin WagesLacking",
     "SIClerkKeepText": "WagesLacking",
     "SIClerkGoneText": "MissingCoin",
+    "SIClerkSeenText": "MissingCoin",
     "SIClerkLittleText": "TakenHome",
     "SIForemanWaitsText": "Pouched DaysToPayroll",
     "SIForemanFullText": "DaysToPayroll",
     "SIForemanPartText": "Pouched WagesLacking",
+    "SIForemanEnoughText": "Pouched WagesLacking",
     "SIForemanLateText": "DaysLost",
     "SIForemanStrikeText": "DaysLost OwedWages Pouched",
     "SIForemanLostText": "DaysLost OwedWages Pouched",
     "SIForemanBoxText": "MissingTakings",
     "SIForemanPitText": "MissingPit",
     "SIForemanBackText": "DaysLost",
+    "SIForemanCaptainText": "DaysLost CaptainHelped",
     "SITrailMinerText": "DaysLost",
+    "SITrailArmsText": "DaysLost",
     "SIPorterRobbedText": "MissingLoad",
     "SIQuietSmithText": "SwordStock",
     "SITrailSmithText": "IronStock",

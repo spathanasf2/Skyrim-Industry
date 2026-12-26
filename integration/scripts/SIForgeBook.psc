@@ -7,10 +7,13 @@ SINotice Property Board Auto
 {The foreman's sheet beside it.}
 MiscObject Property Iron Auto
 Weapon Property Sword Auto
-Message Property Orders Auto
+Message Property OrderBook Auto
 {Iron, goods missing from the crate, what the smith pays a stranger, overdue swords, what the captain gives for one,
 swords on the rack and their price from an account, then what was made on the last two days. Sell 5 ingots, sell all.
 Buy a sword on account. Deliver one overdue sword, deliver all. The foreman's sheet. Leave.}
+Message Property Orders Auto
+{The page of the first release, which has a button more. A save can have caught the old script in front of it. That one
+goes on with its old lines until somebody presses its last button, so the page keeps its buttons and figures.}
 
 Auto State Closed
     Event OnActivate(ObjectReference who)
@@ -38,7 +41,7 @@ Function Serve(Actor who)
             Busy()
             Return
         EndIf
-        choice = Orders.Show(Branch.IronStock, Branch.MissingGoods, Branch.Offer(), Branch.Overdue, Branch.Reward(), Branch.SwordStock, Branch.Retail(), Branch.MadeBefore(2), Branch.MadeBefore(1))
+        choice = OrderBook.Show(Branch.IronStock, Branch.MissingGoods, Branch.Offer(), Branch.Overdue, Branch.Reward(), Branch.SwordStock, Branch.Retail(), Branch.MadeBefore(2), Branch.MadeBefore(1))
         If choice == 0
             Sell(who, 5)
         ElseIf choice == 1

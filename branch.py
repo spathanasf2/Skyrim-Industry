@@ -1,4 +1,4 @@
-"""The Whiterun branch. Whole-number rules that SIBranch.psc repeats with the same names in the same order.
+"""The Whiterun branch in whole numbers. SIBranch.psc repeats the rules of the day, by the same names in the same order.
 
     wages taken > miners save, then look for food > no ore > no loads > few swords > dear swords > and slowly back
 
@@ -104,13 +104,17 @@ class Branch:
     def outside(self, holding, change):
         """Somebody added or removed something physically. No claim and no reason recorded.
 
-        For the town that is the innkeeper's pocket, and for meals the food in all four pockets."""
+        For the town that is the innkeeper's pocket, which nobody fills up before the crew comes again. For meals it is
+        the food in all four pockets.
+        """
         counter = {"vault": "coin_in", "mine": "coin_in", "pouch": "coin_in", "crew": "coin_in", "town": "coin_in",
                    "mine_iron": "iron_in", "pack": "iron_in", "forge_iron": "iron_in", "forge_sword": "sword_in",
                    "meals": None}
         if holding not in counter or type(change) is not int:
             raise ValueError("expected a physical holding and a whole change")
         setattr(self, holding, getattr(self, holding) + change)
+        if holding == "town":
+            self.inn += min(0, change)
         if counter[holding]:
             setattr(self, counter[holding], getattr(self, counter[holding]) + change)
 
@@ -157,8 +161,9 @@ class Branch:
 
     def first_visit(self):
         """At a visitor's first call one of the old families has just fetched coin, never so much that the next
-        wages are missing. A week later the other one has heard of it."""
-        if self.customer:
+        wages are missing. A week later the other one has heard of it. While the crew waits for its wages nobody
+        fetches any, or a rescuer who has brought the sum that was missing would be asked for more."""
+        if self.customer or self.notice != PAID:
             return 0
         got = self.customer_withdraws(max(0, min(FAMILY, self.vault - self.lacking)))
         if got:
@@ -182,12 +187,12 @@ class Branch:
         """The foreman takes coin for the wages, whoever's it is, and signs. The mine's account pays it to the giver's.
 
         He signs for no more than one payroll until it has been paid, so whoever steals it back can bring it again,
-        but for nothing. Whoever brings the last of what the clerk has sent earns the fee.
+        but for nothing, not even the fee. That goes to whoever brings the last of what the clerk has sent.
         """
         got = 0 if self.dead[BROKK] else min(_count(amount), self.lacking)
         credit = min(got, max(0, max(PAYROLL, self.owed) - self.signed))
         self.signed += credit
-        credit += FEE if 0 < self.wages_sent <= got else 0
+        credit += FEE if credit and 0 < self.wages_sent <= got else 0
         lent = max(0, credit - self.mine_claim)
         self.pouch += got
         self.coin_in += got
@@ -274,7 +279,7 @@ class Branch:
         if self.dead[i]:
             return
         self.dead[i] = True
-        self.hands = min(self.hands, self.most)
+        self.hands = min(self.hands, self.members)
         if i == BROKK:
             self.vault += self.pouch
             self.mine_claim += self.pouch
@@ -288,7 +293,7 @@ class Branch:
     # --- Who is there
 
     @property
-    def most(self):
+    def members(self):
         """People that the mine has, here or away."""
         return HANDS - sum(self.dead) + self.hired
 
@@ -407,7 +412,7 @@ class Branch:
             self.meals -= self.fed
             if not late:
                 self.hungry = 0
-                self.hands = min(self.most, self.hands + 1)
+                self.hands = min(self.members, self.hands + 1)
             workers = self.hands - sum(self.present(i) and self.tools[i] < 1 for i in STAYING)
             dug = max(0, min(part(DIG, workers), PILE - self.mine_iron))
             self.mine_iron += dug
@@ -465,14 +470,14 @@ class Branch:
 
     def _leave(self, day):
         """10:00. Hallbera is at the general store. The porter takes as much iron as the smith has room for."""
-        self._sell()
+        self._sell_pickaxe()
         if day >= self.porter_back:
             more = max(0, min(LOAD - self.pack, self.mine_iron, ROOM - max(0, self.forge_iron) - self.pack))
             self.mine_iron -= more
             self.pack += more
         self.loaded = self.pack
 
-    def _sell(self):
+    def _sell_pickaxe(self):
         """From her second hungry day on Hallbera sells her pickaxe, unless somebody has given it to her. The general
         store pays with coin of its own, which is not a part of the books."""
         if (self.out and self.hungry > 1 and self.present(HALLBERA) and self.tools[HALLBERA] > 0
@@ -600,7 +605,8 @@ def adopt(old):
 
     old is a Branch of branch_one.py, or anything with the names of its balances and its hour. Savings and the smith's
     larger purse come from the captain. In a quiet town pit, crate and rack hold what they would have held by now,
-    counted as dug. Trouble stays trouble.
+    counted as dug. Whoever has only bought swords there leaves at least eighteen ingots, and less than a day's load
+    means trouble. Trouble stays trouble.
     """
     town, day, clock = Branch(), old.hour // 24 + 1, old.hour % 24
     for key in (*(k for k in OPENING if hasattr(old, k)), "notice", "short", "notice_day", "strike_first",
@@ -616,7 +622,7 @@ def adopt(old):
         coins = max(0, min(coins, town.buyer))
         town.buyer -= coins
         setattr(town, purse, getattr(town, purse) + coins)
-    if town.notice == PAID and not town.backlog and town.forge_iron >= BUFFER:
+    if town.notice == PAID and not town.backlog and town.forge_iron >= LOAD:
         town.mine_iron += 20
         town.forge_iron += 10
         town.forge_sword += 8

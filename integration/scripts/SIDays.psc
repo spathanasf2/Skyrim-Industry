@@ -63,6 +63,7 @@ Event OnUpdate()
     player = Game.GetPlayer()
     player.SetActorValue("Speechcraft", 20.0)
     player.AddItem(Branch.Gold, 2000, True)
+    Say("purse", Held(player, Branch.Gold)) ; A new player has some coin of his own
     midnight = (Branch.HourNow() / 24 + 1) * 24
     Eve()
     Unpaid()
@@ -154,7 +155,8 @@ Function SixthDay()
     Clock(7, 10.5)
     Stand("stairs")
     Report("gift")
-    Face(People[3], 130.0)
+    Say("wears", "," + (People[3].IsEquipped(Branch.HerPickaxe) as Int))
+    Face(People[3], 350.0) ; She sits on the ground, and from close by he would look over her head
     Picture("Hallbera has her pickaxe back")
     Stand("camp")
     Picture("three bedrolls")
@@ -250,13 +252,17 @@ Function Face(Actor who, Float away)
     Utility.Wait(1.5)
 EndFunction
 
-; Goes through a door that is open, as every visitor does.
+; Goes through a door that is open, as every visitor does. The game ignores him while somebody else is using it, so he
+; tries again.
 Function Pass(String way, ObjectReference between)
-    If !between.IsLocked()
+    Bool before = Inside(player)
+    Int tries = 0
+    While !between.IsLocked() && Inside(player) == before && tries < 4
         between.Activate(player)
         Utility.Wait(4.0)
-    EndIf
-    Say("door", "," + way + "," + (Inside(player) as Int))
+        tries += 1
+    EndWhile
+    Say("door", "," + way + "," + (Inside(player) as Int) + "," + tries)
 EndFunction
 
 ; --- The customer

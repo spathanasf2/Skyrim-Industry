@@ -37,11 +37,13 @@ def donor(name, *extra, flags=0, borrows=0, voice=VOICE, job=TRADE):
             (b"RNAM", u32(RACE)), (b"CNAM", u32(job)), (b"NAM6", pack("<f", 1.02)), (b"NAM7", pack("<f", 40))]
 
 
-def habit(name, start=-1, minutes=0, *rows, month=-1, weekday=-1, minute=-1, flags=0, base=0x016FAA, values=()):
-    """A stock package. base is its template, and values are (number, sort, payload)."""
+def habit(name, start=-1, minutes=0, *rows, month=-1, weekday=-1, minute=-1, flags=0, base=0x016FAA, values=(),
+          notices=0xFEFF):
+    """A stock package. base is its template, and values are (number, sort, payload). notices are the bits for greeting
+    somebody, looking at him and so on."""
     given = [row for _, sort, data in values for row in (
         (b"ANAM", z(sort)), (b"PLDT" if sort == "Location" else b"CNAM", data))]
-    return [(b"EDID", z(name)), (b"PKDT", pack("<IB7x", flags, 18)),
+    return [(b"EDID", z(name)), (b"PKDT", pack("<IB3xH2x", flags, 18, notices)),
             (b"PSDT", pack("<bbBbb3xi", month, weekday, 0, start, minute, minutes)), *rows,
             (b"PKCU", u32(len(values), base, 1)), *given, *((b"UNAM", bytes([number])) for number, *_ in values)]
 
@@ -811,6 +813,12 @@ class CrewTests(Village):
             with self.assertRaisesRegex(ValueError, reason):
                 self.build(also=also, stock=all_day)
 
+    def test_nobody_borrows_the_package_of_a_cart_horse(self):
+        """With it the game lets him neither greet nor notice anybody."""
+        mute = {**GAME, SLEEP: (b"PACK", habit("Sleep", notices=0), 0)}
+        with self.assertRaisesRegex(ValueError, "SIDreamer would neither greet nor notice anybody with 00000850"):
+            self.build(stock=mute)
+
 
 # What the people of the mod do: from this hour on, this. The last one goes on past midnight
 ALONE = {
@@ -925,8 +933,8 @@ class FinishedPeopleTests(FinishedMod):
         def sigga(**changes):
             return edit("SISigga", **changes)
 
-        def bench(*place):
-            return lambda plan: find(plan, "SIPackBench")["values"].update(place=list(place))
+        def evening(*place):  # Only Solveig has this package
+            return lambda plan: find(plan, "SIPackEvening")["values"].update(place=list(place))
 
         wrong, doors = "{:08X} .*wrong sort", "SIClerk would lock or unlock doors with {:08X}"
         for name, reason, change in (
@@ -936,11 +944,11 @@ class FinishedPeopleTests(FinishedMod):
                 ("clothes that are a faction", wrong.format(0x028172), sigga(outfit="028172")),
                 ("a job that is an outfit", wrong.format(0x07144A), sigga(job="07144A")),
                 ("a way to fight that is a job", wrong.format(0x01326B), edit("SISkarde", style="01326B")),
-                ("a package that is not there", "missing form 00ABCDEF", sigga(packages=["ABCDEF"])),
-                ("a package that is a faction", wrong.format(0x028172), sigga(packages=["028172"])),
-                ("a place around something that stands nowhere", wrong.format(0x34), bench("near", "000034", 200)),
-                ("a cell that is a person", wrong.format(0x013BA4), bench("in_cell", "013BA4")),
-                ("a chair that only its room knows", "000C8FC0 .*persistent", bench("near", "0C8FC0", 120)),
+                ("a package that is not there", "missing form 00ABCDEF", edit("SIClerk", packages=["ABCDEF"])),
+                ("a package that is a faction", wrong.format(0x028172), edit("SIClerk", packages=["028172"])),
+                ("a place around something that stands nowhere", wrong.format(0x34), evening("near", "000034", 200)),
+                ("a cell that is a person", wrong.format(0x013BA4), evening("in_cell", "013BA4")),
+                ("a chair that only its room knows", "000C8FC0 .*persistent", evening("near", "0C8FC0", 120)),
                 ("a bench that only its street knows", "0002056C .*persistent", edit("Skarde", links=[["02056C"]])),
                 ("a round without anything to walk to", "SISkarde has no package at 0:00", lambda plan: (
                     edit("Skarde", links=[])(plan), edit("SISkarde", "fallback")(plan))),

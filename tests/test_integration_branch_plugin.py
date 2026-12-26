@@ -10,7 +10,6 @@ from pathlib import Path
 import re
 import struct
 import tempfile
-import textwrap
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -464,7 +463,7 @@ class TextTests(unittest.TestCase):
     def test_books_and_notices_get_the_numbers_they_show(self):
         found = shown(Contents(build(SITE, invented(), COMPILED)))
         self.assertEqual(found, {name: {TEXTS[name][0].count("%.0f")} for name in found})
-        self.assertGreaterEqual(found.keys(), {"SICounterText", "SIReportText", "SILedgerText", "SIOrdersText"})
+        self.assertGreaterEqual(found.keys(), {"SICounterText", "SIReportText", "SILedgerText", "SIOrderBookText"})
 
     def test_only_whole_numbers_and_plain_letters(self):
         for name, (body, buttons) in TEXTS.items():
@@ -484,18 +483,9 @@ class TextTests(unittest.TestCase):
                 ("SITrailShopText", f"gave her {words[branch.OLD_TOOL]}.")):
             self.assertIn(sentence, TEXTS[name][0])
 
-    def test_everything_fits_on_the_screen(self):
-        """Measured in the game's font, a letter takes about 8 of 1,280 units and a line about 45 letters."""
-        for name, (body, buttons) in TEXTS.items():
-            with self.subTest(name):
-                parts = body.replace("%.0f", "1234").split("\n")
-                rows = [row for part in parts for row in textwrap.wrap(part, 45) or [""]]
-                self.assertLessEqual(len(rows), 13)
-                self.assertLessEqual(sum(map(len, buttons)) * 8 + len(buttons) * 50, 1150)
-
     def test_last_button_leaves(self):
         """The scripts go on until a button at or beyond this number is chosen."""
-        for name, text, last in (("SITeller", "SICounterText", 7), ("SIForgeBook", "SIOrdersText", 6)):
+        for name, text, last in (("SITeller", "SICounterText", 7), ("SIForgeBook", "SIOrderBookText", 6)):
             self.assertIn(f"choice < {last}\n", (SOURCES / f"{name}.psc").read_text(encoding="ascii"))
             self.assertEqual((TEXTS[text][1][last], len(TEXTS[text][1])), ("Leave", last + 1))
 

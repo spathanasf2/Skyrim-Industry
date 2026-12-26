@@ -24,8 +24,8 @@ SCRIPTS = ("SIBranch", "SIPlayer", "SITeller", "SINotice", "SIForgeBook", "SIShe
 PAGES = {name: namedtuple(name, fields) for name, fields in {
     "SICounterText": "purse account days", "SIReportText": "day box lent owed own missing wages",
     "SILedgerText": "midnight takings wages loans paid_in paid_out difference next_midnight",
-    "SIOrdersText": "iron missing bid late reward rack price made_2 made_1", "SIOpeningText": "", "SIWorkingText": "",
-    "SIAfterText": "", "SIVaultShortText": ""}.items()}
+    "SIOrderBookText": "iron missing bid late reward rack price made_2 made_1",
+    "SIOpeningText": "", "SIWorkingText": "", "SIAfterText": "", "SIVaultShortText": ""}.items()}
 CREW = ("Brokk", "Asgrim", "Flavian", "Hallbera")
 FOOD = ("Bread", "Apple", "Cabbage", "Cheese", "Potato")
 # The balances that have another name in SIBranch than theirs without the underscores

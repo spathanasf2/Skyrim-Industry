@@ -703,6 +703,9 @@ class StrangerTests(unittest.TestCase):
                 town = Branch(**state)
                 self.assertEqual((town.first_visit(), town.heard), (got, 9 if got else 0))
                 self.assertEqual(town.first_visit(), 0 if got or town.customer else got)
+        town = Branch()
+        town.notice = SHORT  # The crew waits for its wages, so every coin is for them
+        self.assertEqual((town.first_visit(), town.heard), (0, 0))
 
     def test_player_is_the_last_to_be_paid_when_the_branch_owes_more_than_it_owns(self):
         for stolen, claim, payable in ((1000, 600, 600), (1001, 600, 599), (1370, 600, 230), (1370, 370, 0)):
@@ -831,7 +834,7 @@ class YearsTests(unittest.TestCase):
         """Leave the town alone. Is it as on a quiet day afterwards?"""
         town.advance_to((town.hour // 24 + days) * 24)
         town.check()
-        return (town.sword_at == 100 and town.hands == town.most
+        return (town.sword_at == 100 and town.hands == town.members
                 and all(row["paid"] and not row["out"] for row in town.rows[-8:]))
 
     def test_one_evening_of_pickpocketing_does_not_end_the_mine(self):
@@ -951,13 +954,25 @@ class AdoptTests(unittest.TestCase):
         self.assertEqual((town.sword_at, town.notice), (100, PAID))
 
     def test_only_a_quiet_town_has_dug_more(self):
-        for state, more in ((dict(), True), (dict(forge_iron=20), True), (dict(forge_iron=19), False),
+        for state, more in ((dict(), True), (dict(forge_iron=14), True), (dict(forge_iron=13), False),
                             (dict(backlog=1), False), (dict(notice=branch_one.VAULT_SHORT), False)):
             with self.subTest(**state):
                 old = self.old(24 * 9)
                 vars(old).update(state)
                 town = adopt(old)
                 self.assertEqual((town.ore_in > old.ore_in, town.forge_sword > old.forge_sword), (more, more))
+
+    def test_a_bought_sword_is_no_trouble(self):
+        """The smith makes another one, and until noon a few ingots are missing. A sword is then as dear as it would be
+        for the same purchase under the rules of today, and not for longer than some days."""
+        for swords in (1, 2):
+            for bought in (8, 13, 17, 19, 21):
+                for later in range(48):
+                    old = self.old(24 * 5 + bought + later, *[(24 * 5 + bought, branch_one.Branch.buy_sword)] * swords)
+                    town = adopt(old)
+                    town.advance_to(24 * 40)
+                    self.assertLessEqual(max(row["sword_at"] for row in town.rows), 125, (swords, bought, later))
+                    self.assertLess(sum(row["sword_at"] > 100 for row in town.rows), 9, (swords, bought, later))
 
     def test_savings_come_out_of_the_captains_purse(self):
         for buyer, crew, forge in ((479, 279, 200), (300, 279, 21), (279, 279, 0), (100, 100, 0), (0, 0, 0)):

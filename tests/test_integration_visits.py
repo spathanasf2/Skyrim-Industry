@@ -8,8 +8,12 @@ import unittest
 from unittest.mock import patch
 
 from integration import journal
+from integration.branch_plugin import NAME
+from integration.compile import SOURCES
 from integration.fake_game import FakeGame
+from integration.texts import PAGES
 from tests.small_town import Town, setUpModule
+from tests.whole_mod import world as finished_world
 
 
 class VisitTests(unittest.TestCase):
@@ -149,11 +153,63 @@ class VisitTests(unittest.TestCase):
             self.assertEqual(len(town.game.shown) - len(self.town.game.shown), 1, name)
             self.assertEqual(len(town.use(name, leave)[0]), 1)  # And it opens again
 
+    def test_each_button_does_what_it_says(self):
+        """All visits in these tests press buttons by their numbers."""
+        does = {"Deposit 100": "Deposit(who, 100)", "Deposit 500": "Deposit(who, 500)", "Read the books": "Books()",
+                "Deposit all": "Deposit(who, who.GetItemCount(Gold))", "Withdraw 100": "Withdraw(who, 100)",
+                "Withdraw 500": "Withdraw(who, 500)", "Withdraw all": "Withdraw(who, Branch.PlayerAccount)",
+                "Sell 5 ingots": "Sell(who, 5)", "Sell all": "Sell(who, who.GetItemCount(Iron))",
+                "Buy on account": "Bought(Branch.BuyOnAccount(who), WhyNotOnAccount())", "Deliver one": "Fill(who, 1)",
+                "Deliver all": "Fill(who, who.GetItemCount(Sword))", "The mine": "Board.Read()"}
+        for script, page in (("SITeller", "SICounterText"), ("SIForgeBook", "SIOrderBookText")):
+            code = (SOURCES / f"{script}.psc").read_text(encoding="ascii")
+            for i, label in enumerate(PAGES[page][2][:-1]):  # The last one leaves
+                self.assertIn(f"choice == {i}\n            {does[label]}\n", code, label)
+
+    def test_each_figure_stands_behind_its_name(self):
+        town, row = self.town.copy(), self.town.branch
+        town.use("AccountBook", 0, 6, 0, 0, 7)
+        town.use("OrderBook", 6)
+        text = "\n".join(page.text for page in town.game.shown[len(self.town.game.shown):]).replace("\r", "") + "\n"
+        for line in ("You carry 4900 gold. Your account stands at 100.",
+                     f"Coin in the strongbox: {row['vault'] + 100}\n", f"Lent out: {row['loan']}\n",
+                     f"Owed to depositors: {row['mineClaim'] + 3000 + 100}\n", "The bank's own money: 1000\n",
+                     "Coin found missing: 0\n", f"at Stillhammer: {row['owed']}\n", "The mine's takings: 170\n",
+                     "Wages for the crew: 0\n", "Ingots in the crate: 30. Missing: 0\n", "a stranger for one: 17\n",
+                     "still waits for: 0\n", "gives for a late one: 50\n", "for sale: 10. From an account: 60 each"):
+            self.assertIn(line, text)
+
+    def test_a_sheet_opens_once_and_again(self):
+        """The opening hours at the door of the bank and the barred door of the mine."""
+        made = finished_world()
+        made.game.settle()
+        for number in (0x98C, 0xE01):
+            sheet = made.forms[NAME.lower(), number]
+            for _ in range(2):
+                before = len(made.game.shown)
+                made.game.choices.append(0)
+                for thread in [one for _ in range(3) for one in made.game.activate(sheet)]:
+                    made.game.finish(thread)
+                self.assertEqual(len(made.game.shown) - before, 1)
+
+    def test_order_book_says_why_nothing_happens(self):
+        town = self.town.copy()
+        town.use("AccountBook", 0, 7)
+        for item in ("iron", "sword"):
+            town.carry(item, -99, "ForgeBox")
+        self.assertEqual(town.use("OrderBook", 2, 6)[1], ["The rack is empty."])
+        town.branch["noticeKind"], town.branch["forge"], town.branch["backlog"], town.branch["buyer"] = 2, 5, 3, 40
+        self.assertEqual(town.use("OrderBook", 0, 3, 6)[1], [
+            "The smith has no coin for more iron today.", "The guard captain has no coin left for swords."])
+        town.carry("iron", 999, "ForgeBox")
+        self.assertEqual(town.use("OrderBook", 0, 6)[1], ["You carry no iron ingots."])
+
     def test_order_book(self):
         town = self.town.copy()
         pages, notices = town.use("OrderBook", 1, 2, 3, 5, 0, 6)
-        self.assertEqual([name for name, _ in pages], ["SIOrdersText"] * 4 + ["SIWorkingText", "SIOrdersText"])
-        self.assertEqual({page for name, page in pages if name == "SIOrdersText"}, {(30, 0, 17, 0, 50, 10, 60, 5, 5)})
+        self.assertEqual([name for name, _ in pages], ["SIOrderBookText"] * 4 + ["SIWorkingText", "SIOrderBookText"])
+        self.assertEqual({page for name, page in pages if name == "SIOrderBookText"},
+                         {(30, 0, 17, 0, 50, 10, 60, 5, 5)})
         self.assertEqual(notices, ["The mine brings enough. The smith buys from strangers only in bad times.",
                                    "Your account does not cover one.", "The guard has no overdue orders."])
         self.assertEqual((town.held("sword"), town.held("iron")), (9, 40))

@@ -14,6 +14,8 @@ from unittest.mock import patch
 from integration import esp, rehearse, session_days as days, shops
 from integration.branch_plugin import IDS, NAME
 from integration.build_counter import installed_game
+from integration.fake_forms import ObjectReference
+from integration.vm import native
 from tests.test_integration_compile import creation_kit
 
 
@@ -172,10 +174,11 @@ class StoryTests(unittest.TestCase):
         return [line.split(",") for line in self.log.splitlines()]
 
     def test_every_figure_counts(self):
-        """Much more of anything, in the last line of each sort. What a merchant wore before the talk is only told, and
-        in a room nobody asks for the place."""
-        told, rows = {("window", 5), ("person", 5), ("person", 6)}, self.rows()
-        last = {row[1].lower(): i for i, row in enumerate(rows) if row[0] == "days" and row[1].lower() != "glance"}
+        """Much more of anything, in the last line of each sort. What a merchant wore before the talk and how often
+        somebody tried the door is only told, and in a room nobody asks for the place."""
+        told, rows = {("window", 5), ("person", 5), ("person", 6), ("door", 4)}, self.rows()
+        last = {row[1].lower(): i for i, row in enumerate(rows)
+                if row[0] == "days" and row[1].lower() not in ("glance", "wears", "purse")}
         self.assertEqual(set(last), {"window", "stop", "pockets", "boxes", "books", "person", "door", "gift", "travel",
                                      "done"})
         for kind, at in last.items():
@@ -184,6 +187,40 @@ class StoryTests(unittest.TestCase):
                 failed, _ = judged("\n".join(map(",".join, [*rows[:at], line, *rows[at + 1:]])))
                 with self.subTest(kind, column=column, line=",".join(line)):
                     self.assertEqual(bool(failed), (kind, column) not in told)
+
+    def test_the_purse_begins_with_what_a_new_player_owns(self):
+        self.assertIn("days,purse,2140", self.log)
+        for line in ("days,purse,2000", "days,gift,1"):  # Another sum, and none
+            failed, told = judged(self.log.replace("days,purse,2140", line))
+            self.assertEqual((failed, told[0][:27]), (1, "The customer has paid what "))
+
+    def test_guests_may_listen_to_a_bard(self):
+        """While he sings, the stock game gives them a package of its own and takes them out of their chairs."""
+        rows = self.rows()
+        crew = [row for row in rows if row[1:3] == ["person", "again"] and int(row[3]) < 4]
+        for number, row in zip(range(0x108EDC, 0x108EE0), crew):
+            self.assertEqual(int(row[4]), 0x01605E)
+            row[7] = str(number)
+        self.assertEqual(judged("\n".join(map(",".join, rows))), (0, []))
+        crew[1][4] = str(0x0133C6)  # But only in the inn to which they wanted to go
+        failed, told = judged("\n".join(map(",".join, rows)))
+        self.assertEqual(failed, 1)
+        self.assertIn("Asgrim follows 108EDD instead of SIPackSupper", told[0])
+
+    def test_a_door_that_somebody_else_is_using_is_tried_again(self):
+        """Skyrim ignored the player once, a moment after Brokk had gone through."""
+        ignored, use = [], ObjectReference.Activate
+
+        def activate(door, game, who: "ObjectReference", default_only: "Bool" = False) -> "Bool":
+            if who is game.player and door.leads_to and len(ignored) < 2:
+                ignored.append(door)
+                return False
+            return use(door, game, who, default_only)
+
+        with patch.object(ObjectReference, "Activate", native(activate)):
+            log = self.play()
+        self.assertEqual((len(ignored), judged(log)), (2, (0, [])))
+        self.assertIn("days,door,in,1,3", log)
 
     def test_the_door_is_watched_by_the_clock(self):
         for name in ("morning", "evening"):

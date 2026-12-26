@@ -31,13 +31,13 @@ HERE = Path(__file__).resolve().parent
 TOWN = "Whiterun"  # Under this name the town writes its journal
 CREW = ("Brokk", "Asgrim", "Flavian", "Hallbera")
 PEOPLE = (*CREW, "Ketil", "Solveig", "Sigga", "Skarde")  # In the order of SIDays
-PLACED = 5  # So many of them SICrew puts where they belong. Sigga walks there in her own time,
-STAFF = ("Solveig", "Skarde")  # and these two never leave the bank
+STAFF = ("Solveig", "Skarde")  # These two never leave the bank. SICrew puts everybody else where he belongs
+# While a bard sings, a quest of the stock game takes guests out of their chairs. They stand around him until he is done
+AUDIENCE, AT_THE_INN = range(0x108EDC, 0x108EE1), ("SIPackSupper", "SIPackInn")
 ULFBERTH, HIS_CHEST, STABLES = 0x0D15B0, 0x09CAFE, 0x108D8D  # The last is where the carriages to Whiterun stop
 FOR_ALL = 0x0914EE  # VendorItemTool. Every merchant takes such things, so his window lists the errand
 GOODS = ("Iron Sword", "Hallbera's Pickaxe")  # What an errand of one and of four pieces buys
 SWORD, PICKAXE = 25, 5  # What the two are worth in the stock game
-PURSE = 2000
 
 # Where the player stands: something near it, then place and heading
 VIEWS = {
@@ -150,8 +150,10 @@ def files(scripts, pictures=True):
 
 
 def prepare(made):
-    """In the simulated game the ordinary shops open, and a customer without a keyboard buys in their windows."""
+    """In the simulated game the ordinary shops open, and a customer without a keyboard buys in their windows. He has
+    some coin before the session gives him any, as every new player in Skyrim."""
     market.open_shops(made, installed_game() / "Data" / mod.MASTER, GOODS)
+    made.game.move(made.game.gold, 140, None, made.game.player)
 
 
 # --- What the judge expects
@@ -257,6 +259,21 @@ def differences(expected, found):
     return [f"{name} {have} instead of {want}" for (name, want), have in zip(expected.items(), found) if have != want]
 
 
+def town_rows(content):
+    """The rows of the journal that the town keeps for itself."""
+    return [row for row in journal.rows(content) if row[0] == TOWN.lower()]
+
+
+def town_books(content):
+    """Claims about that journal, for every session in which the town keeps one."""
+    rows = town_rows(content)
+    problems = "; ".join(line for found in journal.replay(rows).values() for line in found[:4])
+    days = sum(row[2:3] == ["books"] for row in rows)
+    yield f"The books of {days} days agree with branch.py", bool(days) and not problems, problems
+    late = [f"day {row[1]}" for row in journal.rows(content) if row[0] == "late"]
+    yield "No hour came late", not late, " ".join(late)
+
+
 def stop(log, days, name, own):
     """The claims about one stop. own is the coin that the innkeeper has of her own."""
     day, clock, about = STOPS[name]
@@ -275,7 +292,7 @@ def stop(log, days, name, own):
     yield f"{title}pockets and boxes", not wrong, "; ".join(wrong)
     wrong = differences(books(town), booked)
     yield f"{title}the books", not wrong, "; ".join(wrong)
-    wrong, away = [], []
+    wrong, notes = [], []
     for i, room, x, y, package, *told in people:
         who, state = PEOPLE[i], ()
         if i < len(CREW):
@@ -284,18 +301,20 @@ def stop(log, days, name, own):
                 wrong.append(f"{who} was told {told[:2]}, the books say {told[2:4]} and the reference {[*state]}")
             if (mark, bed) != (state[0] == 3,) * 2:
                 wrong.append(f"{who}'s bedroll is {'away' if bed else 'there'}, its mark {'away' if mark else 'there'}")
-            away += [f"{who}'s bedroll is away"] * mark
+            notes += [f"{who}'s bedroll is away"] * mark
         plan = days.package(who, exact, *state, tools=town.tools[i] if state else 0)
         now = days.names.get(package, f"{package:06X}")
-        if now != plan:
+        if package in AUDIENCE and plan in AT_THE_INN and days.there(who, plan, room):
+            notes.append(f"{who} listens to the bard")
+        elif now != plan:
             wrong.append(f"{who} follows {now} instead of {plan}")
         elif who in STAFF and room != days.BANK:
             wrong.append(f"{who} is not in the bank, but in {room:06X}")
-        elif i < PLACED and not days.there(who, plan, room, x, y):
+        elif who not in STAFF and not days.there(who, plan, room, x, y):
             begun = (exact - days.packages[plan].get("start", exact - 9)) % 24
             if name not in WALKING or begun > 1.1:
                 wrong.append(f"{who} is not where {plan} leads, but at {x:.0f} {y:.0f} in {room:06X}")
-    yield f"{title}everybody does what he should, where he should", not wrong, "; ".join(wrong or away)
+    yield f"{title}everybody does what he should, where he should", not wrong, "; ".join(wrong or notes)
 
 
 def window(log, name):
@@ -343,8 +362,9 @@ def door(log, days):
             yield "Day 6: in the evening Ketil is in the bank", locked == 0 and inside[0], told
             yield "Day 6: he goes home at eight", not inside[-1] and 19.99 < turns[1] < 20.4, told
             yield "Day 6: after him the bank closes", last == 1 and 20.1 < turns[0] < 20.4, told
-    ways = log.one("door", "in"), log.one("door", "out")
-    yield "Day 6: the door lets the player in and out again", ways == ([1], [0]), f"{ways}"
+    ways = [log.one("door", way) or [None] for way in ("in", "out")]
+    yield ("Day 6: the door lets the player in and out again", [inside for inside, *_ in ways] == [1, 0],
+           ", ".join(f"inside {row[0]} after {row[-1]} tries" for row in ways))
 
 
 def claims(content):
@@ -369,10 +389,12 @@ def claims(content):
     ended, titles = log.one("done"), [title.lower() for title in PICTURES]
     yield (f"The story has reached its end with {len(titles)} pictures", bool(ended) and log.pictures == titles,
            f"{len(log.pictures)}")
-    purse, loot = ended or (0, 0)
+    (purse, loot), (began,) = ended or (0, 0), log.one("purse") or [0]
     spent = sum(row[8] for name in WINDOWS for row in log.all("window", name))
-    yield ("The customer has paid what is missing from his purse, and no coin more", purse == PURSE - spent,
-           f"{PURSE} - {spent}, {purse}")
+    yield ("The customer has paid what is missing from his purse, and no coin more", purse == began - spent,
+           f"{began} - {spent}, {purse}")
+    wears = {0: "she does not wear it", 1: "she wears it"}.get((log.one("wears") or [None])[0], "nobody has asked")
+    yield "Day 7, for picture 14: Hallbera's pickaxe", None, wears
     yield "The strongbox was full when somebody emptied it", loot == OPENING["vault"], f"{loot}"
     for i, (title, look) in enumerate(PICTURES.items(), 1):
         yield f"Look at picture {i}, {title}: {look}", None, ""

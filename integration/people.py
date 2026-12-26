@@ -408,6 +408,8 @@ def _check_day(fields, known, links, own):
             raise ValueError(f"would lock or unlock doors with {form:08X}")
         if package[b"PKDT"][0][4] != INSTANCE or b"QNAM" in package:
             raise ValueError(f"cannot have {form:08X}, which is a template or belongs to a quest")
+        if not int.from_bytes(package[b"PKDT"][0][8:10], "little"):  # Made for a cart horse
+            raise ValueError(f"would neither greet nor notice anybody with {form:08X}")
     for state in _states(packages, own):
         for hour in range(24):
             runs = [_fits(package, hour, state, links) for package in packages]

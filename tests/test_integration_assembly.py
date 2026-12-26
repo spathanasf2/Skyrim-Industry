@@ -29,6 +29,13 @@ PROMISED = ((0x1200, 0x1288), (0x1400, 0x18FF), (0xE60, 0xE9F), (0xF00, 0xF09), 
 
 
 class OrderTests(unittest.TestCase):
+    def test_inn_and_store_belong_to_those_who_speak_for_them(self):
+        """The crew's coin and Hallbera's pickaxe would lie in the pocket of somebody else."""
+        plan = json.loads(branch_plugin.SITE.with_name("talk.json").read_text(encoding="utf-8"))
+        placed = {row["name"]: row["placed"] for row in plan["quests"][0]["speakers"]}
+        self.assertEqual([assembly.TOWN[name] for name in ("Innkeeper", "Merchant")],
+                         [placed[name] for name in ("Hulda", "Belethor")])
+
     def test_crew_stands_in_the_order_of_the_rules(self):
         self.assertEqual([assembly.TOWN["People"][who] for who in (branch.BROKK, *branch.STAYING)],
                          ["Brokk", "Hallbera", "Asgrim", "Flavian"])
@@ -81,6 +88,7 @@ class FinishedTests(unittest.TestCase):
         out, python -m integration.releases --record adds what is new to released.json."""
         released, now = json.loads(releases.NUMBERS.read_text(encoding="utf-8")), releases.numbers(BUILDER)
         self.assertEqual({number: now.get(number) for number in released}, released)
+        self.assertEqual(now.keys() - released.keys(), set(), "run python -B -m integration.releases --record")
         own = [raw & 0xFFFFFF for raw in self.found.rows if raw >> 24]
         self.assertEqual({f"{number:X}" for number in own if number < COPIED} - now.keys(), set())  # All have names
         self.assertEqual([f"{number:X}" for number in own for first, last in PROMISED if first <= number <= last], [])
@@ -101,7 +109,9 @@ class FinishedTests(unittest.TestCase):
                                  set(releases.GIVEN_UP) if package.parent.name == "town-1" else set())
 
     def test_nothing_ties_a_save_to_the_present_place_of_the_bank(self):
-        """The bank will move into a house of its own. A save keeps the place of whatever a script or an alias names."""
+        """The bank will move into a house of its own. A save keeps the place of whatever a script or an alias names.
+        A quest of the stock game can hold a place on the compass all the same. In some saves CR04 does, for good. So
+        the release that moves the bank has to move BankPlace and BankMark with a script too."""
         remembered = releases.Release(self.files).remembered() | {
             int.from_bytes(form, "little") & 0xFFFFFF for row in self.found.rows.values() if row.kind == b"QUST"
             for form in releases.entries(row, b"ALST", b"ALFR").values()}
@@ -128,7 +138,8 @@ class FinishedTests(unittest.TestCase):
                          {name: [] for name in scripts})
 
     def test_every_page_is_shown_and_gets_the_figures_it_needs(self):
-        self.assertEqual(shown(self.found), {name: {body.count("%.0f")} for name, (body, _) in TEXTS.items()})
+        self.assertEqual(shown(self.found), {name: {body.count("%.0f")} for name, (body, _) in TEXTS.items()
+                                             if name != "SIOrdersText"})  # Only an old script in a save shows that one
 
     def test_people_find_the_street_door(self):
         """The builder says on which triangle of the stock walk map they arrive. That changes with the door."""

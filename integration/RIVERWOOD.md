@@ -11,7 +11,7 @@ Both runs loaded separate copies of the same 48-hour entry save and opened barte
 | Control, Respawns on | 790 | 781 → 750 | 6 |
 | Hold, Respawns off | 821 | 781 → 781 | 7 |
 
-The displayed budget includes gold outside the chest. Do not add these readings together. The [saved evidence](../docs/STATUS.md#live-riverwood-comparison) covers one visit per setting. Whether a shop that paid out coins also keeps its lower balance remains open.
+The displayed budget includes gold outside the chest. Do not add these readings together. The [saved evidence](../docs/EARLIER.md#live-riverwood-comparison) covers one visit per setting. Whether a shop that paid out coins also keeps its lower balance remains open.
 
 ## What the game does when barter opens
 
@@ -29,13 +29,13 @@ This is why the [Whiterun branch](README.md) uses containers of its own. They ho
 
 **Optional now, with a new prediction.** Expect 747 to become 750 in Control *and* in Hold. The label `control_refilled_hold_stable` should not appear. If Hold stays at 747, the reading above is wrong. No other work waits for this result.
 
-The [original sale](../docs/STATUS.md#iron-dagger-sale) left Lucan with 786 displayed gold and 747 in the chest. The chest gained one Iron Dagger. The loose shop dagger was still present. This test asks whether the three coins Lucan paid stay gone when merchandise changes.
+The [original sale](../docs/EARLIER.md#iron-dagger-sale) left Lucan with 786 displayed gold and 747 in the chest. The chest gained one Iron Dagger. The loose shop dagger was still present. This test asks whether the three coins Lucan paid stay gone when merchandise changes.
 
-1. Use the [verified copy of Save 4](../docs/STATUS.md#reverse-riverwood-test) alone in `SI_RiverwoodSaleEntry` with both test ESPs off. Load it, step outside the shop, wait 24 hours twice and go straight back inside. Let the entry autosave finish. Quit to desktop without talking to Lucan or handling anything. If there is no autosave, make a new manual save inside before quitting.
+1. Use the [verified copy of Save 4](../docs/EARLIER.md#reverse-riverwood-test) alone in `SI_RiverwoodSaleEntry` with both test ESPs off. Load it, step outside the shop, wait 24 hours twice and go straight back inside. Let the entry autosave finish. Quit to desktop without talking to Lucan or handling anything. If there is no autosave, make a new manual save inside before quitting.
 2. Verify the actual shop entry against Save 4. Stop if the balances, inventory, loose dagger, plugin groups, location or elapsed time fail validation. Keep this visit separate from the old purchase profiles.
 3. Start `SI_RiverwoodSaleControl` with the Control archive and a fresh copy of just the verified entry. Open barter once, read Lucan's gold and plain Iron Dagger count, close without trading, make a new manual save and quit. Repeat in `SI_RiverwoodSaleHold` with the Hold archive and its own identical copy. No further waits.
 
-Use the paths in [the setup commands](../docs/STATUS.md#reverse-riverwood-test). Substitute the actual entry slot and two manual slots for these examples.
+Use the paths in [the setup commands](../docs/EARLIER.md#reverse-riverwood-test). Substitute the actual entry slot and two manual slots for these examples.
 
 ```powershell
 $slot = 'Autosave2'
@@ -62,7 +62,7 @@ Clearing the flag did not preserve the rest of the stock on this visit. [Barter 
 
 ## Prepare privately
 
-Run the [build and entry checks](../docs/STATUS.md#riverwood-respawn-test) from the checkout. The input is the local stock profile. The builder stops on mismatched vendor links, starting coin source, container layout, placement count or timer. It also checks each generated archive independently in the selected load order.
+Run the [build and entry checks](../docs/EARLIER.md#riverwood-respawn-test) from the checkout. The input is the local stock profile. The builder stops on mismatched vendor links, starting coin source, container layout, placement count or timer. It also checks each generated archive independently in the selected load order.
 
 The entry helper reads **only Save 5 and Autosave 2** from the isolated C2 directory. It checks the recorded entry, matching character and plugin groups, 48 to 49 hours of elapsed time, stable decoded inventories and the deleted shop dagger. It stores verified copies under `.local/Riverwood/SI_C2`. It refuses to overwrite prior evidence. The source saves stay untouched. After autosave rotation, use the preserved copies for the trial. Never package or commit saves.
 
@@ -78,7 +78,7 @@ The two visits need no extra 48-hour wait, because each new launch resets the ch
 
 ## Read the outcome
 
-Use the actual isolated endpoint directories, ending in `SI_RiverwoodControl` and `SI_RiverwoodHold`. The first trial used a separate Save 1 in each. The [reproduction commands](../docs/STATUS.md#live-riverwood-comparison) include the directory setup.
+Use the actual isolated endpoint directories, ending in `SI_RiverwoodControl` and `SI_RiverwoodHold`. The first trial used a separate Save 1 in each. The [reproduction commands](../docs/EARLIER.md#live-riverwood-comparison) include the directory setup.
 
 ```powershell
 $entryDir = Join-Path $PWD '.local/Riverwood/SI_C2'

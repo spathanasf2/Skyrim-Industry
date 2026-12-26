@@ -68,14 +68,17 @@ def watcher(scripts, mod):
                   for name in ("site.json", "mine.json"))
     placed = [row for row in site["inside"] if row.get("persistent")] + site["outside"] + land["scenery"]
     ids = {row["name"]: int(row["id"], 16) for row in placed}
+    contents = esp.load(mod[NAME])
+    there = {row.id & 0xFFFFFF for row in contents.records}  # The guards' sentence can be left out
     shop.quest("SITakenOverQuest", esp.Script("SITakenOver", dict(
         Branch=shop.ours(IDS["SIBranchQuest"]), Crew=shop.ours(QUESTS["SICrewQuest"]),
-        Quests=[shop.ours(number) for number in QUESTS.values()], Courier=shop.stock(COURIER), Letter=shop.ours(0x861),
+        Quests=[shop.ours(number) for number in QUESTS.values() if number in there],
+        Courier=shop.stock(COURIER), Letter=shop.ours(0x861),
         Bank=shop.ours(IDS["SIWhiterunBranch"]), Gold=shop.stock(GOLD), GameHour=shop.stock(CLOCK["GameHour"]),
         DaysPassed=shop.stock(CLOCK["GameDaysPassed"]), TimeScale=shop.stock(CLOCK["TimeScale"]),
         Pairs=[ids[name] for name in PAIRS], Numbers=list(ids.values()),
         **{key: [float(row["at"][i]) for row in placed] for i, key in enumerate(("Xs", "Ys", "Zs"))})))
-    return shop.finish(scripts, kinds={**KINDS, COURIER: b"QUST"}, master=esp.load(mod[NAME]))
+    return shop.finish(scripts, kinds={**KINDS, COURIER: b"QUST"}, master=contents)
 
 
 def swap(saves, over, old):
@@ -156,10 +159,10 @@ def looks(rows, start):
 
 def met(log):
     """Yields (what was checked, whether it held, detail)."""
-    rows = journal.rows(log)
+    rows, found = journal.rows(log), journal.told(log, "takeover")
 
     def told(name):
-        return [row[2:] for row in rows if row[:2] == ["takeover", name]]
+        return found.get(name, [])
 
     def words(name):
         return "; ".join(" ".join(row) for row in told(name))
@@ -171,8 +174,10 @@ def met(log):
     people = [str(value) for value in (4, 1, *map(start.day_of, range(4)))]
     yield ("The books know the four of the crew and the crate at the pit", told("people")[1:2] == [people],
            f"{words('people')}. Expected second: {' '.join(people)}")
-    count = len(QUESTS)
-    yield "Everything new has begun by itself", told("quests") == [[str(count)] + ["1"] * count], words("quests")
+    quests = told("quests")
+    count = len(quests[0]) - 1 if quests else 0
+    yield ("Everything new has begun by itself", len(QUESTS) - 1 <= count <= len(QUESTS)
+           and quests == [[str(count)] + ["1"] * count], words("quests"))
     yield ("The gate and the sign of the first release are gone, and the new ones are there",
            told("hidden") == [["4", "1", "1", "0", "0"]] * 2, words("hidden"))
     yield ("Every object stands where this release wants it",

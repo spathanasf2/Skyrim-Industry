@@ -121,11 +121,14 @@ Bool paid
 Bool out = False ; They cannot buy bread and look for food
 Int fed = 0 ; Meals eaten out of their own pockets
 Int undug = 0 ; Mornings without digging since a sword last had its usual price
-Bool felt = False ; Wages have come late since then
+Bool felt = False ; Wages have come late since then,
+Bool wentAstray = False ; and they had left the bank in time, but somebody kept them on the road
+Int helped = 0 ; What the captain has laid on the counter for them since then
+Int swordsBought = 0 ; Swords that visitors have taken from the rack since then
 Int loaded = 0 ; What the porter took at ten,
 Int loadGone = 0 ; and how much was missing at noon since a sword last had its usual price
-Int inn = 0 ; What the innkeeper and the food seller took from the crew last evening
-Int food = 0
+Int inn = 0 ; What the innkeeper took from the crew last evening and still has,
+Int food = 0 ; and what the food seller took
 Int noticeKind = 0
 Int noticeShort = 0
 Int noticeDay = 0
@@ -306,8 +309,8 @@ Bool Function Begin(Float patience)
     Return True
 EndFunction
 
-; Nobody knows whether a save of the first release takes over a list that is new in the plugin.
-; Only the real town has a pit, so only there somebody is missing then.
+; A save of the first release has taken over the list that is new in the plugin when Skyrim was asked. If another one
+; does not, this helps. Only the real town has a pit, so only there somebody is missing then.
 Function FindPeople()
     People = new Actor[4]
     People[0] = Game.GetFormFromFile(0x0C83, "SkyrimIndustry.esp") as Actor
@@ -346,8 +349,9 @@ EndFunction
 
 ; A town that has lived by the rules of the first release goes on in the middle of whatever happens
 ; there, as in adopt() of branch.py. Savings and the smith's larger purse come from the captain. In a
-; quiet town pit, crate and rack hold what they would have held by now, counted as dug. Trouble stays
-; trouble. ran is the last hour that ran. The save may have caught the old script at work, which goes
+; quiet town pit, crate and rack hold what they would have held by now, counted as dug. Whoever has only
+; bought swords there leaves at least eighteen ingots, and less than a day's load means trouble. Trouble
+; stays trouble. ran is the last hour that ran. The save may have caught the old script at work, which goes
 ; on with its old lines and calls these, so everything that touches the books asks for this first.
 Function Migrate(Int ran)
     If version >= Newest
@@ -373,7 +377,7 @@ Function Migrate(Int ran)
     coins = Most(0, Least(200, buyer))
     buyer -= coins
     forge += coins
-    If noticeKind == 0 && backlog == 0 && forgeIron >= Buffer
+    If noticeKind == 0 && backlog == 0 && forgeIron >= 14
         mineIron += 20
         forgeIron += 10
         forgeSword += 8
@@ -522,17 +526,20 @@ Function CountPorter()
     EndIf
 EndFunction
 
-; What lies on the innkeeper's body is out of the books too.
+; What lies on the innkeeper's body is out of the books too. Whatever is missing from her pocket was the town's coin
+; first, but no more than she had of it. That is gone until the crew comes again. If the pocket were filled up tonight,
+; a thief could empty it at every full hour.
 Function CountInnkeeper()
-    Int change = 0
+    Int change = 0 - till
     If Innkeeper.IsDead()
-        change = 0 - till
-        Note("till", change)
         Innkeeper = None
     Else
-        change = Moved(Innkeeper, Gold, tillLeft, "till")
+        change = Innkeeper.GetItemCount(Gold) - tillLeft
         tillLeft += change
+        change = Most(change, 0 - till)
     EndIf
+    Note("till", change)
+    inn += Least(0, change)
     till += change
     town += change
     coinIn += change
@@ -613,12 +620,13 @@ Function Consume(ObjectReference who, Int count)
             who.RemoveItem(kind, some, True)
             count -= some
         EndIf
-        turn += 1 ; This can take a second, and Loaded() has to see that somebody is at work
+        turn += 1
         i += 1
     EndWhile
 EndFunction
 
 Int Function Moved(ObjectReference box, Form item, Int left, String what)
+    turn += 1 ; Pockets can take seconds, here and in Stock(). Loaded() has to see that somebody is at work
     Int change = box.GetItemCount(item) - left
     Note(what, change)
     Return change
@@ -627,6 +635,7 @@ EndFunction
 ; Make a box hold what the books say. Returns what should be there now. A figure below
 ; zero means coin was carried off while it was being paid out. Later income covers it.
 Int Function Stock(ObjectReference box, Form item, Int left, Int booked)
+    turn += 1
     If booked < 0
         booked = 0
     EndIf
@@ -699,6 +708,11 @@ Function Morning()
     If swordAt == 100 && !out ; Whatever was stolen from pit, crate and porter would have shown by now
         undug = 0
         felt = False
+        helped = 0
+        swordsBought = 0
+        If noticeKind == 0
+            wentAstray = False
+        EndIf
         goodsGone = 0
         pitGone = 0
         loadGone = 0
@@ -758,6 +772,7 @@ Function Shift(Int day)
             dueDay = day + 4
             paidDay = day
             rescue = gap
+            helped += gap
             If gap == 0 && swordAt == 100
                 takingsGone = 0 ; The strongbox had enough without it
             EndIf
@@ -773,6 +788,7 @@ Function Shift(Int day)
             noticeKind = 3
             noticeShort = owed - own
             wagesSent = 0
+            wentAstray = True
         Else
             noticeKind = 2
             noticeShort = owed - own + Cushion - vault
@@ -1175,7 +1191,7 @@ EndFunction
 
 ; Brokk takes coin for the wages, whoever's it is, and signs. The mine's account pays it to the giver's.
 ; He signs for no more than one payroll until it has been paid, so whoever steals it back can bring it
-; again, but for nothing. Whoever brings the last of what the clerk has sent earns the fee.
+; again, but for nothing, not even the fee. That goes to whoever brings the last of what the clerk has sent.
 Int Function HandOver(Actor who, Int amount)
     If !Begin(5.0)
         Return -1
@@ -1189,7 +1205,7 @@ Int Function HandOver(Actor who, Int amount)
     EndIf
     Int signed = Least(got, Most(0, Most(Payroll, owed) - signedFor))
     signedFor += signed
-    If wagesSent > 0 && got >= wagesSent
+    If signed > 0 && wagesSent > 0 && got >= wagesSent
         signed += Fee
     EndIf
     Int lent = Most(0, signed - mineClaim)
@@ -1214,7 +1230,7 @@ Int Function FirstVisit()
         Return -1
     EndIf
     Int due = 0
-    If customer == 0
+    If customer == 0 && noticeKind == 0 ; While the crew waits for its wages, every coin that comes is for them
         due = Fetch(Least(Family, vault - WagesLacking))
     EndIf
     If due > 0
@@ -1316,6 +1332,7 @@ Int Function BuySword(Actor who)
         Return 0
     EndIf
     forgeSword -= 1
+    swordsBought += 1
     swordIn -= 1
     forge += price
     coinIn += price
@@ -1338,6 +1355,7 @@ Int Function BuyOnAccount(Actor who)
     Book(5, -price)
     playerClaim -= price
     forgeSword -= 1
+    swordsBought += 1
     swordIn -= 1
     forge += price
     Note("buy_on_account", price)
@@ -1354,6 +1372,7 @@ Int Function SoldOver(ObjectReference chest, Int count, Int coin)
     EndIf
     Int got = Pull(chest, Gold, coin, True)
     forgeSword -= count
+    swordsBought += count
     swordIn -= count
     forge += got
     coinIn += got
@@ -1505,6 +1524,12 @@ Int Property HungryDays Hidden
     EndFunction
 EndProperty
 
+Int Property HandsLeft Hidden
+    Int Function Get()
+        Return hands
+    EndFunction
+EndProperty
+
 ; Mornings on which nobody dug since a sword last had its usual price, whatever the reason.
 Int Property IdleDays Hidden
     Int Function Get()
@@ -1512,13 +1537,7 @@ Int Property IdleDays Hidden
     EndFunction
 EndProperty
 
-Int Property HandsLeft Hidden
-    Int Function Get()
-        Return hands
-    EndFunction
-EndProperty
-
-; What the innkeeper took from the miners last evening, the load of today's noon, and iron at the pit.
+; What the innkeeper still has of the miners' coin of last evening, the load of today's noon, and iron at the pit.
 Int Property InnTakings Hidden
     Int Function Get()
         Return inn
@@ -1531,16 +1550,16 @@ Int Property LastLoad Hidden
     EndFunction
 EndProperty
 
+Int Property PitIron Hidden
+    Int Function Get()
+        Return Most(0, mineIron)
+    EndFunction
+EndProperty
+
 ; Ingots that the porter had at ten and no longer at noon.
 Int Property MissingLoad Hidden
     Int Function Get()
         Return loadGone
-    EndFunction
-EndProperty
-
-Int Property PitIron Hidden
-    Int Function Get()
-        Return Most(0, mineIron)
     EndFunction
 EndProperty
 
@@ -1666,6 +1685,27 @@ EndProperty
 Int Property CaptainPaid Hidden
     Int Function Get()
         Return rescue
+    EndFunction
+EndProperty
+
+; The same for as long as people still feel the strike.
+Int Property CaptainHelped Hidden
+    Int Function Get()
+        Return helped
+    EndFunction
+EndProperty
+
+; Whether the wages of this strike were kept by whoever should have brought them.
+Bool Property Strayed Hidden
+    Bool Function Get()
+        Return wentAstray
+    EndFunction
+EndProperty
+
+; Swords that visitors have bought from the rack since one last had its usual price.
+Int Property Bought Hidden
+    Int Function Get()
+        Return swordsBought
     EndFunction
 EndProperty
 

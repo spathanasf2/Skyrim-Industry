@@ -36,9 +36,8 @@ MiscObject Property Mark Auto
 playable. The keyword VendorNoSale is not enough, because the stock perk Merchant ignores it.}
 Perk Property Prices Auto
 {What a smith pays while iron is dear.}
-GlobalVariable Property SwordsAt Auto
-{Percent of a quiet day's price, for conditions in perks and talks.}
 GlobalVariable Property IronAt Auto
+{Iron in percent of a quiet day's price, for the conditions of that perk.}
 ObjectReference[] Property Racks Auto
 {Stock weapons that hang on the walls of a shop and are for sale there. They go one after the other.}
 Cell Property RackRoom Auto
@@ -85,11 +84,11 @@ EndEvent
 ; Every three hours. The prices of the day come from the books alone.
 Function NewDay()
     RegisterForSingleUpdateGameTime(3.0)
+    Branch.Refresh() ; After a long wait the town may have to catch up first, or an old price would be written down
     WriteDown()
     If !hidden
         hidden = new Bool[16]
     EndIf
-    SwordsAt.SetValue(swordDays[lastDay % 16])
     IronAt.SetValue(ironDays[lastDay % 16])
     Actor player = Game.GetPlayer()
     If !player.HasPerk(Prices)

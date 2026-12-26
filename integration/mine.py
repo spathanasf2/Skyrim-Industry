@@ -15,7 +15,6 @@ from records import iter_records
 # What branch_plugin.stock() reads for it. The land has no name here but its number
 WANTED = {"PickaxeWallOfTheGame": (0x0E2BC7, b"FURN"), "ShaftDoorOfTheGame": (0x037CFE, b"DOOR"),
           "00003C": (0x00003C, b"WRLD"), "000D74": (0x000D74, b"CELL")}
-SCRIPTS = ("SISheet",)
 IDS = {"SIPickaxeWall": "E50", "SIPitStore": "E51", "SIShaftDoor": "892"}
 BOX, NOT_THROUGH = "000021", 49  # An invisible shape, and the layer of those that people walk around
 

@@ -94,11 +94,13 @@ class PlanTests(unittest.TestCase):
         rows = list(zip(*(given[name] for name in ("Owners", "Plans", "Places", "Reaches")), strict=True))
         packages = {row["placed"]["name"]: row["packages"] for row in PLAN["people"]}
         self.assertEqual([row[:2] for row in rows], [
-            (i, raw(package)) for i, name in enumerate((*CREW, "Ketil")) for package in packages[name]])
+            (i, raw(package)) for i, name in (*enumerate((*CREW, "Ketil")), (6, "Sigga"))
+            for package in packages[name]])
         for who, package, mark, reach in (
                 (0, "SIPackBed", "BerthBrokk", 700), (1, "SIPackDig", "PitSpotA", 700),
                 (1, "SIPackHunt", "HuntLook2", 2300), (2, "SIPackDig", "PitSpotB", 700),
-                (3, "SIPackBeg", "BegSeat", 700), (4, "SIPackInn", "0DDDC9", 1500)):
+                (3, "SIPackBeg", "BegSeat", 700), (4, "SIPackInn", "0DDDC9", 1500), (6, "SIPackInn", "0DDDC9", 1500),
+                (6, "SIPackBench", "BenchSpot", 700)):
             self.assertIn((who, raw(package), raw(mark), reach), rows)
 
     def test_quest_holds_whoever_carries_coin_or_iron(self):
@@ -335,7 +337,7 @@ class StoryTests(unittest.TestCase):
         """Everybody does what DAYS wants and is there an hour later, even if nobody walks a step while no one looks."""
         story, found = robbed().copy(unseen=0), []
         for day, hour in story.looks(24 * 16):
-            found += story.faults((*CREW, "Ketil"))
+            found += story.faults((*CREW, "Ketil", "Sigga"))
             states = ROBBERY[max(first for first in ROBBERY if first <= day)]
             if hour == 12:
                 self.assertEqual(tuple(story.told(name)[0] for name in CREW), states, f"day {day}")

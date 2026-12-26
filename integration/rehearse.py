@@ -45,8 +45,6 @@ from records import DELETED, headers, iter_records
 
 BUILD = Path(__file__).resolve().parents[1] / "build" / "rehearsal"
 WEIGHTS = {0x05ACE4: 1, 0x012EB7: 9}  # An iron ingot and an iron sword
-# The probe asks for more than there is and makes mistakes on purpose, to see what the game does
-OPTIONS = {"probe": dict(clamp=True, careless=("SIProbe.Arithmetic",))}
 SIMPLE = {b"CONT": Container, b"ACTI": Activator, b"DOOR": Door, b"MISC": MiscObject, b"WEAP": Weapon, **CARRIED,
           b"GLOB": GlobalVariable, b"CELL": Cell, b"WRLD": WorldSpace, b"KYWD": Keyword, b"FLST": FormList,
           b"FACT": Faction, b"REFR": ObjectReference, b"ACHR": Actor, b"NPC_": ActorBase, b"PACK": Package,
@@ -476,7 +474,7 @@ def play(name, **options):
 
     def run(spec):
         made = world(spec.files, scripts, installed_game() / "Data" / "Skyrim.esm",
-                     **{**OPTIONS.get(name, {}), **test.simulated, **options})
+                     **{**test.simulated, **options})
         if test.prepare:
             test.prepare(made)
         game = made.game

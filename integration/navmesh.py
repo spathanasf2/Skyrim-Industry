@@ -21,7 +21,7 @@ import struct
 VERSION = 12  # Of every map, and of the NAVI record
 CELL, DOOR = 0xA5E9A03C, 0xE48B73F3  # Checksums of the class names PathingCell and PathingDoor
 # Flags of a triangle. The bits 1, 2 and 4 say that an edge leads to another map
-FOUND, DOORWAY, WATER, PREFERRED = 0x800, 0x400, 0x200, 0x40
+FOUND, DOORWAY, PREFERRED = 0x800, 0x400, 0x40
 KNOWN_FLAGS, KNOWN_COVER = 0x1F47, 0x4FFF
 NAVI = 0x012FB4  # The one NAVI record. The game adds the entries of every plugin together
 ISLAND = 0x20

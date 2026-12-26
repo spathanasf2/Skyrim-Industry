@@ -37,11 +37,21 @@ GlobalVariable Property Dear Auto
 GlobalVariable Property Again Auto
 {They dig again, and a sword still costs more than it should: 1 wages were late, 2 pockets were robbed.}
 GlobalVariable Property Gone Auto
-{Coin missing from the strongbox.}
+{Coin missing from the strongbox, as long as somebody feels it. The books of the bank never forget it.}
 GlobalVariable Property Short Auto
 {What the strongbox lacks for wages that are late. Below zero it holds more than enough.}
 GlobalVariable Property Shelf Auto
 {Miners' pickaxes at the general store.}
+GlobalVariable Property Witnessed Auto
+{1 after somebody saw who took coin out of the strongbox.}
+
+; What the player has heard. His sentences tell no more than that, or the list would name the cause before anybody does
+GlobalVariable Property Heard Auto
+{Where the miners' wages were all that time: 1 it went wrong at the bank, 2 the clerk knows.}
+GlobalVariable Property HeardShort Auto
+{1 if he has asked the clerk why the wages are late.}
+GlobalVariable Property HeardShelf Auto
+{1 if he knows of the pickaxe at the general store.}
 
 ; The pages, which texts.py has with their words. First Solveig's
 Message Property OfferPage Auto
@@ -52,6 +62,8 @@ Message Property LowPage Auto
 Message Property AlonePage Auto
 Message Property KeepPage Auto
 Message Property GonePage Auto
+Message Property SeenPage Auto
+Message Property ReturnedPage Auto
 Message Property TakingsPage Auto
 Message Property LittlePage Auto
 Message Property HousePage Auto
@@ -65,10 +77,13 @@ Message Property LostPage Auto
 Message Property LatePage Auto
 Message Property StrikePage Auto
 Message Property PartPage Auto
+Message Property EnoughPage Auto
 Message Property BackPage Auto
+Message Property CaptainPaidPage Auto
 Message Property NamePage Auto
 ; The three miners
 Message Property MinerPage Auto
+Message Property ArmsPage Auto
 Message Property SoldPage Auto
 Message Property RobbedPage Auto
 Message Property LeftPage Auto
@@ -123,6 +138,10 @@ Bool Function Refresh()
         Return False
     EndIf
     Bool signs = !Brokk.IsDead()
+    Int gap = 0 ; Nothing is short while somebody carries them or Brokk has them
+    If Branch.Notice != 0 && Branch.WagesOnTheRoad == 0 && Branch.OwedWages > Branch.Pouched
+        gap = Branch.OwedWages - Branch.Pouched + Branch.Cushion - Branch.VaultCoin
+    EndIf
     Int where = 0
     If signs && Branch.WagesOnTheRoad > 0
         where = 1
@@ -132,17 +151,18 @@ Bool Function Refresh()
         where = 5
     ElseIf Branch.WagesLacking == 0
         where = 2
-    ElseIf Branch.VaultCoin < Branch.WagesLacking
+    ElseIf Branch.VaultCoin < Branch.WagesLacking || gap > 0 ; She pays nobody else what she cannot pay the crew
         where = 4
-    EndIf
-    Int gap = 0 ; Nothing is short while somebody carries them or Brokk has them
-    If Branch.Notice != 0 && Branch.WagesOnTheRoad == 0 && Branch.OwedWages > Branch.Pouched
-        gap = Branch.OwedWages - Branch.Pouched + Branch.Cushion - Branch.VaultCoin
     EndIf
     Int bad = 0 ; Wages that come late to a crew which goes on digging change nothing for anybody else
     If Branch.CrewState == 0 && Branch.IdleDays > 0 && Branch.SwordPrice > 100
         bad = 2 - (Branch.Recovering as Int)
     EndIf
+    Int lost = 0
+    If bad > 0 || gap > 0 || where == 4 || Branch.SwordPrice > 100
+        lost = Branch.MissingCoin
+    EndIf
+    Int shelved = Branch.Merchant.GetItemCount(Tools) ; What he has now. The books see it at the next full hour
     Tell(Strike, (Branch.CrewState != 0) as Int)
     Tell(Out, (Branch.CrewState == 2) as Int)
     Tell(WagesAt, where)
@@ -151,10 +171,41 @@ Bool Function Refresh()
     Tell(Late, Branch.Overdue)
     Tell(Dear, Branch.SwordPrice)
     Tell(Again, bad)
-    Tell(Gone, Branch.MissingCoin)
+    Tell(Gone, lost)
     Tell(Short, gap)
-    Tell(Shelf, Branch.Merchant.GetItemCount(Tools)) ; What he has now. The books see it at the next full hour
+    Tell(Shelf, shelved)
+    If bad != 1 ; What he has heard of old troubles tells nothing about the next ones
+        Heard.SetValueInt(0)
+    EndIf
+    If gap <= 0
+        HeardShort.SetValueInt(0)
+    EndIf
+    If shelved == 0
+        HeardShelf.SetValueInt(0)
+    EndIf
     Return True
+EndFunction
+
+; --- What he hears. These run while the answer begins, because the next list of his sentences is made before it ends.
+
+; From a miner or a smith, once they dig again. An answer about other troubles tells nothing of the bank.
+Function HearOfBank()
+    If Again.GetValueInt() == 1 && Heard.GetValueInt() == 0
+        Heard.SetValueInt(1)
+    EndIf
+EndFunction
+
+; From Brokk.
+Function HearOfClerk()
+    Heard.SetValueInt(2)
+EndFunction
+
+Function HearOfShort()
+    HeardShort.SetValueInt(1)
+EndFunction
+
+Function HearOfShelf()
+    HeardShelf.SetValueInt(1)
 EndFunction
 
 ; A sentence shows the quest's own copy of a figure, which has to be renewed.
@@ -217,8 +268,12 @@ Function AskLittle()
     Bool stolen = Branch.MissingPit > 0 || Branch.MissingLoad > 0
     If Branch.Owing > 0
         OwedPage.Show(Branch.Owing)
+    ElseIf Branch.MissingCoin > 0 && Witnessed.GetValueInt() == 1
+        SeenPage.Show(Branch.MissingCoin)
     ElseIf Branch.MissingCoin > 0
         GonePage.Show(Branch.MissingCoin)
+    ElseIf Branch.MissingTakings == 0 && waited && Branch.Strayed
+        ReturnedPage.Show()
     ElseIf Branch.MissingTakings > 0 || (waited && (stolen || Branch.TakenHome <= Branch.Family))
         TakingsPage.Show()
     ElseIf Branch.TakenHome > 0
@@ -238,7 +293,11 @@ Function Repay()
 EndFunction
 
 Function Rescue()
+    Int account = Branch.PlayerAccount
     Counter.Deposit(Game.GetPlayer(), Short.GetValueInt())
+    If Branch.PlayerAccount > account
+        Debug.Notification("Solveig writes it down. It stands on your account at the Gildergate.")
+    EndIf
     Refresh()
 EndFunction
 
@@ -253,7 +312,7 @@ Function AskForeman()
         FullPage.Show(Branch.DaysToPayroll)
     ElseIf Branch.Notice == 0
         WaitsPage.Show(Branch.Pouched, Branch.DaysToPayroll)
-    ElseIf Branch.Owing > 0
+    ElseIf Branch.Owing > 0 && Branch.WagesOnTheRoad == 0
         LostPage.Show(Branch.DaysLost, Branch.OwedWages, Branch.Pouched)
     ElseIf Branch.CrewState == 1
         LatePage.Show(Branch.DaysLost)
@@ -265,7 +324,11 @@ EndFunction
 ; What went wrong up at the bank, once they dig again.
 Function AskWrong()
     Complain()
-    BackPage.Show(Branch.DaysLost)
+    If Branch.CaptainHelped > 0
+        CaptainPaidPage.Show(Branch.DaysLost, Branch.CaptainHelped)
+    Else
+        BackPage.Show(Branch.DaysLost)
+    EndIf
 EndFunction
 
 ; What somebody has stolen from the mine itself comes before anything else that he has to say.
@@ -290,16 +353,26 @@ Function GiveHalf()
     Give(300)
 EndFunction
 
+; All that the bank gave him. Since eight on payday that is less than Brokk needs.
+Function GiveOwed()
+    Give(Owing.GetValueInt())
+EndFunction
+
 Function Give(Int amount)
+    Bool owes = Branch.Owing > 0
     Int result = Story.Hand(amount)
     If result < 0
         Debug.Notification("Brokk is busy. Try again in a moment.")
     ElseIf result == 0
         Debug.Notification("You do not carry that much coin.")
+    ElseIf result == 1 && owes && Branch.Owing == 0
+        EnoughPage.Show(Branch.Pouched, Branch.WagesLacking)
     ElseIf result == 1
         PartPage.Show(Branch.Pouched, Branch.WagesLacking)
     ElseIf result == 3
         Debug.Notification("Brokk signs. Thirty septims are on your account at the Gildergate.")
+    ElseIf result == 4
+        Debug.Notification("Brokk has signed for these wages before. He doesn't sign twice.")
     Else
         Debug.Notification("Brokk signs. The Gildergate has credited your account.")
     EndIf
@@ -309,7 +382,8 @@ EndFunction
 ; --- The miners
 
 Function AskMiner(Actor who)
-    If Branch.DayOf(Branch.People.Find(who)) == 3
+    Int does = Branch.DayOf(Branch.People.Find(who))
+    If does == 3
         LeftPage.Show()
     ElseIf Branch.CrewState != 2 && Again.GetValueInt() == 2
         RobbedBackPage.Show()
@@ -319,6 +393,8 @@ Function AskMiner(Actor who)
         RobbedPage.Show()
     ElseIf who == Hallbera && who.GetItemCount(Tools) == 0
         SoldPage.Show()
+    ElseIf does == 1 ; The first hungry day
+        ArmsPage.Show(Branch.DaysLost)
     Else
         MinerPage.Show(Branch.DaysLost)
     EndIf
@@ -390,15 +466,18 @@ Function AskRunner()
     RunnerPage.Show()
 EndFunction
 
-; Husband and wife say the same. While somebody digs, an empty crate or rack has its cause in the smithy itself.
+; Husband and wife say the same. While somebody digs, an empty crate or rack has its cause in the smithy itself. Swords
+; that visitors have bought count until the price is the usual one again, also when the rack is full. One alone makes
+; no sword dear.
 Function AskSmith()
+    Bool stolen = Branch.MissingPit > 0 || Branch.MissingLoad > 0
     If Branch.SwordPrice < 115
         QuietSmithPage.Show(Branch.SwordStock)
     ElseIf Again.GetValueInt() > 0
         SmithBackPage.Show()
     ElseIf Branch.CrewState != 2 && Branch.MissingGoods > 0
         CratePage.Show(Branch.MissingGoods)
-    ElseIf Branch.CrewState == 0 && Branch.IronStock >= Branch.Buffer && Branch.SwordStock < Branch.Rack
+    ElseIf Branch.CrewState == 0 && Branch.IronStock >= Branch.Buffer && Branch.Bought > 1 && !stolen
         RackPage.Show()
     Else
         SmithPage.Show(Branch.IronStock)

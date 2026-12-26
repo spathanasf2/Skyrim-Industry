@@ -108,14 +108,20 @@ EndFunction
 ; Half past one. Solveig sleeps upstairs, and Skarde walks his round alone.
 Function Night()
     Until(1, 1.5)
+    Utility.Wait(8.0) ; Or she is still on her way through the hall. While nobody is there she is upstairs at once
     player.MoveTo(Bed, 126.0, -300.0, 2.0)
     player.SetAngle(0.0, 0.0, 328.0)
     player.StartSneaking()
     Float since = Utility.GetCurrentRealTime()
-    While Solveig.GetSleepState() != 3 && Utility.GetCurrentRealTime() - since < 40.0
-        Utility.Wait(1.0)
+    Int asleep = 0 ; 2 she lies down, 3 she sleeps. Whoever notices somebody beside the bed gets up again, which is 4
+    While asleep < 3 && Utility.GetCurrentRealTime() - since < 40.0
+        Int now = Solveig.GetSleepState()
+        If now > 1
+            asleep = now
+        EndIf
+        Utility.Wait(0.5)
     EndWhile
-    String row = Solveig.GetSleepState() + "," + (Utility.GetCurrentRealTime() - since)
+    String row = asleep + "," + (Utility.GetCurrentRealTime() - since)
     Say("heist,sleeps," + row + "," + Where(Solveig))
     Picture("Solveig upstairs")
     ; In the strongroom, as if he had picked the lock and shut the gate behind him
@@ -160,9 +166,10 @@ Function Fine()
     Say("heist,caught," + row + "," + Skarde.GetDistance(player))
     Picture("the guard stops the thief")
     Int held = player.GetItemCount(Gold)
+    Int asked = Hold.GetCrimeGold() ; For the thefts, and perhaps for having stayed after closing time as well
     Hold.PlayerPayCrimeGold(True, False)
     Utility.WaitMenuMode(1.0)
-    Say("heist,fine," + (held - player.GetItemCount(Gold)) + "," + Hold.GetCrimeGold())
+    Say("heist,fine," + (held - player.GetItemCount(Gold)) + "," + Hold.GetCrimeGold() + "," + asked)
     player.MoveTo(Away) ; Ends his speech. The coin comes back wherever the thief is
     Utility.WaitMenuMode(10.0)
     Back("fine", own, stolen)

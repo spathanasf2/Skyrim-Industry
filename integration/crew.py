@@ -17,13 +17,13 @@ from integration.esp import ANYHOW, Alias, numbers, text
 
 PICKAXE, BOW = "0E3C16", "013985"
 WANTED = {"PickaxeOfTheGame": (int(PICKAXE, 16), b"WEAP")}  # What branch_plugin.stock() has to read for this
-SCRIPTS = ("SICrew", "SIPlace")
 IDS = {"SICrewFaction": "1101", "SICrewFood": "1102", "SIHallberasPickaxe": "1103", "SICrewQuest": "1104",
        "SICrewTools": "1106"}
 # In the order of SICrew.People. The first four, in the order of SIBranch.People, are told what to do and have a
-# bedroll. The first five can be put in their places
+# bedroll. The first five carry coin or iron. Clerk and guard never leave the bank, so they find their places alone
 CREW = ("SIBrokk", "SIAsgrim", "SIFlavian", "SIHallbera", "SIKetil", "SIClerk", "SISigga", "SISkarde")
-TOLD, PLACED = 4, 5
+TOLD, CARRIERS = 4, 5
+PLACED = (*CREW[:CARRIERS], "SISigga")
 
 
 class Crew:
@@ -58,7 +58,7 @@ class Crew:
         people = {row["name"]: row for row in self.plan["people"]}
         if set(CREW) - people.keys():
             raise ValueError(f"nobody is called {', '.join(sorted(set(CREW) - people.keys()))}")
-        rows = [(i, *lead) for i, name in enumerate(CREW[:PLACED]) for lead in self.leads(people[name])]
+        rows = [(CREW.index(name), *lead) for name in PLACED for lead in self.leads(people[name])]
         owners, plans, places, reaches = map(list, zip(*rows))
         idle = self.plan["where"].keys() - set(plans)
         if idle:
@@ -69,7 +69,7 @@ class Crew:
                                      Owners=owners, Plans=plans, Places=places, Reaches=reaches)
         # A body and what lies on it vanish after a day unless an alias holds it. SITalk's aliases hold the other three
         self.plugin.quest(int(IDS["SICrewQuest"], 16), "SICrewQuest", start=True, once=True, scripts=[script], aliases=[
-            Alias(i, name, self.raw(name), (), ANYHOW) for i, name in enumerate(names[:PLACED])])
+            Alias(i, name, self.raw(name), (), ANYHOW) for i, name in enumerate(names[:CARRIERS])])
 
     def leads(self, person):
         """Where somebody belongs, as (package, mark, how far from it is still there) for each of his packages.

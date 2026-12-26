@@ -2,7 +2,7 @@
 
 A bank in Whiterun, a mine below the city walls and the smithy between them. They share one supply of real coin and real iron. Keep your savings there, work for them, trade with them or rob them. What you do has consequences. Some take a week to arrive, and nobody announces them.
 
-**Status** · This is the second release. Skyrim has run most of its parts, each by itself. All of them together have only been played offline so far. [STATUS.md](STATUS.md) has the evidence.
+**Status** · This is the second release. Skyrim has run all of it, and what went wrong there has been repaired and played offline since. [STATUS.md](STATUS.md) has the evidence.
 
 **This page has two parts.** The first says what you can do and gives nothing else away. [The second](#for-developers) explains how the town works, day by day. Leave it for later if you want to find out for yourself.
 
@@ -85,7 +85,7 @@ Save, close Skyrim and run the same command again, or build the zip again and le
 
 ### Remove
 
-Best remove the mod while an iron sword costs its usual price at Warmaiden's. Ulfberth then has nothing to complain about.
+Best remove the mod while an iron sword costs its usual price at Warmaiden's. Ulfberth then has nothing to complain about. If the courier has not found you yet, wait for him or look in at the bank once. Else he comes later with empty hands.
 
 1. Withdraw your coin, leave the bank, walk a few streets away and save. Close Skyrim.
 2. Take the mod out:
@@ -117,7 +117,7 @@ The build also writes `build/branch/SIHeavyCoin.zip`. It gives every coin a weig
 
 **This part gives everything away.**
 
-[branch.py](../branch.py) holds the rules, and [SIBranch.psc](../integration/scripts/SIBranch.psc) repeats them with the same names in the same order. Change both together. [branch_one.py](../branch_one.py) keeps the rules of the first release, because its saves have to go on. [The Skyrim side](../integration/README.md) explains everything else.
+[branch.py](../branch.py) holds the rules, and [SIBranch.psc](../integration/scripts/SIBranch.psc) repeats those of the day with the same names in the same order. Business with the player stands behind them there. Change both together. [branch_one.py](../branch_one.py) keeps the rules of the first release, because its saves have to go on. [The Skyrim side](../integration/README.md) explains everything else.
 
 ```powershell
 python -B branch.py 1370 --days 30
@@ -169,7 +169,7 @@ One visitor takes all 1,370 coins on the evening before the first payday, and no
 | 1 | 100% | 78 | 10 | 0 | 0 | Brokk stands at Solveig's counter from eight to eleven and leaves with nothing. The others dig. In the evening the corner of the inn is empty. |
 | 4 | 100% | 78 | 10 | 0 | 0 | The savings are gone. Nobody digs. The three stand before the smithy with crossed arms. |
 | 5 | 125% | 102 | 10 | 0 | 0 | Asgrim hunts on the plain, and Flavian works in the fields. Hallbera's pickaxe is for sale at Belethor's. |
-| 7 | 190% | 155 | 10 | 0 | 0 | Flavian has left. Hallbera begs at the foot of the bank's stairs. In the smithy weapons are missing from the wall. |
+| 7 | 190% | 155 | 10 | 0 | 0 | Flavian has left. Hallbera begs at the foot of the Bannered Mare's steps. In the smithy weapons are missing from the wall. |
 | 10 | 320% | 233 | 5 | 0 | 0 | The smith has no iron, and no trader has a sword. Asgrim has left. |
 | 12 | 405% | 311 | 2 | 7 | 0 | The guards complain about their old blades. |
 | 14 | 475% | 388 | 2 | 17 | 174 | The captain, who needs swords, has added 700 to the wages. Hallbera is back. She and Brokk sit in the inn. |
@@ -184,6 +184,8 @@ One visitor takes all 1,370 coins on the evening before the first payday, and no
 The Skyforge follows one day later, Belethor and the Drunken Huntsman two. Of other iron goods the merchants have fewer, at the usual price.
 
 **No page names a cause that its speaker cannot know.** Each person knows one link of the chain and points at the next: the smith at the porter, the miners at Brokk, Brokk at the bank, Solveig at the coin that is missing. So whoever asks around finds the cause on every day on which a sword is dear.
+
+**The player's own sentences tell no more than he has heard.** What went wrong at the bank he can ask Brokk only after a miner or a smith has sent him there, and Solveig only after Brokk. He can offer the missing coin once she has told him that it is missing, and buy the pickaxe once Belethor has mentioned it. Nobody looks hungry who still has bread money.
 
 **People forget what has done no harm.** What somebody stole from the pit, the smith's crate or the porter is over once a sword has its usual price in the morning, and what he took from the cash box once a payday has gone well without it. Else an old theft would explain a new shortage. The bank never forgets.
 
@@ -229,9 +231,10 @@ Whoever brings the captain every late sword sells him 36 for 5,400 coins.
 
 - **Coin and iron add up.** The whole town owns 10,200 coins at the start. What a visitor takes or brings is counted separately. Each evening the Jarl's steward replaces up to 25 coins of what visitors have carried off, and never more than that.
 - **The books give way.** The boxes and the pockets of the crew hold real things. They are counted before anything else happens. So a thief, a companion or another mod can move things at any time without creating or losing a coin.
-- **Nothing is final.** Every town came back in 1,200 simulated years with robbers, murderers and traders of all kinds.
+- **Nothing is final.** Every town came back in [thousands of simulated years](STATUS.md#simulated) with robbers, murderers and traders of all kinds.
 - **Nobody can milk it.** Today's trade changes only tomorrow's price. The window never asks less than 1.05 times the value and never pays more than the value. The smith buys iron from strangers only while wages are late or nobody digs, only while he has fewer than 20 ingots, and for 25 at most.
 - **The bank pays the player last.** It owns 1,000 coins itself. What is stolen beyond that is held back from his account until the mine's profit has made up for it. So stealing one's own deposit gains no more than these 1,000 at once.
+- **What is gone tonight stays gone tonight.** Nobody fills up a pocket or a box out of thin air before the next honest coin comes in. Hulda's pocket holds what the crew spent last evening, and whoever empties it finds nothing more there until the next supper. The thirty septims for carrying wages are paid once for the same coin.
 - **What the player has improved stays his.** Nothing of his is taken or changed unless he hands it over.
 
 ## What it leaves out

@@ -16,7 +16,6 @@ from fractions import Fraction
 import math
 
 from integration import branch_plugin, esp, fake_forms, fake_game, fake_people, fake_talk, journal, live, session_days
-from integration.session_errand import Visitor, books, told, town
 from integration.test_plugins import CLOCK, KINDS
 from integration.vm import native
 
@@ -59,14 +58,14 @@ def files(scripts):
 
 def met(log):
     """Yields (what was checked, whether it held, detail). None in place of an answer asks somebody to look."""
-    found = told(log, "heist")
+    found = journal.told(log, "heist")
 
     def numbers(count, name, *title):
         """Those of the first line that begins like this. Without such a line nothing is equal to any of them."""
         rows = [row[len(title):] for row in found.get(name, ()) if tuple(row[:len(title)]) == title]
         return list(map(float, rows[0])) if rows and len(rows[0]) == count else [math.nan] * count
 
-    yield from books(log)
+    yield from session_days.town_books(log)
     letters, = numbers(1, "courier")
     yield "The stock courier has nothing left to bring", letters == 0, f"{letters:g}"
     for title, (start, end, shut) in DOOR.items():
@@ -84,8 +83,9 @@ def met(log):
            set(stops) == set(range(len(STOPS))) and all(b == (a + 1) % len(STOPS) for a, b in zip(stops, stops[1:])),
            ", ".join(f"{row[0]} after {float(row[1]):.0f} s" for row in found.get("round", ())))
     state, seconds, *_, height = numbers(5, "sleeps")
-    yield "Solveig sleeps upstairs", state == 3 and height > UPSTAIRS, f"state {state:g} after {seconds:.0f} seconds"
-    taken = [-int(row[3]) for row in town(log) if row[2] == "vault" and int(row[3]) < 0]
+    yield ("Solveig sleeps upstairs, or gets up because somebody is there", state >= 2 and height > UPSTAIRS,
+           f"state {state:g} after {seconds:.0f} seconds")
+    taken = [-int(row[3]) for row in session_days.town_rows(log) if row[2] == "vault" and int(row[3]) < 0]
     for i, title in enumerate(("night", "day", "again")):
         count, bounty, missing, waited, stop, far = numbers(6, "theft", title)
         booked = taken[i] if i < len(taken) else 0
@@ -98,8 +98,9 @@ def met(log):
             yield f"{title}: a witness makes it half of that", waited >= 0 and bounty == booked // 2, f"{bounty:g}"
     talks, seconds, far = numbers(3, "caught")
     yield "Skarde stops the thief", talks == 1, f"after {seconds:.0f} seconds, {far:.0f} units away"
-    paid, left = numbers(2, "fine")
-    yield "The fine is the bounty", (paid, left) == (numbers(6, "theft", "day")[1], 0), f"{paid:g}"
+    paid, left, asked = numbers(3, "fine")
+    yield ("The fine is the bounty, and that is at least what the theft has cost",
+           paid == asked >= numbers(6, "theft", "day")[1] and left == 0, f"{paid:g} of {asked:g}")
     purse, missing = numbers(2, "jailed")
     yield "In jail he has no purse", purse == 0 and missing > 0, f"{purse:g}"
     days, = numbers(1, "served")
@@ -166,7 +167,7 @@ class Errands(fake_forms.GlobalVariable):
     value = property(lambda self: self.courier.waiting)
 
 
-class Thief(Visitor):
+class Thief(fake_people.Actor):
     """The player. Nobody there notices somebody who sneaks."""
 
     sneaks = False

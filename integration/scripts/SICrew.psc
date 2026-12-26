@@ -10,8 +10,8 @@ seconds.}
 SIBranch Property Branch Auto
 Actor[] Property People Auto
 {The foreman, the hunter, the one who looks for work in the field, and the one who sells her pickaxe. SIBranch has these
-four in the same order, and they are told what to do. Behind them come the porter, who is only put in his place, and the
-clerk, the runner and the guard, who find theirs alone.}
+four in the same order, and they are told what to do. Behind them come the porter, the clerk, the runner and the guard.
+Porter and runner are only put in their places. The other two never leave the bank and find theirs alone.}
 ObjectReference[] Property Berths Auto
 {A mark beside each bedroll, in the same order. The bedroll is there as long as its mark is.}
 Weapon Property Bow Auto

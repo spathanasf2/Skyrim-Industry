@@ -55,6 +55,20 @@ def report(claims):
     return failed
 
 
+def told(log, who):
+    """What a session's own script has written, {first word: [the words after it, line by line]}, in lower case."""
+    found = {}
+    for row in rows(log):
+        if row[0] == who and len(row) > 1:
+            found.setdefault(row[1], []).append(row[2:])
+    return found
+
+
+def figures(log, who):
+    """The same, if all those words are numbers."""
+    return {name: [[float(value) for value in row] for row in lines] for name, lines in told(log, who).items()}
+
+
 def lives(log):
     """Split a log where the game goes on from its save. The second part is None if it never does."""
     after = [i for i, row in enumerate(log) if row[:2] == ["battery", "after"]]

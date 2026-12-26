@@ -12,7 +12,7 @@ import unittest
 
 import branch
 from branch_one import COIN
-from integration import takeover
+from integration import takeover, texts
 from integration.branch_plugin import SITE as REAL
 from integration.esp import Alias, Form, Plugin, Script, bounds, model, numbers
 from integration.fake_people import DISTURBANCES
@@ -204,8 +204,9 @@ class FirstReleaseTests(unittest.TestCase):
         if vault.items.get(game.gold):
             game.move(game.gold, vault.items[game.gold], vault, game.player)
 
-    def going_on(self, world, saved, listed=True):
-        """The town of this save with the scripts of today, as soon as its books have the new shape.
+    def going_on(self, world, saved, listed=True, presses=()):
+        """The town of this save with the scripts of today, as soon as its books have the new shape. The player presses
+        these buttons in the pages that open.
 
         That can be in the middle of what the old script was doing. The reference goes on from the books of that moment.
         """
@@ -213,6 +214,7 @@ class FirstReleaseTests(unittest.TestCase):
         if not listed:  # A save may not take over a list that is new in the plugin
             new.game.instance(new.game.find("SIBranchQuest"), "SIBranch")["People"] = None
         game = takeover.take_over(world, saved, new).load()
+        game.choices[:] = presses
         town = small_town.Town.found_in(game, site=self.site)
         log = game.logs["skyrimindustry"]
         while not town.branch["version"]:
@@ -290,6 +292,24 @@ class FirstReleaseTests(unittest.TestCase):
         self.assertEqual(takeover.books(world.game)["hour"], -1)
         town = self.goes_on(world, world.game.save(), (12, 24, 24 * 9))
         self.assertEqual(town.branch["swordAt"], 100)
+
+    def test_a_visit_to_the_old_order_book_goes_on_and_ends(self):
+        """Whoever saves before the page opens gets it from the old script, which counts the buttons that it knows."""
+        world, kept = self.old(2), []
+        thread, = world.game.activate(self.thing(world.game, "000982"))
+        thread.interrupts[8] = lambda game: kept.append(game.save())
+        world.game.choices.append(7)
+        world.game.finish(thread)
+        buttons = texts.PAGES["SIOrdersText"][2]
+        town = self.going_on(world, kept[0], presses=[buttons.index("Buy a sword"), buttons.index("The mine"), 0,
+                                                      buttons.index("Leave")])
+        self.assertEqual([page.message.name for page in town.game.shown],
+                         ["SIOrdersText", "SIOrdersText", "SIOpeningText", "SIOrdersText"])
+        self.assertEqual((town.game.choices, town.held("sword"), town.held("gold")), ([], 1, 3000 - 60))
+        town.game.choices.append(6)
+        for thread in town.game.activate(town.place("OrderBook")):
+            town.game.finish(thread)
+        self.assertEqual(town.game.shown[-1].message.name, "SIOrderBookText")  # The next visit has the page of today
 
     def test_a_save_in_the_middle_of_any_business(self):
         """The old script goes on with its old lines, which call the new ones. So the new shape of the books can begin

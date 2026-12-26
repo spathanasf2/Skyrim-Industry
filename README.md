@@ -4,7 +4,7 @@ What happens at the forge a week after the local bank is robbed?
 
 Skyrim Industry is an economy mod for Skyrim Special Edition on the PC. A mine needs cash for payroll. If the bank cannot supply it, shifts stop, the smith draws down stored iron and a buyer may miss a sword delivery. A player can carry in cash, deliver iron, profit from the shortage or avert it entirely.
 
-**Stage** · The second release is assembled. A bank, a mine and a smithy in Whiterun share one supply of coin and iron. Eight people live from it, and the ordinary shops of the city feel what happens to it. [See what you can do there](docs/BRANCH.md). The guide's first part gives nothing away. Most parts have run in Skyrim, each by itself. [The next step](docs/STATUS.md#next-action) is to let Skyrim play all of them together, which it [does by itself](integration/README.md#let-skyrim-test-itself).
+**Stage** · The second release is assembled. A bank, a mine and a smithy in Whiterun share one supply of coin and iron. Eight people live from it, and the ordinary shops of the city feel what happens to it. [See what you can do there](docs/BRANCH.md). The guide's first part gives nothing away. Skyrim has run all of it together, [by itself](integration/README.md#let-skyrim-test-itself). [The next step](docs/STATUS.md#next-action) is to let it do so once more, because what went wrong there has been repaired.
 
 **Earlier trials** · The economy also runs offline in several experiments, listed below. The [C2 playtest guide](docs/C2_PLAYTEST.md) covers observations of unmodified merchants. Keep them separate from tests of the mod.
 
@@ -30,7 +30,7 @@ Open `build/Industry.html` to try five decisions. As the bank owner, start with 
 
 Open the generated `build/Payday.html` locally. Start on day three and try **Sell 20 iron on day 3**. Then delay it until day five. Inspect the buyer’s backlog and the price the smith offers. The [pilot guide](docs/PILOT.md) explains the assumptions and how to reproduce the counter experiment. The text report also supports `--json`.
 
-Run `python -B trade.py` to follow one gem and 770 septims through a sale, wait, reload and resale. The [custody experiment](docs/STATUS.md#c3-and-the-custody-counter) tests deposits, withdrawals, bank purchases, carrying limits and freight.
+Run `python -B trade.py` to follow one gem and 770 septims through a sale, wait, reload and resale. The [custody experiment](docs/EARLIER.md#c3-and-the-custody-counter) tests deposits, withdrawals, bank purchases, carrying limits and freight.
 
 | Experiment | Text command | Notes |
 | --- | --- | --- |
@@ -80,7 +80,7 @@ $game = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Bethesda Softworks\Skyrim 
 python -B compare_merchants.py "$game\Data"
 ```
 
-This earlier tool checks Arcadia’s vendor gold list and Caravan B’s direct coins across every plugin file in the directory. It stops if those paths disagree or have an unsupported structure. It leaves other inventory, conditional bonuses and in-game balances unmeasured. See [the evidence and limitations](docs/STATUS.md#installed-records).
+This earlier tool checks Arcadia’s vendor gold list and Caravan B’s direct coins across every plugin file in the directory. It stops if those paths disagree or have an unsupported structure. It leaves other inventory, conditional bonuses and in-game balances unmeasured. See [the evidence and limitations](docs/EARLIER.md#installed-records).
 
 ## Project notes
 

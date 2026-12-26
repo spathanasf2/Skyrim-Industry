@@ -17,7 +17,7 @@ from math import degrees, dist
 from integration import branch_plugin, esp
 from integration.branch_plugin import COIN_WEIGHT, HEAVY_COIN, IDS, MASTER, NAME
 from integration.build_counter import installed_game
-from integration.journal import report, rows
+from integration.journal import figures, report
 from integration.test_plugins import CLOCK, KINDS, Workshop
 
 
@@ -118,10 +118,7 @@ def visitor(scripts, mod, read=PAGES[0]):
 
 def met(log):
     """Yields (what was checked, whether it held, detail)."""
-    route, found = Route(), {}
-    for row in rows(log):
-        if row[0] == "tour":
-            found.setdefault(row[1], []).append([float(value) for value in row[2:]])
+    route, found = Route(), figures(log, "tour")
 
     def words(at):
         return " ".join(f"{value:.0f}" for value in at) or "nowhere"

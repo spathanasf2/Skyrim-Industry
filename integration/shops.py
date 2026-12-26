@@ -13,7 +13,7 @@ If a price ever goes wrong in the running game, make dearer=False the default of
 get fewer, everything costs what it costs in the stock game, and the swords of our own rack stay in the crate. Nobody
 could buy those with coin any more, so the order book has to sell them again, as in the first release:
 
-- texts.py, SIOrdersText: the button "Buy a sword" before "Buy on account", and "Each: %.0f" in place of "From an
+- texts.py, SIOrderBookText: the button "Buy a sword" before "Buy on account", and "Each: %.0f" in place of "From an
   account: %.0f each".
 - SIForgeBook.psc, Serve(): choice 2 becomes Bought(Branch.BuySword(who), "You cannot afford one."), each later choice
   one more than now, and the loop goes on while the choice is below 7.
@@ -60,7 +60,7 @@ ARROWS = (0x01397D, 0x01397F)  # Iron, steel
 CHESTS = {0x09CAFD, 0x10FDE6, 0x09CAF8, 0x09F257, 0x07434B, 0x078C0D}
 
 # 1300 to 13FF belong to the shops. A copy has the number of its row and its step
-IDS = {"SIShopsQuest": 0x1300, "SIPrices": 0x1301, "SIIronAt": 0x1302, "SISwordsAt": 0x1303, "SIAllSwords": 0x1304,
+IDS = {"SIShopsQuest": 0x1300, "SIPrices": 0x1301, "SIIronAt": 0x1302, "SIAllSwords": 0x1304,
        "SIAllMetal": 0x1305, "SICopies": 0x1306, "SIShelfMark": 0x1307, "SIHardware": 0x1308, "SIArrows": 0x1309}
 COPIES = ((0x1310, IRON_SWORD, "SIIronSword", "Iron Sword"), (0x1320, STEEL_SWORD, "SISteelSword", "Steel Sword"),
           (0x1330, INGOT, "SIIronIngot", "Iron Ingot"))
@@ -96,11 +96,10 @@ def add_shops(plugin, found, branch, dearer=True):
     def listed(name, forms):
         return Form(price_ext.listed(plugin, IDS[name], name, forms))
 
-    percent = {name: Form(plugin.add(b"GLOB", IDS[name], name, [(b"FNAM", b"s"), (b"FLTV", numbers("f", 100))]))
-               for name in ("SIIronAt", "SISwordsAt")}
+    percent = Form(plugin.add(b"GLOB", IDS["SIIronAt"], "SIIronAt", [(b"FNAM", b"s"), (b"FLTV", numbers("f", 100))]))
     here = [condition("GetInFaction", stock(shop), either=shop != SMITHS[-1]) for shop in SMITHS]
     prices = price_ext.price_perk(plugin, IDS["SIPrices"], "SIPrices", [
-        price_ext.Entry(price_ext.SELL, more, [condition("GetGlobalValue", percent["SIIronAt"], ">=", step)], here)
+        price_ext.Entry(price_ext.SELL, more, [condition("GetGlobalValue", percent, ">=", step)], here)
         for step, more in paid()])
     shelf = [Form(price_ext.dear(plugin, number, name, found.records[thing], title, step))
              for number, name, thing, title, step in copies()]
@@ -121,7 +120,7 @@ def add_shops(plugin, found, branch, dearer=True):
         Metal=listed("SIAllMetal", map(stock, (INGOT, STEEL_INGOT, ORE))),
         Hardware=listed("SIHardware", map(stock, HARDWARE)), Arrows=listed("SIArrows", map(stock, ARROWS)),
         IronSword=stock(IRON_SWORD), SteelSword=stock(STEEL_SWORD), Ingot=stock(INGOT), Gold=stock(GOLD),
-        Prices=Form(prices), SwordsAt=percent["SISwordsAt"], IronAt=percent["SIIronAt"],
+        Prices=Form(prices), IronAt=percent,
         Racks=[stock(rack) for rack in RACKS], RackRoom=stock(WARMAIDENS)))
     return plugin.quest(IDS["SIShopsQuest"], "SIShopsQuest", start=True, once=True, aliases=aliases, scripts=[script])
 

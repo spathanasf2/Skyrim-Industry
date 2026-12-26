@@ -18,14 +18,14 @@ import struct
 from integration.branch_plugin import NO_RESPAWN, STARTS_DISABLED
 from integration.esp import (PLAYER, Alias, Attachment, Form, Script, bounds, model, numbers, owner, text,
                              write_scripts)
-from integration.people import UNIQUE
+from integration.people import UNIQUE, package_fields
 
 
 WANTED = {}  # What it borrows has only a number here. The check of the finished plugin looks up each one
 SCRIPTS = ("SIWatch", "SIOwned", "SIPurse")
 IDS = {"SIWatchQuest": 0xD00, "SIBranchKey": 0xD01, "SIStrongroomKey": 0xD02, "SIBranchToken": 0xD03,
        "SIBranchLocation": 0xD04, "SIWatchman": 0xD05,
-       "Token": 0xD10, "Deputy": 0xD13, "DeputyPost": 0xD14}  # Places
+       "SIWitnessed": 0xD06, "Token": 0xD10, "Deputy": 0xD13, "DeputyPost": 0xD14, "SIPackWatch": 0xD15}
 BOXES = ("VaultBox", "MineBox", "ForgeBox", "PitBox")  # SIWatch counts what is missing from each in this order
 HOLD, WHITERUN = "0267EA", "018A56"  # The hold's crime faction, and the city as a place
 GUARDS = (HOLD, "02BE3B", "086EEE")  # Only a member of all three arrests a thief and has the words for it
@@ -50,12 +50,14 @@ class Law:
         self.things()
         self.watchman()
         self.boxes()
+        self.builder.figure("SIWitnessed", f"{IDS['SIWitnessed']:X}")
         self.plugin.quest(
             IDS["SIWatchQuest"], "SIWatchQuest", start=True, once=True,
             scripts=[self.builder.script(
                 "SIWatch", Hold=HOLD, Owners="SIBankers", Token="Token", Boxes=list(BOXES), Gold="Gold",
                 Bank="SIWhiterunBranch", BankDoor="ExitDoor", Guard="Skarde", Deputy="Deputy", Clerk="Solveig",
-                RoomKey="SIStrongroomKey", Retired=["VaultDoor", "BankSign"])],
+                RoomKey="SIStrongroomKey", Retired=["VaultDoor", "BankSign"], Gate="StrongroomGate",
+                Witnessed="SIWitnessed")],
             aliases=[Alias(0, "Player", self.plugin.ref(PLAYER), (self.builder.script("SIPurse", Gold="Gold"),))])
 
     def record(self, name):
@@ -89,6 +91,9 @@ class Law:
         if owners in factions(guard) or {self.raw(name) for name in GUARDS} - factions(guard):
             raise ValueError(f"{guard} arrests nobody. A guard is in {', '.join(GUARDS)}, but not in SIBankers. He"
                              " would only warn whoever robs himself")
+        aggression, courage, _, _, _, helps = guard.first(b"AIDT")[:6]
+        if aggression < 1 or courage < 3 or helps < 1:
+            raise ValueError(f"{guard} is a coward. A guard attacks enemies (1), holds out (3) and helps allies (1)")
 
     def things(self):
         """Two keys, and something with a price for whose sake the game looks for witnesses. No box has one."""
@@ -108,14 +113,19 @@ class Law:
             (b"FULL", text("Gildergate Bank")), link(b"PNAM", WHITERUN)])
 
     def watchman(self):
-        """Somebody without a name who stands in for the dead guard. The watch lets him in, so he starts disabled."""
+        """Somebody without a name who stands in for the dead guard. The watch lets him in, so he starts disabled.
+
+        The stock package that leads to a linked mark is made for a cart horse, and whoever follows it neither greets
+        nor looks at anybody."""
         link, items = self.builder.link, ("SIStrongroomKey", "013989")  # And a steel sword
+        self.plugin.add(b"PACK", IDS["SIPackWatch"], "SIPackWatch", package_fields("Travel", {
+            "place": ["near_link", 5]}))
         self.plugin.add(b"NPC_", IDS["SIWatchman"], "SIWatchman", [
             (b"OBND", bytes(12)), (b"ACBS", numbers("IhhHHHHhHhH", RESPAWNS, 0, 0, 1, 0, 0, 100, 35, AS_GUARD, 0, 0)),
             *((b"SNAM", numbers("I4x", self.raw(name))) for name in GUARDS), link(b"TPLT", GUARD),
             link(b"RNAM", "000019"), (b"COCT", numbers("I", len(items))),
             *((b"CNTO", numbers("Ii", self.raw(item), 1)) for item in items), (b"AIDT", numbers("4B16x", 0, 2, 50, 3)),
-            link(b"PKID", "0654FE"), link(b"CNAM", "013176"), (b"DATA", b""),  # He stays at what he is linked to
+            link(b"PKID", "SIPackWatch"), link(b"CNAM", "013176"), (b"DATA", b""),
             (b"DNAM", numbers("18B18x3H10x", *[5] * 18, 51, 39, 25)), (b"NAM5", b"\xff\0"), (b"NAM6", numbers("f", 1)),
             (b"NAM7", numbers("f", 50)), (b"NAM8", numbers("I", 1)), link(b"DOFT", "0D33C6"), link(b"DPLT", "021E81"),
             link(b"CRIF", HOLD), (b"QNAM", bytes(12))])

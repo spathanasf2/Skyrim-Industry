@@ -10,7 +10,7 @@ could not move that any more.}
 
 SIBranch Property Branch Auto
 SICrew Property Crew Auto
-{Knows the eight people, and where the packages of the first five lead.}
+{Knows the eight people, and where the packages of those with a way lead.}
 Quest[] Property Quests Auto
 {What the old save does not know and what has to begin by itself.}
 Quest Property Courier Auto
@@ -185,7 +185,7 @@ Bool Function There(Int who)
     While row >= 0 && (owners[row] != who || plans[row] != does)
         row -= 1
     EndWhile
-    If row < 0 ; The last three work in the bank
+    If row < 0 ; Nobody has to put these in place, because they never leave the bank
         Return person.GetParentCell() == Bank
     EndIf
     Return SIPlace.Near(person, Crew.Places[row], Crew.Reaches[row])

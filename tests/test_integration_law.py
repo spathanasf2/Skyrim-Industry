@@ -32,6 +32,7 @@ def plan(change=lambda guard, clerk, site: None):
     site = copy.deepcopy(SITE)
     for box in site["outside"]:
         box.update({"owner": "SIBankers"} if "owner" in box else {})
+    site["inside"] += [row("StrongroomGate", "906", "SIVaultDoor", (0, 140, 0), persistent=True, owner="SIBankers")]
     site["outside"] += [row("PitBox", "985", "SISmithStock", (5500, 6000, 0), owner="SIBankers"),
                         row("BankSign", "986", "00BEEF", (5600, 6000, 0), disabled=True)]
     change(guard, clerk, site)
@@ -43,6 +44,7 @@ def plan(change=lambda guard, clerk, site: None):
     for name, (number, place, who) in people.items():
         builder.plugin.add(b"NPC_", number, f"SI{name}Person", needed(
             b"NPC_", (b"ACBS", numbers("I20x", who["flags"])), builder.link(b"CRIF", who["crime"]),
+            (b"AIDT", numbers("6B14x", *who.get("fights", (1, 4, 50, 3, 0, 2)))),
             *((b"SNAM", numbers("I4x", builder.raw(faction))) for faction in who["factions"])))
         builder.plugin.place(builder.raw("SIWhiterunBranch"), place, builder.plugin.own(number), (0, 0, 0),
                              kind=b"ACHR", persistent=True)
@@ -91,6 +93,9 @@ class RecordTests(unittest.TestCase):
         self.assertFalse(person.number(b"ACBS") & UNIQUE)  # So another one can take his place
         self.assertEqual(place.first(b"XLKR"), numbers("II", 0, self.builder.raw("DeputyPost")))  # And moves with it
         self.assertEqual(self.at("DeputyPost").first(b"DATA"), place.first(b"DATA"))
+        stays = self.at("SIPackWatch")
+        self.assertEqual((person.number(b"PKID"), stays.first(b"PLDT")), (stays.id, numbers("iIi", 6, 0, 5)))
+        self.assertEqual(stays.first(b"PKDT")[8:10], b"\xff\xfe")  # He greets, so he can say what other guards say
 
     def test_plans_under_which_a_theft_is_no_crime_are_refused(self):
         """The game would say nothing, and anybody could empty the boxes before the eyes of the guard."""
@@ -102,6 +107,9 @@ class RecordTests(unittest.TestCase):
                        lambda guard, clerk, site: clerk["factions"].remove("SIBankers"),
                        lambda guard, clerk, site: guard["factions"].append("SIBankers"),  # He would only warn a thief
                        lambda guard, clerk, site: guard["factions"].remove("086EEE"),
+                       lambda guard, clerk, site: guard.update(fights=(0, 4, 50, 3, 0, 2)),  # He starts no fight
+                       lambda guard, clerk, site: guard.update(fights=(1, 2, 50, 3, 0, 2)),  # He runs from it
+                       lambda guard, clerk, site: guard.update(fights=(1, 4, 50, 3, 0, 0)),  # He helps nobody
                        lambda guard, clerk, site: box(site, "MineBox").update(owner="Smiths"),
                        lambda guard, clerk, site: box(site, "PitBox").pop("owner")):
             with self.assertRaises(ValueError):
@@ -491,12 +499,27 @@ class DoorTests(unittest.TestCase):
         bank = Bank(game=takeover.take_over(old, old.game, world()).load())
         self.assertFalse(old.game.find("REFR 000906").disabled)
         self.assertEqual([bank.place(name).disabled for name in ("OldGate", "OldSign", "Gate")], [True, True, False])
+        gate = bank.place("Gate")
+        self.assertEqual((gate.locked, gate.opened), (True, False))
         for clock in (22.5, 9, 21):
             bank.until(clock)
             self.assertEqual(bank.hours(), [])
         bank.rob("VaultBox")
         bank.pay()
         self.assertEqual((bank.held("gold"), bank.kept, bank.faults()), (5000, 0, []))
+
+    @unittest.skipUnless(FIRST_RELEASE.is_dir(), "needs the package of the first release")
+    def test_nobody_is_locked_in_by_the_new_gate(self):
+        """He had picked the old one, whose lock was easier, and saved in the strongroom."""
+        old = takeover.world_of(*takeover.release(FIRST_RELEASE, heavy=False), clamp=True)
+        old.game.play(38)
+        bank = Bank(game=old.game)
+        bank.go("OldGate")
+        bank = Bank(game=takeover.take_over(old, old.game, world()).load())
+        gate = bank.place("Gate")
+        self.assertEqual((bank.player.cell, gate.locked, gate.opened), (gate.cell, False, True))
+        bank.go("StreetDoor")
+        self.assertEqual((gate.locked, gate.opened), (True, False))
 
 
 @unittest.skipUnless(creation_kit(), "needs the installed game and its Creation Kit")
@@ -649,7 +672,7 @@ def life(seed, before=lambda bank: None):
 
 @unittest.skipUnless(creation_kit(), "needs the installed game and its Creation Kit")
 class RobberTests(unittest.TestCase):
-    ALL = range(100)
+    ALL = range(40)  # Each further one takes a third of a second. Before a release a hundred have to hold
     BROKEN = {  # What the watch has, what it would have instead, and a robber who notices
         "nobody waits until a prisoner has his things back": ("Utility.Wait(2.0)", "", 17),
         "a fine is never recognised": ("fine = count", "fine = 0", 0),
@@ -660,7 +683,7 @@ class RobberTests(unittest.TestCase):
         "several calls at once each bring a key": (
             "Game.GetPlayer().GetParentCell() != Bank && due", "due && Game.GetPlayer().GetParentCell() != Bank", 0)}
 
-    def test_a_hundred_robbers_neither_lose_nor_make_a_coin(self):
+    def test_robbers_neither_lose_nor_make_a_coin(self):
         done = set()
         for seed in self.ALL:
             faults, did = life(seed)

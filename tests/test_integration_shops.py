@@ -196,6 +196,9 @@ class RecordTests(unittest.TestCase):
     def test_every_sword_that_the_lists_can_bring_is_known(self):
         self.assertEqual(set(self.found.sold), {IRON_SWORD, STEEL_SWORD, RUNEBLADE})  # The rod is in no list
 
+    def test_every_plain_piece_of_iron_and_steel_gets_scarce(self):
+        self.assertEqual([len(set(those)) for those in (HARDWARE, ARROWS)], [26, 2])
+
     def test_the_mark_is_hidden_from_everybody(self):
         self.assertTrue(self.rows["SIShelfMark"].flags & shops.NOT_PLAYABLE)
 
@@ -221,11 +224,14 @@ class RecordTests(unittest.TestCase):
             keeper, given = shops.KEEPERS[i], script.properties
             self.assertEqual((alias.number, given["Chest"], given["Lag"]), (i, keeper.chest, keeper.lag))
             self.assertEqual(given.get("Partner"), esp.AliasOf(quest, 0) if keeper.name == "Adrianne" else None)
+        # The game does not start a quest whose people it cannot find. In an old save one of the five may be dead
+        self.assertEqual([data for tag, data in self.rows["SIShopsQuest"].fields if tag == b"FNAM"],
+                         [u32(esp.ANYHOW)] * len(shops.KEEPERS))
 
     def test_the_whole_mod_can_use_the_names(self):
         builder = Builder(SITE, invented())
         shops.Shops(builder, DATA)
-        for name in ("SIShopsQuest", "SISwordsAt", "SIShelfMark", "SIIronIngot600"):
+        for name in ("SIShopsQuest", "SIIronAt", "SIShelfMark", "SIIronIngot600"):
             self.assertEqual(builder.raw(name), self.rows[name].id)
 
     def test_a_game_without_the_things_is_refused(self):
@@ -302,7 +308,7 @@ class Street:
         """Both prices for today and for all days before, as in a long shortage. The reference knows nothing of it."""
         self.branch["swordAt"], self.branch["ironAt"] = swords, iron
         self.shops["swordDays"][:], self.shops["ironDays"][:] = [swords] * 16, [iron] * 16
-        self.game.find("SISwordsAt").value, self.game.find("SIIronAt").value = float(swords), float(iron)
+        self.game.find("SIIronAt").value = float(iron)
 
     def speak(self, name, wait=1.5):
         """He goes to a merchant and speaks to him."""
@@ -522,6 +528,18 @@ class StoryTests(Played):
         for name in ("Belethor", "Elrindir"):
             self.assertFalse(SWORDS & town.visit(name).keys())
         self.right(town)
+
+    def test_whoever_waits_for_days_finds_the_shops_of_somebody_who_walks_about(self):
+        """After a wait all clocks ring together, and the town needs a moment to catch up."""
+        ends = []
+        for spend in (lambda town: town.until(town.game.day + 1, 11), lambda town: (town.game.wait(24), linger(
+                town.game, 60))):
+            town = self.mornings[7].copy()
+            for _ in range(3):
+                spend(town)
+            ends.append([town.visit(name) for name in ("Eorlund", "Belethor", "Elrindir")])
+        self.assertEqual(ends[0], ends[1])
+        self.assertEqual(ends[0][0]["Steel Sword"], (1, dear(45, 260)))
 
     def test_every_step_of_both_prices_reaches_the_window(self):
         for step in STEPS:

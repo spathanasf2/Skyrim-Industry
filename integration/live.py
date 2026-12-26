@@ -65,8 +65,6 @@ class Test:
     sentinel: str
     judge: object
     limit: int = 600  # Seconds from the start to the last line
-    start: str = START  # The cell to begin in
-    ini: dict = field(default_factory=dict)  # More settings for SkyrimCustom.ini: section -> {key: value}
     during: object = None  # Runs beside the real game: during(folder of its saves, event that is set at the end)
     simulated: dict = field(default_factory=dict)  # Options for the simulated game in rehearse.py
     prepare: object = None  # Adds to it what this test needs: prepare(rehearse.World), before the first script runs
@@ -74,12 +72,13 @@ class Test:
 
 
 TESTS = {
+    # It asks for more than there is and makes mistakes on purpose, to see what the game does
     "probe": Test(test_plugins.probe, test_plugins.PROBE_SCRIPTS, ("SIProbe.esp",), "SIProbe",
-                  "probe,done", probe.judge),
+                  "probe,done", probe.judge, simulated=dict(clamp=True, careless=("SIProbe.Arithmetic",))),
     "battery": Test(test_plugins.battery, test_plugins.BATTERY_SCRIPTS, ("SIBattery.esp",), "SkyrimIndustry",
                     "battery,finished", judge_battery),
     "tour": Test(tour.files, tour.SCRIPTS, tour.PLUGINS, "SITour", "tour,done", tour.judge, 900, answers=(7,))}
-STORIES = ("days", "errand", "heist", "takeover", "removed")  # Each is the TEST of integration/session_<name>.py
+STORIES = tuple(sorted(path.stem[8:] for path in Path(__file__).parent.glob("session_*.py")))  # Each has a TEST
 
 
 def find(name):
@@ -105,8 +104,7 @@ def _beside(test, name, over):
 def play(name, run=session.run, make=files, **choices):
     """Play a test and judge what it wrote. Returns 0 if every check held."""
     test, over = find(name), threading.Event()
-    spec = session.Session(name, make(test, **choices), test.plugins, test.log, test.sentinel, test.start,
-                           ini=test.ini, total=test.limit)
+    spec = session.Session(name, make(test, **choices), test.plugins, test.log, test.sentinel, START, total=test.limit)
     if test.during and run is session.run:
         threading.Thread(target=_beside, args=(test, name, over), daemon=True).start()
     try:

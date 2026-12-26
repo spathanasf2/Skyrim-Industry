@@ -6,7 +6,7 @@ Individual merchants have limited budgets, but repeatable payments and merchant 
 
 ## Ten merchant chest records
 
-Each row links a container to its base coin source. The public record index labels these entries as checked against build 1.7.104.0. The [C1 scan](STATUS.md#reproduce-c1) matched all ten base amounts on the same installed build. Each template counts once. Actual trading balances can reflect personal coins, previous trades, perks and which references are active. The sample does not establish relative regional wealth.
+Each row links a container to its base coin source. The public record index labels these entries as checked against build 1.7.104.0. The [C1 scan](EARLIER.md#reproduce-c1) matched all ten base amounts on the same installed build. Each template counts once. Actual trading balances can reflect personal coins, previous trades, perks and which references are active. The sample does not establish relative regional wealth.
 
 | Area | Chest record | Base coin source | Septims |
 | --- | --- | --- | ---: |
@@ -34,13 +34,13 @@ The selected container versions come from Update.esm for Riverwood Trader, Heart
 
 On the stock 1.7.104.0 profile, the player sold Lucan one plain Iron Dagger for **3 septims**. The player's gold rose from 282 to 285 and Lucan's displayed budget fell from 789 to 786. After barter, the player counted 39 on Lucan and 747 in the linked chest. Together they account for the entire display. Adding the display again would double the merchant's observed coins.
 
-The [paired saves](STATUS.md#iron-dagger-sale) show the chest losing three coins and gaining one dagger. Lucan's saved personal entries showed no change in either. The initial purse and chest were not counted live. The untouched visit had a different personal gold entry, so compare each trade with its own entry save. The result covers one sale before any revisit or refresh.
+The [paired saves](EARLIER.md#iron-dagger-sale) show the chest losing three coins and gaining one dagger. Lucan's saved personal entries showed no change in either. The initial purse and chest were not counted live. The untouched visit had a different personal gold entry, so compare each trade with its own entry save. The result covers one sale before any revisit or refresh.
 
 ### Riverwood Trader | A purchase from loose stock
 
 On an independent visit from the same outdoor save, the player bought a plain Iron Dagger for **31 septims**. Player gold fell from 282 to 251 and Lucan's display rose from 790 to 821. The chest gained all 31. The player reported one dagger on Lucan and none in the chest after the purchase.
 
-The [purchase comparison](STATUS.md#iron-dagger-purchase) found a fourth holding. A loose, shop-owned dagger in the interior changed to deleted as the player gained a dagger. Counting only the player, Lucan and the linked chest would leave one unexplained gain. The sale and purchase occurred on different visits, so the two prices do not describe a resale of the same object. Whether the loose dagger returns with vendor stock remains open.
+The [purchase comparison](EARLIER.md#iron-dagger-purchase) found a fourth holding. A loose, shop-owned dagger in the interior changed to deleted as the player gained a dagger. Counting only the player, Lucan and the linked chest would leave one unexplained gain. The sale and purchase occurred on different visits, so the two prices do not describe a resale of the same object. Whether the loose dagger returns with vendor stock remains open.
 
 ### Riverwood Trader | Purchase revisits
 
@@ -50,13 +50,13 @@ The [purchase comparison](STATUS.md#iron-dagger-purchase) found a fourth holding
 | 48 hours, original visit | 0 | 790 | 1 | No post-barter save |
 | 48 hours, replay from the same entry | 0 | 790 | 1 | Chest −31, purse and player unchanged |
 
-The [48-hour replay](STATUS.md#purchase-replay-at-48-hours) narrowed the change to the interval between loading the entry save and saving after barter. The chest's saved gold entry dropped from 781 to 750, matching the 31-septim decline in displayed buying power. Just seven chest entries remained identical, compared with all 43 across the 24-hour opening. The loose shop dagger stayed marked deleted. The one offered dagger does not establish that the loose one returned.
+The [48-hour replay](EARLIER.md#purchase-replay-at-48-hours) narrowed the change to the interval between loading the entry save and saving after barter. The chest's saved gold entry dropped from 781 to 750, matching the 31-septim decline in displayed buying power. Just seven chest entries remained identical, compared with all 43 across the 24-hour opening. The loose shop dagger stayed marked deleted. The one offered dagger does not establish that the loose one returned.
 
 The evidence is consistent with a vendor stock refresh. Loading, elapsed time, dialogue and barter are still possible triggers. The net loss of 31 from the tracked gold adjustments has no observed recipient. Do not treat it as a confirmed transfer or proof of destruction.
 
 ### Riverwood Trader | Isolated chest experiment
 
-In the [paired plugin trial](STATUS.md#live-riverwood-comparison), two disposable profiles started from identical copies of the stock 48-hour entry. With Respawns on, the chest's saved gold fell from 781 to 750 and Lucan displayed 790. With Respawns off, the chest stayed at 781 and Lucan displayed 821. The player and Lucan's personal purse had unchanged saved entries in both runs.
+In the [paired plugin trial](EARLIER.md#live-riverwood-comparison), two disposable profiles started from identical copies of the stock 48-hour entry. With Respawns on, the chest's saved gold fell from 781 to 750 and Lucan displayed 790. With Respawns off, the chest stayed at 781 and Lucan displayed 821. The player and Lucan's personal purse had unchanged saved entries in both runs.
 
 Both menus offered one plain Iron Dagger. Of the 42 original merchandise entries, six matched exactly in the control and seven with Respawns off. The loose dagger stayed deleted. This pair supports retention of the 31-septim receipt on one visit. It leaves the source of replacement stock, future refreshes and the behavior of a depleted till unresolved.
 

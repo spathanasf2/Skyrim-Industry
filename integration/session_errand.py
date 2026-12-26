@@ -208,38 +208,14 @@ def expected():
     return seen, town.meals
 
 
-def told(log, who):
-    """What a session's own script has written, {first word: [the words after it, line by line]}, in lower case."""
-    found = {}
-    for row in journal.rows(log):
-        if row[0] == who and len(row) > 1:
-            found.setdefault(row[1], []).append(row[2:])
-    return found
-
-
-def town(log):
-    """The rows of the journal that the town keeps for itself."""
-    return [row for row in journal.rows(log) if row[0] == session_days.TOWN.lower()]
-
-
-def books(log):
-    """Claims about that journal."""
-    rows = town(log)
-    problems = "; ".join(line for found in journal.replay(rows).values() for line in found[:4])
-    days = sum(row[2:3] == ["books"] for row in rows)
-    yield f"The books of {days} days agree with branch.py", bool(days) and not problems, problems
-    late = [f"day {row[1]}" for row in journal.rows(log) if row[0] == "late"]
-    yield "No hour came late", not late, " ".join(late)
-
-
 def met(log):
     """Yields (what was checked, whether it held, detail). None in place of an answer asks somebody to look."""
-    found = told(log, "errand")
+    found = journal.told(log, "errand")
 
     def words(name):
         return next(iter(found.get(name, [])), [])
 
-    yield from books(log)
+    yield from session_days.town_books(log)
     yield "The mod has posted its letter by itself", words("posted") == ["1"], ""
     seconds, *letters = words("courier") or [""]
     yield "The courier brings it", letters == ["1", "0"], f"after {seconds} seconds outdoors"
@@ -254,7 +230,9 @@ def met(log):
         yield f"{moment}: so is his journal", ready == 1 and (visit, errand) == GOALS[moment], f"{visit} {errand}"
     talks = [list(map(int, row)) for row in found.get("talk", ())]
     chosen = sum(row[1] for row in talks)
-    yield "The window chose every sentence, and the answers did their work", chosen == len(TALKS), f"{chosen} talks"
+    yield ("The window chose every sentence, and the answers did their work", chosen == len(TALKS), f"{chosen} talks. "
+           + ", ".join(f"{'begun' if row[0] == '1' else 'not begun'} after {row[1]} tries" for row in
+                       found.get("opened", ())))
     talks += [[0] * 4] * len(TALKS)
     for i, ((way, figure, page, _), (number, _, count, before)) in enumerate(zip(TALKS, talks), 1):
         yield f"talk {i}: {'one page' if page else 'no page'} comes", (number, count) == (way, bool(page)), count

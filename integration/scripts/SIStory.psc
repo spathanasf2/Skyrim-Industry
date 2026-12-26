@@ -58,19 +58,23 @@ Bool Function Carry()
 EndFunction
 
 ; The foreman takes coin for the next wages. Returns -1 if the books are in use, 0 if the player carries too little,
-; 1 if that makes a part of the wages, 2 if it makes all of them and 3 if the clerk's fee is due too.
+; 1 if that makes a part of the wages, 2 if it makes all of them, 3 if the clerk's fee is due too and 4 if he has
+; signed for this coin before and somebody has stolen it back.
 Int Function Hand(Int amount)
     Actor player = Game.GetPlayer()
     If player.GetItemCount(Branch.Gold) < amount
         Return 0
     EndIf
     Bool sent = Branch.WagesOnTheRoad > 0
+    Int account = Branch.PlayerAccount
     If Branch.HandOver(player, amount) < 0
         Return -1
     EndIf
     Follow()
     If Branch.WagesLacking > 0
         Return 1
+    ElseIf Branch.PlayerAccount <= account
+        Return 4
     ElseIf sent && Branch.WagesOnTheRoad == 0
         Return 3
     EndIf

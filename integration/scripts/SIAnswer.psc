@@ -113,3 +113,23 @@ EndFunction
 Function Fragment_27(ObjectReference akSpeakerRef)
     (GetOwningQuest() as SITalk).BuyPickaxe()
 EndFunction
+
+Function Fragment_28(ObjectReference akSpeakerRef)
+    (GetOwningQuest() as SITalk).GiveOwed()
+EndFunction
+
+Function Fragment_29(ObjectReference akSpeakerRef)
+    (GetOwningQuest() as SITalk).HearOfBank()
+EndFunction
+
+Function Fragment_30(ObjectReference akSpeakerRef)
+    (GetOwningQuest() as SITalk).HearOfClerk()
+EndFunction
+
+Function Fragment_31(ObjectReference akSpeakerRef)
+    (GetOwningQuest() as SITalk).HearOfShort()
+EndFunction
+
+Function Fragment_32(ObjectReference akSpeakerRef)
+    (GetOwningQuest() as SITalk).HearOfShelf()
+EndFunction

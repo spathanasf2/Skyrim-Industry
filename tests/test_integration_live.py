@@ -142,17 +142,19 @@ class StoryTests(unittest.TestCase):
     def test_a_story_is_found_by_the_name_of_its_module(self):
         self.assertIs(live.find("days"), session_days.TEST)
         self.assertIs(live.find("battery"), live.TESTS["battery"])
+        self.assertEqual(live.STORIES, ("days", "errand", "heist", "removed", "takeover"))
+        self.assertTrue(all(isinstance(live.find(name), live.Test) for name in live.STORIES))
 
-    def test_a_test_says_where_to_begin_and_how_long_to_wait(self):
+    def test_a_test_says_how_long_to_wait(self):
         asked = []
 
         def run(spec):
             asked.append(spec)
             return Result("one", Path("folder"), "finished")
 
-        self.assertEqual(self.play(run, limit=77, start="Somewhere", ini={"Display": {"iSize": 1}}), 0)
+        self.assertEqual(self.play(run, limit=77), 0)
         (spec,) = asked
-        self.assertEqual((spec.total, spec.cell, spec.ini), (77, "Somewhere", {"Display": {"iSize": 1}}))
+        self.assertEqual((spec.total, spec.cell), (77, live.START))
         self.assertEqual((spec.plugins, spec.log, spec.sentinel), (("SIOne.esp", "SITwo.esp"), "SIOne", "one,done"))
 
     def test_something_can_run_beside_the_real_game(self):

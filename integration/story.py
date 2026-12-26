@@ -10,7 +10,6 @@ from integration.esp import ONCE, START, model, numbers, text
 # What the letter shares with the letters of the stock game, and the quest that sends the courier
 WANTED = {"Courier": (0x039F82, b"QUST"), "NoteTaken": (0x0C7A54, b"SNDR"), "Paper": (0x0937A2, b"KYWD"),
           "NoteInHand": (0x01541B, b"STAT")}
-SCRIPTS = ("SIStory", "SILetter", "SITalk", "SIAnswer", "SISpeaker", "SITeller", "SINotice", "SIForgeBook")
 IDS = {"SIStoryQuest": 0x860, "SILetter": 0x861}
 # Number of the line in SIStory.psc, its words, and who carries its mark on the compass, wherever he is
 GOALS = (5, texts.VISIT, "Solveig"), (10, texts.ERRAND, "Brokk")

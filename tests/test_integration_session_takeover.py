@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from integration import esp, journal, session_takeover
+from integration import assembly, esp, journal, rehearse, session_takeover
 from integration.fake_people import Actor
 from integration.session_takeover import RELEASE, TEST, kept, met, swap
 from integration.vm import native
@@ -43,9 +43,25 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual(self.log.count("|picture|"), 3)
 
     def test_the_four_come_out_of_the_file_if_the_list_does_not_arrive(self):
-        """Nobody has seen yet what a list does that is new to a script in an old save."""
+        """Skyrim has taken over a list that is new to a script in the one old save that was tried."""
         failed, *_ = play("takeover", forgets("SIBranchQuest", "SIBranch", "People"))
         self.assertEqual(failed, [])
+
+    def test_it_goes_on_without_the_guards_sentence(self):
+        """That can be left out if Skyrim does not like it."""
+        def without_guards(name, whole=assembly.plan):
+            found = whole(name)
+            if name == "talk.json":
+                found["quests"] = found["quests"][:1]
+            return found
+
+        scripts = rehearse.compiled(TEST.scripts)
+        with patch.object(assembly, "plan", without_guards):
+            mod = assembly.build(creation_kit() / "Data", scripts)
+        made = esp.load(session_takeover.watcher(scripts, mod)["SITakenOver.esp"])
+        script, = (esp.read_scripts(row.kind, row.first(b"VMAD")).scripts[0] for row in made.records
+                   if row.name == "SITakenOverQuest")
+        self.assertEqual(len(script.properties["Quests"]), len(session_takeover.QUESTS) - 1)
 
     def test_a_broken_release_is_noticed(self):
         for title, change, complaint in (

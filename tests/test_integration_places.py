@@ -94,11 +94,24 @@ class PlanTests(unittest.TestCase):
         self.assertEqual([f"{number:X}" for number in numbers if numbers.count(number) > 1], [])
         self.assertEqual(len(ROWS), sum(map(len, (STREET["inside"], STREET["outside"], PIT["scenery"]))))
 
-    def test_no_key_is_misspelt(self):
-        """The builder would pass over it without a word."""
-        known = {"name", "id", "form", "at", "turn", "scale", "disabled", "follows", "owner", "persistent", "lock",
-                 "key", "leads_to", "arrive", "daylight", "marker"}
-        self.assertEqual({name: item.keys() - known for name, item in ROWS.items() if item.keys() - known}, {})
+    def test_clerk_and_visitor_reach_the_account_book(self):
+        marks, book = {mark["name"]: mark["at"] for mark in PEOPLE["markers"]}, ROWS["AccountBook"]["at"]
+        for spot in ("ClerkSpot", "VisitorSpot"):
+            self.assertLess(math.dist(marks[spot][:2], book[:2]), 110, spot)
+            self.assertTrue(50 < book[2] - marks[spot][2] < 110, spot)  # On the counter, not on the floor
+
+    def test_the_gate_closes_the_strongroom(self):
+        """It stands exactly where that of the first release stood, in the same frame."""
+        for key in ("at", "turn", "form"):
+            self.assertEqual(ROWS["StrongroomGate"][key], ROWS["VaultDoor"][key])
+
+    def test_miners_face_what_they_dig(self):
+        veins = [row["at"] for name, row in ROWS.items() if name.startswith("MineVein")]
+        for mark in (mark for mark in PEOPLE["markers"] if mark["name"].startswith("PitSpot")):
+            x, y, _ = mark["at"]
+            east, north = min(((at[0] - x, at[1] - y) for at in veins), key=lambda way: math.hypot(*way))
+            ahead = math.radians(mark["heading"])
+            self.assertGreater((math.sin(ahead) * east + math.cos(ahead) * north) / math.hypot(east, north), 0.7)
 
     def test_every_sheet_is_nailed_flat_and_can_be_read_where_people_stand(self):
         """A wrong turn shows the back of a paper, which nobody can see, or a board that sticks out like a flag."""
@@ -252,7 +265,7 @@ class ShelfTests(unittest.TestCase):
 class GroundTests(unittest.TestCase):
     """The plans on the ground of the installed game."""
 
-    CITY, LAND = 0x01A26F, 0x00003C
+    CITY, LAND, BANK = 0x01A26F, 0x00003C, 0x830
     STEP = 32  # Between the spots where the tests try to stand
     # What stands on or hangs from something else of ours. All else in the city was looked at in the running game
     HELD = {"HoursSheet": ["DoorPostNorth"], "DoorLintel": ["DoorPostNorth", "DoorPostSouth"],
@@ -284,6 +297,8 @@ class GroundTests(unittest.TestCase):
                         cls.heights[32 * square[0] + column, 32 * square[1] + line] = 8 * height
             elif b"OBND" in item.fields:
                 cls.sizes[int(item.key[-6:], 16)] = item.fields[b"OBND"][0]
+        inside = cls.builder.plugin.records[cls.builder.raw("WalkMap")]  # That of the bank is our own
+        cls.walks[cls.BANK] = [navmesh.decode(inside.first(b"NVNM"))]
         cls.things, cls.cuts = {name: cls.thing(item) for name, item in ROWS.items()}, cuts()
 
     @classmethod
@@ -353,6 +368,8 @@ class GroundTests(unittest.TestCase):
         yard = [thing for thing in self.solids(PIT["scenery"]) if thing.name != "MineFire"]  # Its ground counts as mesh
         for title, world, start, far, obstacles, goals, used in (
                 ("bank", self.CITY, door, 1500, street, ("BankDoorMark",), ("StreetDoor", "HoursSheet")),
+                ("hall", self.BANK, ROWS["ExitDoor"]["arrive"][0], 1500, (),
+                 ("ClerkSpot", "VisitorSpot", "BenchSpot", "GuardPost", "GuardCounter", "GuardDoor"), ()),
                 ("smithy", self.CITY, marks["SmithyMark"], 400, street, ("StrikeSpot", "StrikeArms1", "StrikeArms2"),
                  ("MineNotice", "OrderBook", "ForgeBox", "MineBox")),
                 ("crew", self.LAND, marks["MineMark"], 1300, self.cuts,
@@ -366,6 +383,13 @@ class GroundTests(unittest.TestCase):
                 with self.subTest(title, used=name):
                     middle = self.things[name].middle()
                     self.assertLess(min(math.dist(middle, (x, y, z + EYE)) for x, y, z in spots), REACH)
+
+    def test_whoever_comes_through_the_door_looks_away_from_it(self):
+        for door, other in (("StreetDoor", "ExitDoor"), ("ExitDoor", "StreetDoor")):
+            (x, y, _), (_, _, heading) = ROWS[door]["arrive"]
+            (east, north), length = ((there - here) for there, here in zip((x, y), ROWS[door]["at"])), math.dist(
+                (x, y), ROWS[door]["at"][:2])
+            self.assertGreater((math.sin(heading) * east + math.cos(heading) * north) / length, 0.3, door)
 
     def test_nobody_walks_into_things(self):
         """People do not look where they go. What stands in the middle of their walk map needs a box around it."""

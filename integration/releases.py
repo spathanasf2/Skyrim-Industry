@@ -37,6 +37,7 @@ LOST, STEP, NOTE = "lost", "step", "note"
 # Thrown away on purpose. prepaid only told for one morning whether the wages had been paid ahead
 GIVEN_UP = ("SIBranch.prepaid",)
 FIXED = (b"STAT", b"SCOL", b"TREE", b"FLOR", b"FURN")  # No script can move a reference of these
+SHOWS_ON_MAP = b"XMRK"  # A field of a place on the compass
 
 
 class Release:
@@ -99,7 +100,9 @@ def _reference(old, new, was, now, what, remembered):
     rooms = [release.meaning(esp.Form(row.groups[-1][1])) for release, row in ((old, was), (new, now))]
     if rooms[0] != rooms[1] or max(abs(a - b) for a, b in zip(before, after)) > 0.01:
         base = old.records.get(was.number(b"NAME") & 0xFFFFFF)
-        if not remembered or was.kind == b"ACHR":
+        if was.first(SHOWS_ON_MAP) is not None:  # Stock quests borrow such places, and then a save keeps them
+            yield STEP, what, "has moved, but not where a quest of the stock game holds it. It needs SetPosition"
+        elif not remembered or was.kind == b"ACHR":
             yield NOTE, what, "has moved"
         elif base and base.kind not in FIXED:
             yield STEP, what, "has moved. In old saves it needs SetPosition and SetAngle"
@@ -136,6 +139,9 @@ def _records(old, new):
             yield from _reference(old, new, was, now, what, number in remembered)
         elif was.kind == b"QUST":
             yield from _quest(old, new, was, now, what)
+        elif was.kind == b"MESG" and [data for tag, data in was.fields if tag == b"ITXT"] != [
+                data for tag, data in now.fields if tag == b"ITXT"]:
+            yield STEP, what, "has other buttons, but an old script that waits in a save counts the old ones"
         for _, script in old.carried(was) - new.carried(now):
             yield LOST, what, f"no longer has the script {script}"
         before, after = old.attached(was), new.attached(now)
@@ -228,6 +234,16 @@ def record(now, path=NUMBERS):
     return len(now) - len(was)
 
 
+def fresh(package):
+    """The same path, unless one of the sources is newer than this package. Then it is not the mod of today."""
+    sources = [path for pattern in ("*.py", "integration/*.py", "integration/*.json", "integration/scripts/*.psc")
+               for path in ROOT.glob(pattern)]
+    latest = max(sources, key=lambda path: path.stat().st_mtime)
+    if package.stat().st_mtime < latest.stat().st_mtime:
+        raise ValueError(f"{package.name} is older than {latest.name}. Run python -m integration.branch_plugin first")
+    return package
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("packages", nargs="*", type=Path, help="an old and a new zip")
@@ -245,7 +261,7 @@ def main():
         old = args.packages[:1] or sorted(KEPT.glob(f"*/{BUILT.name}"))
         if not old:
             raise ValueError("no earlier release is kept")
-        new, bad = Release(contents(args.packages[1] if args.packages else BUILT)), []
+        new, bad = Release(contents(args.packages[1] if args.packages else fresh(BUILT))), []
         for package in old:
             found = compare(Release(contents(package)), new)
             bad += refused(found)

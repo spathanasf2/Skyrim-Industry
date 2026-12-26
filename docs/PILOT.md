@@ -1,6 +1,6 @@
 # Payday in Whiterun
 
-These are synthetic experiments with a shared clock and ledger. No plugin, installation, ordinary save, game asset or network access is required. All quantities and timings are provisional. The [live census](STATUS.md#purchase-revisit-at-48-hours) remains a separate investigation.
+These are synthetic experiments with a shared clock and ledger. No plugin, installation, ordinary save, game asset or network access is required. All quantities and timings are provisional. The [live census](EARLIER.md#purchase-revisit-at-48-hours) remains a separate investigation.
 
 ## A one-minute trial
 

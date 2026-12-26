@@ -189,6 +189,25 @@ EndFunction
 
 ; --- Talking
 
+; Speaks to somebody until he answers. When the scripts asked for the talk only once, not one of eight came about, and
+; nobody knows why. Players look at whom they speak to, and those who are busy may need a moment.
+Bool Function Begins(Actor who)
+    Int tries = 0
+    Float since = Utility.GetCurrentRealTime()
+    While !who.IsInDialogueWithPlayer() && tries < 3
+        Face(who)
+        who.Activate(player)
+        tries += 1
+        Float asked = Utility.GetCurrentRealTime()
+        While !who.IsInDialogueWithPlayer() && Utility.GetCurrentRealTime() - asked < 3.0
+            Utility.WaitMenuMode(0.1)
+        EndWhile
+    EndWhile
+    Bool speaks = who.IsInDialogueWithPlayer()
+    Say("errand,opened," + (speaks as Int) + "," + tries + "," + (Utility.GetCurrentRealTime() - since))
+    Return speaks
+EndFunction
+
 ; A conversation in this way. The window chooses the sentences and leaves, and the pages close by themselves.
 Function Speak(Actor who, Int number)
     Int before = Branch.PlayerAccount
@@ -199,7 +218,7 @@ Function Speak(Actor who, Int number)
     If chooses
         Way.SetValueInt(number)
         UpdateCurrentInstanceGlobal(Way)
-        who.Activate(player)
+        Begins(who)
         Utility.Wait(1.2)
         Picture("talk " + talks)
         count = Pages(who)

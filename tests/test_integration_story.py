@@ -11,11 +11,12 @@ import unittest
 from fractions import Fraction
 from unittest.mock import MagicMock, patch
 
-from branch import FAMILY, FEE
+from branch import CUSHION, FAMILY, FEE, PAYROLL, SWORDS, Branch
 from integration import branch_plugin, journal, story, texts
 from integration.compile import SOURCES
 from integration.fake_forms import listed
 from integration.fake_talk import speak_to
+from integration.vm import Fault
 from tests.test_integration_compile import creation_kit
 from tests.whole_mod import world
 
@@ -39,17 +40,25 @@ FIGURES = {
     "IronStock": lambda b, v: max(0, b.forge_iron), "SwordStock": lambda b, v: max(0, b.forge_sword),
     "Overdue": lambda b, v: b.backlog, "MissingLoad": lambda b, v: b.load_gone,
     "MissingCoin": lambda b, v: v.books["missing"], "MissingTakings": lambda b, v: v.books["takingsGone"],
-    "MissingPit": lambda b, v: v.books["pitGone"], "MissingGoods": lambda b, v: v.books["goodsGone"]}
+    "MissingPit": lambda b, v: v.books["pitGone"], "MissingGoods": lambda b, v: v.books["goodsGone"],
+    "CaptainHelped": lambda b, v: v.books["helped"]}
 
 # What pages claim, by their names without SI and Text. It has to be so in the reference. i is the place of a miner
 CLAIMS = {
-    "nobody digs": (lambda b, v, i: b.out, "ForemanStrike ForemanPicked TrailMiner Sold Robbed PorterEmpty"),
-    "somebody digs": (lambda b, v, i: not b.out, "ForemanWaits ForemanLate ForemanBack TrailMinerBack RobbedBack "
-                                                 "TrailSmithBack TrailRack TrailCrate Asgrim Flavian Hallbera Porter"),
+    "nobody digs": (lambda b, v, i: b.out, "ForemanStrike ForemanPicked TrailArms TrailMiner Sold Robbed PorterEmpty"),
+    "somebody digs": (lambda b, v, i: not b.out, "ForemanWaits ForemanLate ForemanBack ForemanCaptain TrailMinerBack "
+                                                 "RobbedBack TrailSmithBack TrailRack TrailCrate Asgrim Flavian "
+                                                 "Hallbera Porter"),
     "they stood idle": (lambda b, v, i: v.books["undug"] > 0,
-                        "ForemanBack TrailMinerBack RobbedBack TrailSmithBack Gift"),
-    "wages are late": (lambda b, v, i: b.notice, "ForemanLate ForemanStrike ForemanLost TrailMiner Sold"),
-    "wages are paid": (lambda b, v, i: not b.notice, "ForemanWaits ForemanPicked ForemanBack Robbed TrailMinerBack"),
+                        "ForemanBack ForemanCaptain TrailMinerBack RobbedBack TrailSmithBack Gift"),
+    "wages are late": (lambda b, v, i: b.notice,
+                       "ForemanLate ForemanStrike ForemanLost ForemanEnough TrailArms TrailMiner Sold"),
+    "wages are paid": (lambda b, v, i: not b.notice,
+                       "ForemanWaits ForemanPicked ForemanBack ForemanCaptain Robbed TrailMinerBack"),
+    "the captain has added something": (lambda b, v, i: v.books["helped"] > 0, "ForemanCaptain"),
+    "there was enough one morning": (lambda b, v, i: v.books["helped"] == 0, "ForemanBack"),
+    "this is their first hungry day": (lambda b, v, i: b.hungry == 1, "TrailArms"),
+    "they have looked for food since yesterday": (lambda b, v, i: b.hungry > 1, "TrailMiner"),
     "she has no pickaxe": (lambda b, v, i: b.tools[3] == 0, "Sold"),
     "he is in Riverwood": (lambda b, v, i: not b.present(i), "Left"),
     "he is here": (lambda b, v, i: b.present(i), "TrailMiner Sold Robbed TrailMinerBack RobbedBack"),
@@ -64,11 +73,15 @@ CLAIMS = {
     "swords are dear": (lambda b, v, i: b.sword_at >= 115, "TrailSmith TrailSmithBack TrailRack TrailCrate"),
     "they cost twice as much": (lambda b, v, i: b.sword_at >= 200, "GuardAgain"),
     "they are not dear": (lambda b, v, i: b.sword_at < 115, "QuietSmith"),
-    "the rack is short, the iron is not": (lambda b, v, i: b.forge_sword < 10 and b.forge_iron >= 20, "TrailRack"),
+    "visitors have bought swords, and iron is there": (
+        lambda b, v, i: v.books["swordsBought"] > 1 and b.forge_iron >= 20, "TrailRack"),
     "the crew does not come": (lambda b, v, i: b.notice or b.out, "TrailInn"),
     "a pickaxe is for sale": (lambda b, v, i: v.held("Tools", "Merchant") > 0, "TrailShop"),
     "no pickaxe is for sale": (lambda b, v, i: v.held("Tools", "Merchant") == 0, "QuietShop"),
-    "coin is missing": (lambda b, v, i: v.books["missing"] > 0, "ClerkGone"),
+    "coin is missing": (lambda b, v, i: v.books["missing"] > 0, "ClerkGone ClerkSeen"),
+    "somebody saw the thief": (lambda b, v, i: v.figures["Witnessed"].value, "ClerkSeen"),
+    "nobody saw him": (lambda b, v, i: not v.figures["Witnessed"].value, "ClerkGone"),
+    "the wages came back late": (lambda b, v, i: v.books["wentAstray"] and b.player_claim >= 0, "ClerkReturned"),
     "the cash box was robbed": (lambda b, v, i: v.books["takingsGone"] > 0, "ForemanBox"),
     "the pit was robbed": (lambda b, v, i: v.books["pitGone"] > 0, "ForemanPit"),
     "the crate was robbed": (lambda b, v, i: v.books["goodsGone"] > 0, "TrailCrate"),
@@ -171,6 +184,9 @@ class Visitor:
 
     def speak(self, name):
         talk = speak_to(self.game, self.go(name))
+        # Where calls take time, he can come in while the figures are being renewed one after the other
+        if not self.game.pace and self.figures["WagesAt"].value == 0 and self.figures["Short"].value > 0:
+            raise AssertionError(f"day {self.day}: the clerk sends wages that she cannot pay")
         self.given.update(answer.id % 2**24 for answer in talk.said if answer)  # A greeting of our own
         return talk
 
@@ -252,6 +268,9 @@ class Visitor:
         wanted = [FIGURES[figure](branch, self) for figure in texts.NUMBERS.get(name, "").split()]
         if [*page.numbers] != wanted:
             raise AssertionError(f"day {self.day}: {name} shows {page.numbers}, the reference has {wanted}")
+        first = page.text.split("\n")[0]
+        if any(re.match(rf"{one}\b", first) and self.person(one) is not speaker for one in PLACES):
+            raise AssertionError(f"{speaker} shows the page of somebody else: {first}")
         miner = next((i for i, person in enumerate(self.books["People"]) if person is speaker), 0)
         for claim, (holds, pages) in CLAIMS.items():
             if name[2:-4] in pages.split() and not holds(branch, self, miner):
@@ -286,6 +305,13 @@ def wages(v, day):
 
 def nothing(v, day):
     """One of the old families fetches 250 at his visit. Eight days later the other one hears of it."""
+
+
+def returned(v, day):
+    """He keeps the wages for a week. Then they go back over the counter."""
+    wages(v, day)
+    if day == 6:
+        v.ask("Solveig", "Here are the 600 septims I owe you.")
 
 
 def cash_box(v, day):
@@ -323,9 +349,10 @@ def rack(v, day):
             v.game.call(v.game.find("SIBranchQuest"), "BuySword", v.game.player)
 
 
-CAUSES = {strongbox: (46, "ClerkGone"), wages: (14, "ClerkOwed"), nothing: (18, "ClerkLittle"),
+CAUSES = {strongbox: (46, "ClerkGone"), wages: (14, "ClerkOwed"), returned: (14, "ClerkOwed ClerkReturned"),
+          nothing: (18, "ClerkLittle"),
           cash_box: (36, "ForemanBox"), pit: (27, "ForemanPit"), porter: (31, "PorterRobbed"),
-          pockets: (18, "ForemanPicked Robbed RobbedBack"), crate: (23, "TrailCrate")}
+          pockets: (18, "ForemanPicked Robbed RobbedBack"), crate: (23, "TrailCrate"), rack: (13, "TrailRack")}
 
 
 class TextTests(unittest.TestCase):
@@ -363,6 +390,51 @@ class TextTests(unittest.TestCase):
             if "pick" in sentence:
                 self.assertNotRegex(sentence, r"\d|%|ten|teen|twenty|septim")
 
+    def test_hours_sums_and_ways_in_words_are_those_of_the_mod(self):
+        """Nobody would find them after a change of the rules or of the plans."""
+        watch = (SOURCES / "SIWatch.psc").read_text(encoding="ascii")
+        self.assertEqual([round(float(re.search(rf"Property {name} = ([\d.]+)", watch)[1])) for name in (
+            "Opens", "Closes")], [8, 20])
+        self.assertEqual([Branch()._schedule[hour].__name__ for hour in (8, 12, 19)], ["_shift", "_deliver", "_bank"])
+        plan = json.loads(branch_plugin.SITE.with_name("people.json").read_text(encoding="utf-8"))
+        supper = next(row for row in plan["packages"] if row["name"] == "SIPackSupper")
+        self.assertEqual((supper["start"], supper["hours"], SWORDS), (18, 5, 5))
+        letter, page = texts.LETTER[1], lambda name: " ".join(texts.PAGES[f"SI{name}Text"][1].split())
+        for words, body in (
+                ("open at eight and close at eight", letter), (f"owed {PAYROLL} septims", letter),
+                ("inside the arch, on the left", letter), ("in the Bannered Mare until eleven", letter),
+                ("from eight in the morning to eight in the evening", page("Hours")), ("before eight on", texts.ERRAND),
+                ("arrive at seven every evening", page("ClerkLow")), (f"the last {CUSHION} stay", page("ClerkLow")),
+                ("come up from the smithy at seven", page("ClerkTakings")), ("Five new swords", page("QuietCaptain")),
+                ("Iron down at noon, coin up at seven", page("Porter")), ("every day at noon", page("Working")),
+                ("every evening from six to eleven", page("QuietInn")), ("try the Bannered Mare", texts.WHERE)):
+            self.assertIn(words, body)
+
+    def test_people_greet_him_by_what_they_do(self):
+        """For each number of Variable06, and before all of these at the inn."""
+        rows = next(topic for topic in TALK["topics"] if topic["name"] == "SIHello")["answers"]
+        for name, inn, *lines in (
+                ("Brokk", "bring mead", "don't bother the miners", "simple jobs"),
+                ("Asgrim", "old songs", "work hard", "good mine", "poaching", "driven out"),
+                ("Flavian", "cheap drinks", "plenty of ore", "ore left", "picking crops", "ore left"),
+                ("Hallbera", "strong drink", "works in the mine", "mine is closed", "warmer with mead", "fewer miners",
+                 "warmer with mead")):
+            self.assertEqual([(row["line"], row["when"]) for row in rows if name in row["who"]][0],
+                             (inn, [["GetInCell", "01605E", "==", 1]]))
+            self.assertEqual({row["when"][0][3]: row["line"] for row in rows if name in row["who"]
+                              and row["when"][0][:3] == ["GetActorValue", 73, "=="]}, dict(enumerate(lines)))
+        self.assertEqual({row["line"]: (row["when"], row["hours"]) for row in rows if "hours" in row}, {
+            "just asked": ([["GetGlobalValue", "SIWagesAt", "==", 3]], 1),
+            "maybe you can help": ([["GetGlobalValue", "SIWagesAt", "==", 0]], 1),
+            "few customers": ([["GetGlobalValue", "SIStrike", "==", 1], ["GetCurrentTime", ">=", 18]], 1)})
+
+    def test_guards_speak_of_dull_blades_only_here_and_only_while_a_sword_is_late(self):
+        guards = PLAN["quests"][1]
+        self.assertEqual(guards["when"], [["GetInFaction", "02BE3B", "==", 1], ["GetInFaction", "0267EA", "==", 1],
+                                          ["GetGlobalValue", "SILate", ">", 0]])
+        self.assertEqual([row["hours"] for row in guards["topics"][0]["answers"]], [2])
+        self.assertEqual((TALK["priority"], guards["priority"]), (35, 32))  # The guards of the towns have 30
+
     def test_scripts_fill_each_page_as_the_list_says(self):
         """A figure in the wrong place would look like any other."""
         names = {page: name for page, name in TALK["scripts"]["SITalk"].items() if page.endswith("Page")}
@@ -371,8 +443,10 @@ class TextTests(unittest.TestCase):
             source = (SOURCES / f"{script}.psc").read_text(encoding="ascii").replace("who.GetItemCount(Gold)", "purse")
             for page, given in re.findall(r"\b(\w+)\.Show\((.*)\)", source):
                 filled[names.get(page, f"SI{page}Text")] = given.replace("Branch.", "").replace(",", "")
-        self.assertEqual({name: given for name, given in filled.items() if given}, texts.NUMBERS)
-        self.assertEqual(texts.PAGES.keys() - filled.keys(), {"SIHoursText", "SIShaftText"})  # Without a script of ours
+        old = {"SIOrdersText"}  # Only the script of the first release shows it
+        self.assertEqual({name: given for name, given in filled.items() if given},
+                         {name: given for name, given in texts.NUMBERS.items() if name not in old})
+        self.assertEqual(texts.PAGES.keys() - filled.keys(), {"SIHoursText", "SIShaftText"} | old)  # Things to look at
 
     def test_every_answer_does_what_its_remark_says(self):
         """The game knows the functions of SIAnswer by numbers only."""
@@ -408,7 +482,8 @@ class TrailTests(unittest.TestCase):
                     if price >= 115:
                         days.append(day)
                         self.assertNotIn("SIQuietSmithText", v.ask("Ulfberth"))
-                        knows = next((name for name in order if wanted & {*v.ask(name)}), None)
+                        # Twice, because the clerk has more to say to somebody who has heard what the foreman says
+                        knows = next((name for name in order * 2 if wanted & {*v.ask(name)}), None)
                         self.assertIsNotNone(knows, f"nobody names the cause on day {day}")
                         order.sort(key=lambda name: name != knows)  # Tomorrow he is asked first
                     cause(v, day)
@@ -425,7 +500,8 @@ class TrailTests(unittest.TestCase):
                       ("Ketil", "Ask Brokk"), ("Asgrim", "When Brokk holds coin again"),
                       ("Brokk", "The clerk showed me the box"), ("Solveig", "1120 septims are missing"))),
                 (20, (("Sinmir", "Ask at the smithy"), ("Adrianne", "Ask the Stillhammer crew"),
-                      ("Hallbera", "Ask Brokk what went wrong"), ("Brokk", "ask the clerk"),
+                      ("Hallbera", "Ask Brokk what went wrong"), ("Brokk", "the captain of the guard laid 700"),
+                      ("Brokk", "ask the clerk"),
                       ("Solveig", "1120 septims are missing")))):
             v.until(day, NOON)
             for name, words in links:
@@ -435,8 +511,10 @@ class TrailTests(unittest.TestCase):
         """Everybody is asked everything in every kind of trouble. say() refuses what is not true at that moment."""
         first = mod().copy()
         first.pages, first.given = set(), set()  # Shared with all copies
-        for cause, *moments in ((strongbox, (1, 19.2), (4, 13.2), (8, 13.2), (13, 12.2), (14, 12.2), (16, 20.2)),
-                                (wages, (2, 12.2)), (nothing, (1, 12.2)), (cash_box, (3, 12.2)), (pit, (6, 12.2)),
+        for cause, *moments in ((strongbox, (1, 19.2), (4, 13.2), (8, 13.2), (13, 12.2), (14, 12.2), (16, 20.2),
+                                 (17, 12.2)),
+                                (wages, (2, 12.2)), (returned, (7, 12.2), (8, 12.2), (9, 12.2)),
+                                (nothing, (1, 12.2)), (cash_box, (3, 12.2)), (pit, (6, 12.2)),
                                 (porter, (3, 12.2)), (pockets, (3, 12.2), (6, 12.2)), (crate, (1, 12.2)),
                                 (rack, (2, 12.2))):
             v, today = first.copy(), 0
@@ -470,10 +548,15 @@ class TrailTests(unittest.TestCase):
         for name in ("Asgrim", "Flavian"):
             thief.take("Pickaxe", name)
         thief.ask_everybody()
-        thief.ask("Belethor", "That pickaxe. Here are sixteen septims.")
+        GiftTests.buy_her_pickaxe(thief)
         thief.ask("Hallbera", "This is yours, I think.")
         thief.until(8, 13.2)
         thief.ask_everybody()
+        seen = first.copy()
+        seen.go("Solveig")
+        strongbox(seen, 0)
+        seen.game.play(Fraction(1, 60))
+        seen.ask_everybody()
         killer = first.copy()
         killer.person("Brokk").Kill(killer.game, killer.game.player)
         killer.until(1, 12.2)
@@ -492,6 +575,77 @@ class TrailTests(unittest.TestCase):
                 v.until(today, NOON)
                 self.assertGreater(v.books["swordAt"], 100)
                 self.assertIn("SIForemanPitText", v.ask("Brokk"), (day, hour, today))
+
+    def test_nobody_puts_a_cause_into_the_players_mouth(self):
+        """The list of his sentences is no board. It names a link only after somebody has pointed at it."""
+        bank, clerk = "What went wrong up at the bank?", "Where were the miners' wages all that time?"
+        v = mod().copy()
+        strongbox(v, 0)
+        v.until(6, NOON)
+        for name, question, then in (("Belethor", "Anything unusual for sale?", "That pickaxe."),
+                                     ("Solveig", "Why is there so little coin in the box?", "The miners' wages are")):
+            talk = v.speak(name)
+            self.assertNotIn(then, " ".join(talk.offers))
+            v.say(talk, question)
+            self.assertIn(then, " ".join(talk.offers))  # At once, in the next list
+            talk.leave()
+        v.until(16, NOON)
+        self.assertNotIn(clerk, v.offers("Solveig"))
+        self.assertNotIn(bank, v.offers("Brokk"))
+        v.ask("Hallbera", "I hear you were without pay for a while.")
+        self.assertNotIn(clerk, v.offers("Solveig"))
+        v.ask("Brokk", bank)
+        self.assertIn(clerk, v.offers("Solveig"))
+        v.until(60, NOON)
+        self.assertEqual(v.books["swordAt"], 100)
+        rack(v, 0)
+        v.until(62, NOON)
+        self.assertNotIn(bank, v.offers("Brokk"))  # What he has heard belongs to the old trouble
+
+    def test_the_clerk_sends_no_wages_while_she_cannot_pay_the_crew(self):
+        """Late wages and the 500 that stay behind are more than the box holds, though it holds the wages alone."""
+        for stolen, day in ((300, 1), (400, 3), (500, 4)):
+            v = mod().copy()
+            v.go("Solveig")
+            v.take("Gold", "VaultBox", stolen)
+            v.until(day, 9)
+            self.assertGreater(v.books["vault"], v.books["owed"], stolen)
+            self.assertNotIn(ErrandTests.CARRY, v.offers("Solveig"))
+            self.assertEqual(v.ask("Solveig", "Is there any work here?"), ["SIClerkLowText"])
+
+    def test_solveig_knows_whether_somebody_saw_the_thief(self):
+        for day, hour, page in ((3, 15, "SIClerkSeenText"), (3, 2, "SIClerkGoneText")):
+            v = mod().copy()
+            v.until(day, hour)
+            v.go("Solveig")
+            for one in v.game.living:
+                one.watches = page == "SIClerkSeenText"
+            self.assertGreater(v.take("Gold", "VaultBox"), 600)
+            v.game.play(Fraction(1, 60))
+            for later in (day, day + 3):
+                v.until(later, 15.5)
+                self.assertEqual(v.ask("Solveig", "Why is there so little coin in the box?"), [page])
+
+    def test_nobody_asks_for_ever_why_the_box_is_so_empty(self):
+        v = mod().copy()
+        strongbox(v, 0)
+        v.until(60, NOON)
+        self.assertEqual((v.books["swordAt"], v.books["missing"]), (100, 1370))
+        self.assertNotIn("Why is there so little coin in the box?", v.offers("Solveig"))
+
+    def test_a_customer_in_bad_times_is_not_their_cause(self):
+        """Somebody robs the porter, and swords get dear. Then somebody buys a few of them all the same."""
+        v = mod().copy()
+        for day in range(1, 5):
+            v.until(day, NOON)
+            v.take("Iron", "Ketil")
+        for _ in range(4):
+            v.game.call(v.game.find("SIBranchQuest"), "BuySword", v.game.player)
+        said = set()
+        for day in range(5, 16):
+            v.until(day, NOON)
+            said.update(v.ask("Ulfberth"))
+        self.assertEqual(said, {"SITrailSmithText"})
 
     def test_an_old_strike_explains_nothing_new(self):
         v = mod().copy()
@@ -527,6 +681,12 @@ class ErrandTests(unittest.TestCase):
         v.go("Solveig")
         self.assertEqual(v.goals, {5: "completed"})
 
+    def test_a_second_start_brings_no_second_letter(self):
+        v = mod().copy()
+        v.game.tell(v.game.find("SIStoryQuest"), "OnInit")
+        v.game.settle()
+        self.assertEqual([*v.story["Courier"].box.items.values()], [1])
+
     def test_whoever_finds_the_bank_by_himself_gets_no_letter(self):
         v = mod().copy()
         courier = v.story["Courier"]
@@ -560,6 +720,19 @@ class ErrandTests(unittest.TestCase):
                     prices.setdefault(v.books["swordAt"], day)
                 self.assertEqual((max(prices.items()), v.books["strikeLost"]), (dearest, late))
                 self.assertEqual((v.goals[10], v.reference()[1]), (goal, []))
+
+    def test_brokk_signs_once_for_the_same_coin(self):
+        """Whoever takes a coin out of his pocket can fetch another one, but the bank pays nobody for bringing it."""
+        v = mod().copy()
+        self.carry_all(v)
+        v.take("Gold", "Brokk", 1)
+        v.until(0, EVE + 5)
+        v.ask("Solveig", self.CARRY)
+        brokk = v.speak("Brokk")
+        v.say(brokk, self.SEND)
+        self.assertEqual(v.say(brokk, "Here are 1 septims. Count it."),
+                         ["Brokk has signed for these wages before. He doesn't sign twice."])
+        self.assertEqual((v.books["playerClaim"], v.books["pouch"], v.reference()[1]), (FEE - 1, 600, []))
 
     def test_whoever_carries_all_of_it_saves_the_next_three_paydays(self):
         """At whatever hour he comes, and unless the other family fetches its coin too."""
@@ -609,6 +782,19 @@ class ErrandTests(unittest.TestCase):
         v.until(2, 9.5)
         self.assertEqual((v.books["strikeLost"], v.books["noticeKind"]), (1, 0))
 
+    def test_whoever_is_late_can_give_all_that_he_was_given(self):
+        """They have dug for a day more, so it is not enough. Nobody asks him whether the rest is in his boots."""
+        v = mod().copy()
+        v.ask("Solveig", self.CARRY)
+        v.lose("Gold", v.held("Gold") - 600)
+        v.until(1, 9.5)
+        brokk = v.speak("Brokk")
+        v.say(brokk, self.SEND)
+        self.assertEqual([*brokk.offers], [
+            "Here is all that the bank gave me.", "Three hundred for now.", "I don't have it with me."])
+        self.assertEqual(v.say(brokk, "Here is all that the bank gave me."), ["SIForemanEnoughText"])
+        self.assertEqual((v.books["playerClaim"], v.books["pouch"], v.held("Gold")), (0, 600, 0))
+
     def test_coin_in_his_pocket_counts_without_a_word(self):
         """Somebody slips the wages into Brokk's pocket. He has them, but he has signed nothing."""
         v = mod().copy()
@@ -642,10 +828,13 @@ class ErrandTests(unittest.TestCase):
         v.go("Solveig")
         strongbox(v, 0)
         v.until(1, NOON)
+        self.assertFalse([row for row in v.offers("Solveig") if "short" in row])  # He has not heard of it yet
+        v.ask("Solveig", "Why is there so little coin in the box?")
         short = next(row for row in v.offers("Solveig") if "short" in row)
         self.assertEqual(short, "The miners' wages are 1250 septims short. Take it from me.")
         saved = v.copy()
-        saved.ask("Solveig", short)
+        self.assertEqual(saved.ask("Solveig", short), [
+            "Solveig writes it down. It stands on your account at the Gildergate."])
         brokk = v.speak("Brokk")
         v.say(brokk, "I'll pay your crew myself.")
         v.say(brokk, "Here are 750 septims. Count it.")
@@ -687,14 +876,18 @@ class GiftTests(unittest.TestCase):
     def test_food_of_any_kind_keeps_them_digging(self):
         """A list of food in RemoveItem means that many of each kind, so one kind alone would prove nothing."""
         v, meals = self.v, self.v.books["Meals"].forms[:7]
-        v.until(1, 19.2)
+        v.until(3, 20.5)  # They have bought their last bread
         for kind in meals:
             v.game.move(kind, 4, None, v.game.player)
+        armed = v.copy()
+        armed.get("Sword", 1)
+        with self.assertRaisesRegex(Fault, "no gift that fits"):  # The window lists nothing but food
+            armed.say(armed.speak("Hallbera"), "You look hungry. Take something to eat.", {armed.books["Sword"]: 1})
         talk = v.speak("Hallbera")
         v.say(talk, "You look hungry. Take something to eat.", dict.fromkeys(meals, 4))
         talk.leave()
         self.assertEqual((v.held("Meals"), v.held("Meals", "Hallbera")), (0, 28))
-        for day, left in ((2, 24), (5, 12), (8, 0), (14, 0)):
+        for day, left in ((4, 24), (7, 12), (10, 0), (15, 0)):
             v.until(day, NOON)
             self.assertEqual((v.held("Meals", "Hallbera"), v.books["undug"], v.books["swordAt"]), (left, 0, 100))
         self.assertEqual(v.reference()[1], [])
@@ -706,7 +899,7 @@ class GiftTests(unittest.TestCase):
         for name in ("Asgrim", "Flavian"):
             v.take("Pickaxe", name)
         purse, his = v.held("Gold"), v.held("Gold", "Belethor")
-        v.ask("Belethor", "That pickaxe. Here are sixteen septims.")
+        self.buy_her_pickaxe(v)
         self.assertEqual((purse - v.held("Gold"), v.held("Gold", "Belethor") - his), (16, 16))
         self.assertEqual((v.held("Pickaxe"), v.held("HerPickaxe"), v.held("Tools", "Belethor")), (2, 1, 0))
         made = v.game.audit()
@@ -719,6 +912,25 @@ class GiftTests(unittest.TestCase):
         only_hers.lose("Pickaxe")
         only_hers.ask("Asgrim", self.TAKE)  # The player has no other
         self.assertEqual((only_hers.held("HerPickaxe", "Asgrim"), only_hers.held("Tools")), (1, 0))
+
+    @staticmethod
+    def buy_her_pickaxe(v):
+        """He sells it to whoever has heard of it."""
+        talk = v.speak("Belethor")
+        v.say(talk, "Anything unusual for sale?")
+        v.say(talk, "That pickaxe. Here are sixteen septims.")
+        talk.leave()
+
+    def test_nobody_looks_hungry_with_a_full_purse(self):
+        """On the morning on which the wages do not come they have bread for three days. Whoever has gone to Riverwood
+        gets nothing, because the crew's coin and food are counted together."""
+        v, gifts = self.v, {"You look hungry. Take something to eat.", "Here. Buy yourself some bread."}
+        for day, hour, hungry in ((1, 8.7, ()), (3, 12, ()), (3, 20.5, ("Asgrim", "Flavian", "Hallbera")),
+                                  (4, 12, ("Brokk", "Asgrim", "Flavian", "Hallbera")),
+                                  (8, 12, ("Brokk", "Asgrim", "Hallbera"))):
+            v.until(day, hour)
+            self.assertEqual([name for name in ("Brokk", "Asgrim", "Flavian", "Hallbera")
+                              if gifts & set(v.offers(name))], [*hungry], (day, hour))
 
     def test_a_thief_who_brings_it_back_gets_no_more_than_thanks(self):
         """She has never sold it, so she cannot tell what somebody gave her for it."""

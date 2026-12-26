@@ -2,15 +2,17 @@
 
     python -m integration.install             build the mod, add its files and switch it on
     python -m integration.install --package build/branch/SkyrimIndustry.zip    use a package that is there
+    python -m integration.install --rare      with enchanted gear made rare (docs/RARE.md). --no-rare takes that out
     python -m integration.install --remove    take all of that out again
     python -m integration.install --status    say what is installed
 
 Only the plugin, its start list, the pictures on its signs and the compiled scripts go into the Data
-folder. The optional weight of coin stays out. A record with the checksum of every added file lies in
-.local/installed.json. A file of the same name but with other bytes, which the record does not know,
-belongs to somebody else, and then the command stops before it changes anything. A plugin that is on
-already keeps its place in the list. Saves are never touched, and a version that would take something
-out of the saves of the installed one is refused.
+folder. The optional weight of coin stays out. Rare gear comes only if asked for, and then stays through
+updates. A record with the checksum of every added file lies in .local/installed.json. A file of the
+same name but with other bytes, which the record does not know, belongs to somebody else, and then the
+command stops before it changes anything. A plugin that is on already keeps its place in the list. Saves
+are never touched, and a version that would take something out of the saves of the installed one is
+refused.
 A test session takes the mod out for as long as it lasts and puts it back.
 """
 
@@ -21,7 +23,7 @@ import sys
 import time
 import zipfile
 
-from integration import branch_plugin, session
+from integration import branch_plugin, rare, session
 from integration.build_counter import installed_game
 
 
@@ -170,7 +172,11 @@ def main():
     what.add_argument("--package", type=Path, help="install this zip instead of building a new one")
     what.add_argument("--remove", action="store_true", help="switch the mod off and delete its files")
     what.add_argument("--status", action="store_true", help="only say what is installed")
+    parser.add_argument("--rare", action=argparse.BooleanOptionalAction,
+                        help="install with or without rare enchanted gear (default: as it is now)")
     args = parser.parse_args()
+    if args.rare is not None and (args.remove or args.status):
+        parser.error("--rare and --no-rare belong to an installation. --remove takes everything out")
     try:
         places = session.installed()
         if args.remove:
@@ -183,7 +189,9 @@ def main():
             if package is None:
                 output = Path(__file__).resolve().parents[1] / "build" / "branch"
                 package = next(iter(branch_plugin.package(installed_game(), output, branch_plugin.COIN_WEIGHT)))
-            files = contents(package)
+            files, known = contents(package), session.record(places) or {"files": {}}
+            if args.rare or args.rare is None and rare.NAME in known["files"]:
+                files |= rare.build(places.game / "Data")
             check_saves(files, places)
             install(files, places)
         print("\n".join(status(places)))

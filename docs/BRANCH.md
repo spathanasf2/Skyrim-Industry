@@ -113,6 +113,8 @@ None has been tried together with this one yet. Open Cities moves the streets of
 
 The build also writes `build/branch/SIHeavyCoin.zip`. It gives every coin a weight of 0.01, so a full strongbox weighs about 14. Nothing else needs it.
 
+[Rare gear](RARE.md) is another add-on that nothing else needs. With it enchanted pieces are about ten times rarer in chests and in most shops. `python -B -m integration.install --rare` adds it.
+
 # For developers
 
 **This part gives everything away.**

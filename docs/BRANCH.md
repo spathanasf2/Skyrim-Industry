@@ -2,7 +2,7 @@
 
 A bank in Whiterun, a mine below the city walls and the smithy between them. They share one supply of real coin and real iron. Keep your savings there, work for them, trade with them or rob them. What you do has consequences. Some take a week to arrive, and nobody announces them.
 
-**Status** · This is the second release, with the bank in a house of its own. Skyrim has run the second release, and a trial of the house. Both together have only been played offline so far. [STATUS.md](STATUS.md) has the evidence.
+**Status** · This is the second release, with the bank in a house of its own. Skyrim has run the second release, its repairs included, and a trial of the house. Both together have only been played offline so far. [STATUS.md](STATUS.md) has the evidence.
 
 **This page has two parts.** The first says what you can do and gives nothing else away. [The second](#for-developers) explains how the town works, day by day. Leave it for later if you want to find out for yourself.
 

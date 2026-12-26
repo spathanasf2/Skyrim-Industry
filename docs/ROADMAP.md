@@ -40,6 +40,10 @@ Budget roughly 11–18 weeks for this pilot at 10–15 focused hours a week. Tre
 | M4 · The heist | 2–4 weeks | A guarded vault, finite coin loads, a hired wagon with a capacity and travel time, and persistent cargo at risk. Let theft use the same inventory as withdrawals. | One load leaves payroll intact. Two loads can interrupt it. The player can make extra trips, arrange transport or leave money behind. Saving in transit cannot duplicate the cargo. |
 | M5 · The quiet month | 2–3 weeks | A month of unattended trading, a compact ledger, readable notices, compatibility checks and recovery paths. | A normal month stays viable. A disrupted month can recover. Waiting, travel, leaving town and reloading agree with ordinary play for the same decisions. |
 
+### The fabric comes before the stories
+
+Decided on 26 December 2026. The aim is an economy in which the masses react to large trends that shape one another, in ways that nobody can foresee or write down. The present town is rule-based but predictable: one chain, four people with reactions made by hand, and nothing happens unless a player acts. So the next large step is a fabric of many holders in several towns, with purses, stocks and choices of their own. Prices, wages, credit, work and migration have to come out of what they do. Single stories, such as a pawned pickaxe or a pawnbroker from Riften, may turn up in it. They are no longer goals of their own. The releases listed below keep their ideas but not their order. A comparison of four models decides it.
+
 ### Where the milestones stand
 
 26 December 2026. This is about the second release, which is whole and proven offline. Skyrim has run a build of all its parts together, and what it showed has been repaired since. [STATUS.md](STATUS.md) keeps the two apart.

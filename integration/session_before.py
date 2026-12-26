@@ -10,7 +10,7 @@ sessions find the newest ones there by themselves:
 robbed    the strongbox is empty, the crew has got no wages, Brokk asks at the counter, and the thief stands in the
           vault with the coin and a price on his head
 carried   Skarde is dead and a watchman stands in, and somebody with the wages in his bag is in the bank at night
-fought    the battle for the city is over, and the player is in Severio's house, where the locked strongroom will be
+fought    the battle for the city is over, and the player is in Severio's house
 
 The town keeps its journal, so town() knows by the rules of branch.py what the books held at each of these moments.
 """

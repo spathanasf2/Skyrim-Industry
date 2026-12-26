@@ -50,7 +50,7 @@ BY_DAY = {"first": ("Solveig", "Sigga", "Skarde"), "robbed": ("Solveig", "Sigga"
           "carried": ("Solveig", "Sigga", "Deputy")}
 PICTURES = {"before the house": "two lanterns, banners, a sign in the gable, the opening hours right of the door",
             "the counter": "Solveig behind the open account book",
-            "the strongbox behind the bars": "it looks towards the gate, and the gate is shut"}
+            "the strongbox in the cellar": "its lock looks at him, and nothing of it is left upstairs"}
 
 
 def files(scripts):

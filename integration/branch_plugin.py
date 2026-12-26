@@ -89,7 +89,7 @@ ENDS = {b"STAT": (b"DNAM", numbers("fII", 90, 0, 0)), b"DOOR": (b"FNAM", bytes(1
 MADE = {"TXST": "name id kind colour relief rim back", "LIGH": "name id kind radius colour fade"}
 THING = "name id kind title mesh low high picture pictures opens closes"
 PUT = ("name id form at turn scale persistent disabled follows until owner lock key leads_to arrive daylight radius "
-       "fade marker kept")
+       "fade marker kept shuts")
 MARK = "000034"  # A mark that nobody sees, with a direction
 
 
@@ -300,7 +300,8 @@ class Builder:
         """Place one thing as site.json describes it.
 
         follows names a thing with which this one comes and goes. until names one that takes its place: this one is
-        gone while that is there, also in an older save. kept is the number of a mark for keep().
+        gone while that is there, also in an older save. kept is the number of a mark for keep(). shuts is true for a
+        door inside the bank that leads somewhere and has to be locked again after a visit.
         """
         extra, scripts, base = [], [], self.raw(row["form"])
         only_known(row["name"], row, PUT)
@@ -322,7 +323,7 @@ class Builder:
             extra.append(self.follows(row["until"], against=True))
         if "lock" in row:
             extra.append(lock(row["lock"], self.raw(row["key"]) if "key" in row else 0))
-            if "leads_to" not in row:  # The watch looks after the door to the street
+            if "leads_to" not in row or row.get("shuts"):  # The watch looks after the door to the street
                 scripts.append(self.script("SIGate"))
         if "owner" in row:
             extra.append(owner(self.raw(row["owner"])))

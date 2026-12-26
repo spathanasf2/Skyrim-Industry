@@ -241,7 +241,7 @@
        "begin": "SIAnswer.Fragment_23", "_": "GivePickaxe"}]}]},
     {"name": "SITalkGuard", "id": "B1F", "topics": [
      {"name": "SIAskGuard", "id": "B43", "who": ["Skarde"], "priority": 60,
-      "says": "What's behind those bars?", "answers": [
+      "says": "What do you keep back there?", "answers": [
       {"id": "B82", "line": "locked", "end": "SIAnswer.Fragment_15", "_": "AskGuard"}]}]},
     {"name": "SITalkFoot", "id": "B20", "topics": [
      {"name": "SIAskFoot", "id": "B44", "who": ["Sigga"], "priority": 60,

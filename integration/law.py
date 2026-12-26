@@ -34,7 +34,7 @@ GUARD = "0EA0A2"  # A guard of the city, after whom the watchman is made
 # nor his things, among which there is no key
 AS_GUARD = 0x0ADB
 RESPAWNS = 0x08  # As every guard without a name
-POST = (0, 330, 67), (0, 0, radians(215))  # At the second counter, out of everybody's way. He sees gate, hall and door
+POST = (10, 440, 68), (0, 0, radians(250))  # Before the door of the office, where Skarde stood longest
 
 
 class Law:
@@ -135,14 +135,12 @@ class Law:
                           extra=[(b"XLKR", numbers("II", 0, post))], flags=STARTS_DISABLED)
 
     def boxes(self):
-        """Every box of the town tells the watch what the player takes out of it or puts back. The one in the strongroom
-        opens only for somebody who is in there with it."""
+        """Every box of the town tells the watch what the player takes out of it or puts back."""
         for slot, name in enumerate(BOXES):
             box = self.record(name)
             if box.number(b"XOWN") != self.raw("SIBankers"):
                 raise ValueError(f"{name} does not belong to SIBankers, so robbing it would be no crime")
             if box.first(b"VMAD"):
                 raise ValueError(f"{name} has a script already")
-            gate = {"Gate": Form(self.raw("CageGate"))} if name == "VaultBox" else {}
             box.fields.insert(0, (b"VMAD", write_scripts(b"REFR", Attachment([
-                Script("SIOwned", {"Watch": Form(self.raw("SIWatchQuest")), "Slot": slot, **gate})]))))
+                Script("SIOwned", {"Watch": Form(self.raw("SIWatchQuest")), "Slot": slot})]))))

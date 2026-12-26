@@ -7,10 +7,10 @@ Everybody follows his own day, and SIHouseTest only watches. At six Ketil comes 
 Sigga leaves for the inn, and Skarde goes his round. At midnight Solveig walks to her bed. At five Severio is at home on
 his farm, after a day in the fields and an evening in town. Somebody empties the strongbox. Two days later Brokk waits
 before the closed door, and at eight he, Sigga and Solveig come to work. The rest is the house itself: doors and locks,
-compass, signs, light, and what a thief can open through the bars.
+compass, signs, light, and the way down to the strongroom.
 
 No script knows what the crosshair holds. crosshair.py reads it from the pictures. It goes through bars, so the
-strongbox itself refuses whoever is outside.
+strongbox stands further behind them than a hand reaches.
 
 What is not asked here: tour shows every object, heist the law, days the whole story of a robbery, moved and siege the
 games that began with an earlier release.
@@ -28,30 +28,31 @@ PLUGIN = "SIHouseTest.esp"
 PEOPLE = "Solveig", "Sigga", "Brokk", "Ketil", "Skarde"  # In the order of the script
 # What the script needs, by its name in the mod or by its number in the stock game
 OURS = {"Branch": "SIBranchQuest", "Mover": "SIHouseQuest", "Owners": "SIBankers", "MapMark": "BankPlace",
-        "StreetDoor": session_days.STREET_DOOR}
+        "StreetDoor": session_days.STREET_DOOR, "WayDown": "WayDown", "WayUp": "WayUp"}
 STOCK = {"Post": (0x01DB52, b"REFR"), "Gold": (0x00000F, b"MISC"), "GameHour": (CLOCK["GameHour"], b"GLOB"),
          "TimeScale": (CLOCK["TimeScale"], b"GLOB"), "Nimriel": (0x02C928, b"ACHR")}
 PLAN = assembly.plan("house.json")
 ROWS = {row["name"]: row for row in (*PLAN["inside"], *PLAN["farm"], *assembly.plan("people.json")["markers"])}
 AT_THE_DOOR, HALL = (23470, -7392, -3262, 20), (8, 60, 60, 300)
-# In first person the eyes are this high above the feet, measured in live pictures. The strongbox reaches from 131 to
-# 153, and the gate has a bar across at 143. So somebody of this size looks over that bar right at the box
-EYES, SIZE, BOX = 120.5, 0.66, (144, 152)
-GATE, CLOSE, CAGE, OPENED = (f"crosshair {where}" for where in (
-    "on the gate", "between the bars of the gate", "between the bars of the cage", "on the strongbox"))
+# In first person the eyes are this high above the feet, measured in live pictures. The strongbox reaches from 57 to 85
+# above the floor, and the gate has a bar across at 75. So somebody of this size looks over that bar right at the box
+EYES, SIZE, BOX = 120.5, 0.66, (76, 84)
+CELLAR, REACH = ROWS["WayUp"]["at"][2], 180  # Its floor, and how far a hand reaches (fActivatePickLength of the game)
+GATE, CLOSE, OPENED = (f"crosshair {where}" for where in (
+    "on the gate", "between the bars of the gate", "on the strongbox"))
 # Where the player stands and which way he looks, in the order of the story, and what has to be seen from there
 STOPS = {
     "the house from the road": ((21900, -7584, -3550, 68), "gable, banners, and a sign beside the street"),
     "the house from the market": ((25097, -7875, -3387, 305), "a sign on a post, with a lantern"),
     "the door by day": (AT_THE_DOOR, "the sign in the gable, two lanterns, the opening hours right of the door"),
-    "inside from the door": ((-186, -354, 66, 0), "both counters, the cage behind them, a notice on the right"),
+    "inside from the door": ((-186, -354, 66, 0), "both counters, a room behind them, and no trace of the coin"),
     "the counter": ((-300, 60, 60, 350), "Solveig behind the open account book"),
-    "the strongroom": ((-120, 262, 69, 345), "the strongbox behind bars, turned to the gate"),
-    "the office": ((110, 470, 69, 140), "a room for somebody who is not there yet"),
-    GATE: ((-194, 415, 69, 0), ""),
-    CLOSE: ((-192, 415, 69, 0), "the words that he cannot reach it from here, and no open window"),
-    CAGE: ((-294, 420, 69, 35), "the same words"),
-    OPENED: ((-196, 472, 68, 3), "the strongbox under the crosshair, and red words"),
+    "the back room": ((-120, 262, 69, 345), "a shelf, a chair, banners, and no trace of the cage"),
+    "the office": ((110, 556, 69, 145), "a trapdoor in the floor, before a table and a rug"),
+    "the cellar": ((272, 372, CELLAR + 2, 222), "a dark room, a gate in bars, and behind it the strongbox"),
+    GATE: ((124, 283, CELLAR + 2, 180), "the lock of the gate"),
+    CLOSE: ((126, 283, CELLAR + 2, 180), "the strongbox far behind the bars"),
+    OPENED: ((126, 10, CELLAR + 2, 180), "the strongbox under the crosshair, and red words"),
     "the hall in the evening": (HALL, "Skarde on his round, Sigga on her bench"),
     "Severio at the farm": ((-60, 0, 68, 90), "the room in which he lives with Nimriel, and nothing new but a chest"),
     "the door at night": (AT_THE_DOOR, "sign, door and steps can be seen in the light of the lanterns"),
@@ -62,7 +63,7 @@ STOPS = {
 ALSO = {"Ketil at the counter": "he stands before Solveig, and Skarde is on his round",
         "everybody at work": "Brokk before the counter, Solveig behind it, Sigga on her bench",
         "the open strongbox": "the window of the box"}
-SLACK = 40  # Units. The player settles on the floor
+SLACK, STOREY = 40, 200  # Units. The player settles on the floor, but on the right one
 LOOKS = 5  # At Severio, by somebody who has come to the farm at night
 PACE = 30  # How much faster than real time the clock runs while SIHouseTest watches people
 DARK = 25  # The light at the door of the first bank was 30, and nobody could complain about that
@@ -130,7 +131,8 @@ def met(log):
                f"{words((x, y, z))} after {tries:g} tries")
     stood = {row[0]: list(map(float, row[1:])) for row in found.get("stop", [])}
     lost = [f"{title}: {words(stood.get(title.lower(), []))}" for title, (at, _) in STOPS.items()
-            if title.lower() not in stood or dist(stood[title.lower()][:2], at[:2]) > SLACK]
+            if title.lower() not in stood or dist(stood[title.lower()][:2], at[:2]) > SLACK
+            or abs(stood[title.lower()][2] - at[2]) > STOREY]
     yield f"The player can stand at all {len(STOPS)} places", not lost, "; ".join(lost)
     headings = {title: stood[title.lower()][4] for title in STOPS if len(stood.get(title.lower(), [])) > 4}
     turned = [f"{title}: {heading:.0f}" for title, heading in headings.items()
@@ -141,17 +143,26 @@ def met(log):
     yield ("Where customers go it is not dark", all(light[title] >= DARK for title in customers),
            ", ".join(f"{title} {light[title]:.0f}" for title in customers))
     yield "Light elsewhere", None, ", ".join(f"{title} {light[title]:.0f}" for title in (
-        "the strongroom", "the office", "Solveig in her bed", "the door at night"))
+        "the back room", "the office", "the cellar", GATE, OPENED, "Solveig in her bed", "the door at night"))
     paid, drawn, account, books, box = numbers("business")[:5]
     yield ("300 go in, 100 come back, and books and strongbox agree", (paid, drawn, account) == (300, 100, 200)
            and books == box > 0, words((paid, drawn, account, books, box)))
     yield "The strongroom is locked for adepts", numbers("gate", "at first")[:3] == [1, 3, 50], ""
     yield "Unlocked, it opens", numbers("gate", "left open")[0] == 0 and numbers("gate", "left open")[1] in (1, 2), ""
     yield "Left open, it shuts and locks itself after the visitor", numbers("gate", "later")[:2] == [1, 3], ""
+    yield "The trapdoor is locked for adepts, and so is the ladder", numbers("hatch", "at first")[:3] == [1, 1, 50], ""
+    for way, there in (("down", "WayUp"), ("up", "WayDown"), ("down again", "WayUp"), ("up again", "WayDown")):
+        room, x, y, z, tries = numbers("climb", way)[:5]
+        yield (f"{way}: the {'trapdoor' if there == 'WayUp' else 'ladder'} leads to the right place",
+               room == 1 and dist((x, y, z), ROWS[there]["arrive"][0]) < SLACK,
+               f"{words((x, y, z))} after {tries:g} tries")
+    yield "Unlocked from above, the way is open from below", numbers("hatch", "left open")[:2] == [0, 0], ""
+    yield "After the visit both are locked again", numbers("hatch", "later")[:2] == [1, 1], ""
+    hour, *locks = numbers("door", "closed above him")[:3]
+    yield ("The bank had closed when he came up", locks == [1, 1] and 20.2 <= hour <= 20.9,
+           f"{words(locks)} at {hour:.2f}")
     yield from bars({row[0]: row[1] for row in found.get("crosshair", [])})
-    for title in (CLOSE, CAGE):
-        yield f"Nobody opens the strongbox {title[10:]}", numbers("reach", title)[0] == 0, ""
-    yield "Whoever is in the strongroom opens it", numbers("reach", "beside it")[0] == 1, ""
+    yield "Whoever stands before the strongbox opens it", numbers("opens")[0] == 1, ""
     yield from ways(found.get("walk", []))
     state, beside, *spot = numbers("sleeps")[:4]
     yield ("Solveig, once somebody stands beside her bed", None,
@@ -179,7 +190,7 @@ def bars(held):
         return
     yield "The crosshair holds the locked gate", held.get(GATE) == "white", held.get(GATE)
     yield "Once the gate is open, it holds the strongbox", held.get(OPENED) == "red", held.get(OPENED)
-    yield "Through the bars it does so, too", None, f"{held.get(CLOSE)} and {held.get(CAGE)}"
+    yield "From before the bars nobody reaches it", held.get(CLOSE) in ("white", "nothing"), held.get(CLOSE)
 
 
 def ways(rows):

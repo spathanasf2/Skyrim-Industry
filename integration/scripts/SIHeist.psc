@@ -1,10 +1,10 @@
 Scriptname SIHeist extends Quest
 {Robs the bank with nobody at the keyboard. Not part of the mod.
 
-A customer watches the guard on his round until the door is locked behind him. At night, while nobody looks, he takes
-most of the coin. By day he takes the rest before witnesses and pays the fine. The next time he goes to jail for it.
-In the end the guard dies, and then the man who has taken his place. Every line is written at once, so an early end
-keeps what was learned before.}
+A customer watches the guard on his round until the door is locked behind him. At night he takes most of the coin, and
+in the cellar nobody sees that. By day he takes the rest before witnesses and pays the fine. The next time he goes to
+jail for it. In the end the guard dies, and then the man who has taken his place. Every line is written at once, so an
+early end keeps what was learned before.}
 
 Import SIPaydayTest
 
@@ -20,10 +20,12 @@ ObjectReference Property StreetDoor Auto
 ObjectReference Property ExitDoor Auto
 {The same door from inside. Both have one lock.}
 ObjectReference Property Gate Auto
+ObjectReference Property WayUp Auto
+{The ladder in the cellar.}
 ObjectReference Property Counter Auto
 {Where a customer of the bank stands.}
 ObjectReference[] Property Stops Auto
-{Where the guard stops on his round: the gate, the counter, the street door.}
+{Where the guard stops on his round: the door of the office, the counter, the street door.}
 ObjectReference Property Bed Auto
 ObjectReference Property Away Auto
 {In a bare room. He waits there while hours go by, because people come and go only where nobody sees it.}
@@ -126,18 +128,17 @@ Function Night()
     String row = before + "," + asleep + "," + (Utility.GetCurrentRealTime() - since)
     Say("heist,sleeps," + row + "," + Where(Solveig))
     Picture("Solveig at night")
-    ; In the strongroom, as if he had picked the lock and shut the gate behind him
-    player.SetPosition(-110.0, 505.0, 68.0)
-    player.SetAngle(0.0, 0.0, 220.0)
+    ; In the strongroom, as if he had picked both locks. He does not even sneak there
+    Below()
+    player.StartSneaking() ; Gets up again
     Utility.Wait(2.0)
     Picture("from inside the strongroom")
     Float waited = Moment(False, 90.0)
     If waited < 0.0
-        player.MoveTo(Away) ; They never look away. So nobody at all is there
+        player.MoveTo(Away) ; They notice him all the same. So nobody at all is there
         Utility.Wait(1.0)
     EndIf
     Take("night", 700, waited)
-    player.StartSneaking() ; Gets up again
 EndFunction
 
 ; The clock runs by itself again. Wages are due on this day, so Brokk waits at the door.
@@ -156,20 +157,15 @@ Function Morning()
     Until(1, 8.1)
 EndFunction
 
-; The rest of the coin, before witnesses. The fine makes good for the night as well. At the gate Skarde stands with his
-; back to the strongroom, so perhaps only Solveig has seen it. But whoever stole there has to come out, past him.
+; The rest of the coin, before witnesses. The fine makes good for the night as well.
 Function Fine()
     Int own = player.GetItemCount(Gold) - Law.StillMissing
     Int stolen = Law.StillMissing + Rob("day")
     Say("heist,knows," + (player.IsDetectedBy(Skarde) as Int) + "," + (player.IsDetectedBy(Solveig) as Int))
     Float since = Utility.GetCurrentRealTime()
-    Bool outside = !Caught(10.0)
-    If outside
-        player.MoveTo(Counter)
-        Caught(60.0)
-    EndIf
+    Caught(70.0)
     String row = (Skarde.IsInDialogueWithPlayer() as Int) + "," + (Utility.GetCurrentRealTime() - since)
-    Say("heist,caught," + row + "," + Skarde.GetDistance(player) + "," + (outside as Int))
+    Say("heist,caught," + row + "," + Skarde.GetDistance(player))
     Picture("the guard stops the thief")
     Int held = player.GetItemCount(Gold)
     Int asked = Hold.GetCrimeGold() ; For the thefts, and perhaps for having stayed after closing time as well
@@ -198,8 +194,8 @@ Function Jail()
     Picture("after the sentence")
 EndFunction
 
-; A watchman stands at the gate after the next closing time, and Skarde's body goes a day after somebody has missed him.
-; Then the watchman dies too. He has to be alive again at the next closing time, with a key of his own.
+; A watchman stands before the office after the next closing time, and Skarde's body goes a day after somebody has missed
+; him. Then the watchman dies too. He has to be alive again at the next closing time, with a key of his own.
 Function Funeral()
     today = Branch.DayNumber
     Until(today + 1, 11.0)
@@ -217,7 +213,7 @@ Function Funeral()
     player.MoveTo(Counter)
     player.SetAngle(0.0, 0.0, 55.0)
     Utility.Wait(5.0)
-    Picture("the watchman at the gate")
+    Picture("the watchman before the office")
     Watchman.Kill()
     Utility.Wait(3.0)
     Guards("both dead")
@@ -236,25 +232,24 @@ Bool Function Caught(Float patience)
     Return Skarde.IsInDialogueWithPlayer()
 EndFunction
 
-; Stands before the open box until somebody sees him, and takes all that is in it. Returns how much that was.
+; Takes all that is in the box. In the cellar nobody would see it, so he does it at the counter, before her eyes, as if
+; somebody had stood beside him down there. Returns how much that was.
 Int Function Rob(String title)
     player.MoveTo(Counter)
     Utility.Wait(5.0)
     Gate.Lock(False) ; As if he had picked it
     Gate.SetOpen(True)
-    player.SetPosition(-196.0, 472.0, 69.0)
-    player.SetAngle(0.0, 0.0, 3.0)
-    Utility.Wait(1.0)
     Float waited = Moment(True, 50.0)
-    If waited < 0.0 ; Nobody has come by. At the counter he stands before her eyes
-        Say("heist,alone," + title)
-        player.MoveTo(Counter)
-        waited = Moment(True, 50.0)
-    EndIf
     Branch.Refresh()
     Int all = Branch.VaultBox.GetItemCount(Gold)
     Take(title, all, waited)
     Return all
+EndFunction
+
+; Before the strongbox, deep below everybody else.
+Function Below()
+    player.MoveTo(WayUp, -146.0, -430.0, 3.0)
+    player.SetAngle(0.0, 0.0, 180.0)
 EndFunction
 
 ; Waits until one of the two has seen him for a second, or neither. Returns the seconds, or -1 if that does not come.

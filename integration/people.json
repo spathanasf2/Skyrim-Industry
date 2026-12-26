@@ -7,7 +7,7 @@
   {"name": "ClerkSpot", "id": "C61", "form": "000034", "cell": "Room", "at": [-338, 262, 67], "heading": 180, "persistent": true},
   {"name": "ClerkLedger", "id": "C62", "form": "0EB5C5", "cell": "Room", "at": [-392, 262, 67], "heading": 180},
   {"name": "ClerkShelf", "id": "C63", "form": "0A2BBF", "cell": "Room", "at": [150, 306, 67], "heading": 270},
-  {"name": "GuardPost", "id": "C64", "form": "0140BD", "cell": "Room", "at": [-110, 405, 67], "heading": 200, "wait": 60, "next": "GuardCounter"},
+  {"name": "GuardPost", "id": "C64", "form": "0140BD", "cell": "Room", "at": [10, 440, 68], "heading": 250, "wait": 60, "next": "GuardCounter", "_": "Before the door of the office, in which the trapdoor is. Nobody says why he waits there longest"},
   {"name": "GuardCounter", "id": "C65", "form": "0140BD", "cell": "Room", "at": [-75, 128, 67], "heading": 250, "wait": 15, "next": "GuardDoor"},
   {"name": "GuardDoor", "id": "C66", "form": "0140BD", "cell": "Room", "at": [-90, -285, 35], "heading": 300, "wait": 20, "next": "GuardPost"},
   {"name": "VisitorSpot", "id": "C67", "form": "000034", "cell": "Room", "at": [-338, 140, 67], "heading": 0, "persistent": true, "kept": "1614"},

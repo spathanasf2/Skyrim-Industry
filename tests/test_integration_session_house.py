@@ -9,19 +9,12 @@ from integration.session_heist import Round
 from integration.session_house import PEOPLE, STOPS, met
 from tests.test_integration_compile import creation_kit
 from tests.test_integration_session_heist import loses
-from tests.whole_mod import altered, floor, other_words, play, without
+from tests.whole_mod import altered, cellar, floor, other_words, play, without
 
 
 def wider(data):
     """The place of a package reaches further."""
     return data[:8] + esp.numbers("I", 170)
-
-
-def gateless(data):
-    """The scripts of the strongbox without what they say of the gate. Then it opens for nobody."""
-    attached = esp.read_scripts(b"REFR", data)
-    del attached.scripts[0].properties["Gate"]
-    return esp.write_scripts(b"REFR", attached)
 
 
 def days_without(*packages):
@@ -57,7 +50,11 @@ class HouseTests(unittest.TestCase):
                 ("Ketil forgets the coin", loses("SIKetil", "SIPackCoin"), ["At six Ketil"]),
                 ("Brokk does not ask", loses("SIBrokk", "SIPackAsk"), ["Brokk waits"]),
                 ("Severio stands still all day", days_without(*house.DAYS), ["By day Severio"]),
-                ("the strongbox knows no gate", altered(0x908, b"VMAD", gateless), ["Whoever is in the strongroom"]),
+                ("the trapdoor stays open", without(0x1668, b"VMAD"), ["After the visit both"]),
+                ("anybody can pick the trapdoor", altered(0x1668, b"XLOC", lambda data: b"\1" + data[1:]),
+                 ["The trapdoor is locked for adepts"]),
+                ("the ladder leads back into the hall", altered(0x1669, b"XTEL", lambda data: data[:4] + esp.numbers(
+                    "3f", -186, 0, 34) + data[16:]), ["up: the ladder", "up again: the ladder"]),
                 ("the gate stays open", without(0x1627, b"VMAD"), ["Left open, it shuts"]),
                 ("anybody can pick the gate", altered(0x1627, b"XLOC", lambda data: b"\1" + data[1:]),
                  ["The strongroom is locked for adepts"]),
@@ -109,10 +106,16 @@ class HouseTests(unittest.TestCase):
                 (morning, elsewhere(morning, "Brokk", "0", "12800.0", "-5960.0"), "Brokk waits"),
                 (morning, elsewhere(morning, "Sigga", "1", "-312.0", "-66.0"), "Sigga comes"),
                 (morning, elsewhere(morning, "Solveig", "1", "-338.0", "262.0"), "Solveig gets up"),
-                *((f"house,reach,crosshair between the bars of the {where},0",
-                   f"house,reach,crosshair between the bars of the {where},1",
-                   f"Nobody opens the strongbox between the bars of the {where}") for where in ("gate", "cage")),
-                ("house,reach,beside it,1", "house,reach,beside it,0", "Whoever is in the strongroom"),
+                ("house,stop,the cellar,272.000000,372.000000,-2998", "house,stop,the cellar,272.000000,372.000000,68",
+                 "The player can stand"),
+                ("house,hatch,at first,1,1", "house,hatch,at first,1,0", "The trapdoor is locked"),
+                ("house,hatch,left open,0,0", "house,hatch,left open,0,1", "Unlocked from above"),
+                ("house,hatch,later,1,1", "house,hatch,later,0,0", "After the visit both"),
+                ("house,climb,down,1,272.000000,372.000000,-2998", "house,climb,down,1,272.000000,372.000000,68",
+                 "down: the trapdoor"),
+                ("house,climb,up again,1,195", "house,climb,up again,1,272", "up again: the ladder"),
+                ("house,door,closed above him,20.", "house,door,closed above him,19.", "The bank had closed"),
+                ("house,opens,1", "house,opens,0", "Whoever stands before the strongbox"),
                 ("house,owner,alone,0,1", "house,owner,alone,0,0", "And he has the key"),
                 ("house,owner,alone,0,1,1", "house,owner,alone,0,1,0", "At five in the morning"),
                 ("house,owner,seen,0,1,1", "house,owner,seen,0,1,0", "Whoever visits him"),
@@ -150,11 +153,12 @@ class PlaceTests(unittest.TestCase):
         for title, ((east, north, height, _), _) in STOPS.items():
             if abs(east) < 1000 and "farm" not in title:
                 with self.subTest(title):
-                    self.assertLess(abs(floor(east, north) - height), 10)
+                    level = (cellar if height < session_house.CELLAR + 100 else floor)(east, north)
+                    self.assertLess(abs(level - height), 10)
 
     def test_somebody_small_looks_at_the_strongbox(self):
-        for title in (session_house.CLOSE, session_house.CAGE, session_house.OPENED):
-            eyes = STOPS[title][0][2] + session_house.EYES * session_house.SIZE
+        for title in (session_house.CLOSE, session_house.OPENED):
+            eyes = STOPS[title][0][2] - session_house.CELLAR + session_house.EYES * session_house.SIZE
             self.assertTrue(session_house.BOX[0] < eyes < session_house.BOX[1], eyes)
 
 

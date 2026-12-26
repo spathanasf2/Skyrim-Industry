@@ -5,7 +5,7 @@
 
 new      a new game. The bank is in the house from the start, and then the battle comes
 before   a save of the second release, made by session_before.py. The battle is over, the house is a ruin, its owner
-         lies dead in it, and the player stands where the locked strongroom is now. Then the bank moves in
+         lies dead in it, and the player stands beside him. Then the bank moves in
 after    a save of the first release. The bank moves in, somebody kills Severio, and then the battle comes
 
 The older games take the places of the saves that the game makes, as in session_moved.py. The last game makes a save of
@@ -106,7 +106,7 @@ def met(log):
     fought, dead, repairs, room, *at = numbers("begin", "before")
     yield ("The player and its owner's body were in the house when the bank moved in",
            int(repairs) & FOUND == FOUND, f"{repairs:g}")
-    yield ("Whoever saved where the locked strongroom is now stands before the counter",
+    yield ("Whoever saved in that house stands before the counter",
            room == 1 and dist(at[:2], (-338, 140)) < SLACK, words(at))
     yield "What somebody left in Severio's cupboard is in the chest at his farm", found.get("left") == [["3"]], ""
     for title, about in {**GAMES, "again": "the next save of that game"}.items():

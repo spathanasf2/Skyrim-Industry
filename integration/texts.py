@@ -32,7 +32,7 @@ Gildergate Bank
 
 You carry %.0f gold. Your account stands at %.0f.
 
-What you leave here goes into the strongbox behind the barred gate, with everybody else's.
+What you leave here goes into the strongbox, with everybody else's.
 
 Mornings until payday: %.0f""", (
         "Deposit 100", "Deposit 500", "Deposit all", "Withdraw 100", "Withdraw 500", "Withdraw all",
@@ -376,7 +376,7 @@ I didn't feel a thing. The smith says everybody says that.""", ()),
     "SIGuardText": (0x87B, """\
 Skarde Cold-Supper
 
-I stood here the last time that box was empty. Nobody shouted. It only got quiet.
+I stood here the last time the strongbox was empty. Nobody shouted. It only got quiet.
 
 And no, there is nothing wrong with my knees.""", ()),
     "SIGuardAgainText": (0x890, """\

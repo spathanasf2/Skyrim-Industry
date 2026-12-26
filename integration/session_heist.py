@@ -3,10 +3,10 @@
     python -B -m integration.live heist         about seven minutes
     python -B -m integration.rehearse heist     the same in the simulated game
 
-A customer stays until the bank closes and watches Skarde's round. At night Solveig sleeps in her room, and while nobody
-looks, 700 are taken. In the morning the door opens. The rest is taken before witnesses, and a fine makes good for both
-thefts. The next one ends in jail. Then Skarde dies, a watchman takes his place, and a day later the body is gone. The
-watchman dies too, and another one comes. SIHeist does all that.
+A customer stays until the bank closes and watches Skarde's round. At night Solveig sleeps in her room, and in the
+cellar, where nobody sees or hears it, 700 are taken. In the morning the door opens. The rest is taken before witnesses,
+and a fine makes good for both thefts. The next one ends in jail. Then Skarde dies, a watchman takes his place, and a
+day later the body is gone. The watchman dies too, and another one comes. SIHeist does all that.
 
 No claim expects a fixed sum. What was taken stands in the journal of the town, and half of it is the bounty. If Skarde
 does not walk, two guards who stand still can take turns instead. That has worked in the game.
@@ -26,24 +26,25 @@ NAME = "SIHeistTest.esp"
 # What the script needs, by its name in the mod or by its number in the stock game. One name stands in no plan
 OURS = {"Branch": "SIBranchQuest", "Law": "SIWatchQuest", "RoomKey": "SIStrongroomKey", "Solveig": "Solveig",
         "Skarde": "Skarde", "StreetDoor": session_days.STREET_DOOR, "ExitDoor": "HouseDoor", "Gate": "CageGate",
-        "Counter": "VisitorSpot", "Bed": "BedSpot"}
+        "WayUp": "WayUp", "Counter": "VisitorSpot", "Bed": "BedSpot"}
 WATCHMAN = 0xD13
-STOPS = "GuardPost", "GuardCounter", "GuardDoor"  # Of the guard's round: the gate, the counter, the street door
+STOPS = "GuardPost", "GuardCounter", "GuardDoor"  # Of the guard's round: the office, the counter, the street door
 STOCK = {"Hold": (0x0267EA, b"FACT"), "Gold": (0x00000F, b"MISC"), "Errands": (0x039FBB, b"GLOB")}
 # When the script looks at the door: the hours between which that has to be, and whether it is locked then
 DOOR = {"evening": (19.4, 19.8, 0), "closing time": (20.19, 20.35, 1), "before eight": (7.6, 7.9, 1),
         "opening time": (7.88, 8.02, 0)}
+DEPTH = -1000  # Whoever is further down in the house is in the cellar
 BEDROOM = -415  # Whoever is west of this in the house is in Solveig's room. The wall fills the next 65 units
-STAYS = 5  # Seconds. On his way from the street door back to the gate the guard passes the counter in two
-POST = 150  # Units. The watchman's own place is 133 away from the first stop
+STAYS = 5  # Seconds. On his way from the street door back to the office the guard passes the counter in two
+POST = 100  # Units. The watchman's own place is the first stop of the guard
 PICTURES = {
     "closing time": "Skarde somewhere on his round",
     "somebody has stayed": "he stands before the customer and warns him",
     "Solveig at night": "she lies in her bed",
-    "from inside the strongroom": "Skarde shows his back or is far away",
+    "from inside the strongroom": "the strongbox on its table, and nobody else",
     "before eight": "Brokk waits at the door of the bank",
     "the guard stops the thief": "Skarde talks to him",
-    "the watchman at the gate": "a stranger in a guard's armour, and no body"}
+    "the watchman before the office": "a stranger in a guard's armour, and no body"}
 
 
 def files(scripts):
@@ -93,15 +94,14 @@ def met(log):
         yield (f"{title}: the watch and the journal know what was taken", count == missing == booked > 0,
                f"{count:g} after {waited:.0f} seconds, with the guard at stop {stop:g}, {far:.0f} units away")
         if title == "night":
-            yield "night: nobody looks for a moment", waited >= 0, ""
+            yield "night: in the cellar nobody notices him, though he does not sneak", waited >= 0, ""
             yield "night: so it costs nothing", bounty == 0, f"{bounty:g}"
         else:
             yield f"{title}: a witness makes it half of that", waited >= 0 and bounty == booked // 2, f"{bounty:g}"
     yield ("Who sees the thief when he has just taken it, Skarde and Solveig", None,
            " ".join(f"{sees:g}" for sees in numbers(2, "knows")))
-    talks, seconds, far, outside = numbers(4, "caught")
-    yield ("Skarde stops the thief, at the latest when he comes out of the strongroom", talks == 1,
-           f"{'outside' if outside == 1 else 'in there'} after {seconds:.0f} seconds, {far:.0f} units away")
+    talks, seconds, far = numbers(3, "caught")
+    yield "Skarde stops the thief", talks == 1, f"after {seconds:.0f} seconds, {far:.0f} units away"
     paid, left, asked = numbers(3, "fine")
     yield ("The fine is the bounty, and that is at least what the theft has cost",
            paid == asked >= numbers(6, "theft", "day")[1] and left == 0, f"{paid:g} of {asked:g}")
@@ -119,7 +119,7 @@ def met(log):
     post = session_days.Days().marks[STOPS[0]]["at"]
     for title in ("evening", "next day", "another one"):
         dead, gone, keys, *at = numbers(8, "guards", title)[2:]
-        yield (f"{title}: a watchman stands at the gate and has the key",
+        yield (f"{title}: a watchman stands before the office and has the key",
                dead == gone == 0 and keys == 1 and math.dist(at, post) < POST, f"{math.dist(at, post):.0f} units off")
     yield "A day later the body is gone", numbers(8, "guards", "next day")[:2] == [1, 1], ""
     yield "The session reached its end", bool(found.get("done")), ""
@@ -134,7 +134,7 @@ def goes_round(steps):
     ended = [since for _, since in begun[1:]] + [seconds for _, seconds in steps[-1:]]
     stops = [stop for (stop, since), end in zip(begun, ended) if stop is not None and end - since >= STAYS]
     stops = [stop for stop, _ in groupby(stops)]
-    return ("Skarde walks from the gate to the counter, from there to the street door, and so on",
+    return ("Skarde walks from the office to the counter, from there to the street door, and so on",
             set(stops) == set(range(len(STOPS))) and all(b == (a + 1) % len(STOPS) for a, b in zip(stops, stops[1:])),
             f"{stops} out of " + ", ".join(f"{'way' if stop is None else stop} {end - since:.0f} s"
                                            for (stop, since), end in zip(begun, ended)))
@@ -185,7 +185,7 @@ class Errands(fake_forms.GlobalVariable):
 
 
 class Thief(fake_people.Actor):
-    """The player. Nobody there notices somebody who sneaks."""
+    """The player. Nobody there notices somebody who sneaks, or who is in the cellar."""
 
     sneaks = False
 
@@ -193,8 +193,16 @@ class Thief(fake_people.Actor):
     def StartSneaking(self, game):
         """Whoever sneaks already gets up again."""
         self.sneaks = not self.sneaks
+        self.shows(game)
+
+    def arrive(self, game, cell, position):
+        super().arrive(game, cell, position)
+        self.shows(game)
+
+    def shows(self, game):
+        below = self.cell and self.cell.world is None and self.position[2] < DEPTH
         for one in game.living:
-            one.watches = not self.sneaks
+            one.watches = not self.sneaks and not below
 
     @native
     def IsDetectedBy(self, game, other: "Actor") -> "Bool":

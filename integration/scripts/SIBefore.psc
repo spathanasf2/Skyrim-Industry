@@ -94,8 +94,8 @@ Function Carried()
 EndFunction
 
 ; The battle for the city, as far as it concerns Severio's house: what the quest CWSiege does at its beginning, if the
-; player attacks (stage 1, script QF_CWSiege_000954E1). The player saves in the house, where the locked strongroom of
-; the bank will be, and has put three bones into Severio's cupboard.
+; player attacks (stage 1, script QF_CWSiege_000954E1). The player saves in the house and has put three bones into
+; Severio's cupboard.
 Function Fought()
     player.MoveTo(Away)
     Utility.Wait(3.0)

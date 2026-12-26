@@ -143,10 +143,10 @@ Function Day()
     player.SetAngle(0.0, 0.0, 350.0)
     Utility.Wait(2.0)
     Picture("the counter, " + title)
-    player.SetPosition(-120.0, 262.0, 69.0)
-    player.SetAngle(0.0, 0.0, 345.0)
+    player.SetPosition(126.0, 20.0, -2998.0)
+    player.SetAngle(0.0, 0.0, 180.0)
     Utility.Wait(2.0)
-    Picture("the strongbox behind the bars, " + title)
+    Picture("the strongbox in the cellar, " + title)
     Business()
 EndFunction
 

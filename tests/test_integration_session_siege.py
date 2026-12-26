@@ -66,7 +66,7 @@ class RehearsalTests(unittest.TestCase):
         for old, other, complaint in (
                 ("siege,begin,before,1,", "siege,begin,before,0,", "A new game was loaded"),
                 ("siege,begin,before,1,1,21,", "siege,begin,before,1,1,5,", "The player and its owner's body"),
-                ("siege,begin,before,1,1,21,1,-338", "siege,begin,before,1,1,21,1,-192", "Whoever saved where"),
+                ("siege,begin,before,1,1,21,1,-338", "siege,begin,before,1,1,21,1,-192", "Whoever saved in that house"),
                 ("siege,left,3", "siege,left,0", "What somebody left"),
                 ("siege,house,new,0,1", "siege,house,new,1,1", f"{new}: the battle's marks"),
                 ("siege,house,before,0,1,0,0,1,0,1", "siege,house,before,0,1,0,0,0,0,1", f"{before}: the bank's house"),

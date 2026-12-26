@@ -2,9 +2,9 @@ Scriptname SISiege extends Quest
 {After the battle for Whiterun the bank still stands and works. Not part of the mod.
 
 Three games, and in each of them the battle comes at another time. In a new one it comes after the bank has moved in. In
-one of the second release it is over before the bank moves in, and the player has saved in Severio's house, where the
-locked strongroom is now. In one of the first release it comes right after the move, and somebody has killed Severio
-before. That one saves once more. The first two are followed by the next game in the way of SIMovedIn.
+one of the second release it is over before the bank moves in, and the player has saved in Severio's house. In one of
+the first release it comes right after the move, and somebody has killed Severio before. That one saves once more. The
+first two are followed by the next game in the way of SIMovedIn.
 
 The battle itself is not played. Its quest CWSiege switches one mark on and another one off, kills Severio and sends his
 body home, while the player is outside the city. This does the same. session_siege.py judges.}

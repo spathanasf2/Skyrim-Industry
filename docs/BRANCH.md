@@ -51,7 +51,7 @@ On an ordinary day you will find
 
 - **The strongbox is fullest on the evening before a payday.** The account book counts the mornings: 1 means that tomorrow is payday. The first payday is the morning after the mod has started, so your very first evening is such an evening.
 - **Whoever has carried the wages has already saved that payday.** That coin lies in Brokk's pocket and no longer in the strongbox.
-- By day the street door is open, and three people are inside. At night it is locked, and only the guard is awake. The clerk sleeps in a room behind her counter. Street door and strongroom gate have adept locks, and some people carry a key. Whoever stays after closing time is a trespasser.
+- By day the street door is open, and three people are inside. At night it is locked, and only the guard is awake. The clerk sleeps in a room behind her counter. Whatever is locked in the bank has an adept lock, and some people carry a key. The strongroom is not where one sees it. Whoever stays after closing time is a trespasser.
 - The mine's cash box, the crates at the smithy and at the mine, Ketil's bag on his way down and every pocket are smaller targets.
 - If somebody sees you, half of what you took is added to your bounty. If nobody does, no one will ever ask you about it. Pay the fine or serve your time, and the coin that is still missing goes back where it came from.
 - Whoever dies stays dead. The town goes on without him.

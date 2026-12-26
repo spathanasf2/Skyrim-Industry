@@ -1,11 +1,12 @@
 Scriptname SIHouseTest extends Quest
 {A day and a night in the bank's house, in a new game. Not part of the mod.
 
-By day the player comes up from the road and from the market, goes in through the door, looks at every room and tries
-to open the strongbox through the bars. In the evening he watches the porter and the runner come and go, and the guard
-on his round. At night he sees the clerk on her way to bed and visits the old owner on his farm. Then somebody empties
-the strongbox, so two days later the foreman waits before the closed door, and at eight everybody comes to work. Nobody
-is told where to go. session_house.py judges.}
+By day the player comes up from the road and from the market, goes in through the door, looks at every room, climbs
+down into the cellar and looks at the strongbox through the bars. In the evening he watches the porter and the runner
+come and go, and the guard on his round, and he is in the cellar when the bank closes. At night he sees the clerk on her
+way to bed and visits the old owner on his farm. Then somebody empties the strongbox, so two days later the foreman
+waits before the closed door, and at eight everybody comes to work. Nobody is told where to go. session_house.py
+judges.}
 
 Import SIPaydayTest
 
@@ -16,6 +17,10 @@ Faction Property Owners Auto
 Actor[] Property People Auto
 {Solveig, Sigga, Brokk, Ketil and Skarde.}
 ObjectReference Property StreetDoor Auto
+ObjectReference Property WayDown Auto
+{The trapdoor in the office.}
+ObjectReference Property WayUp Auto
+{The ladder in the cellar. Both have one lock.}
 ObjectReference Property Post Auto
 {Something in the street from where nobody knows the bank yet.}
 ObjectReference Property MapMark Auto
@@ -55,12 +60,13 @@ Event OnUpdate()
     TimeScale.SetValue(1.0)
     Street()
     Rooms()
-    Bars()
+    Cellar()
     Evening()
+    Below()
     Night()
     Farm()
     Morning()
-    Reach("beside it", True) ; Last of all, because nobody closes the window of the box
+    Open() ; Last of all, because nobody closes the window of the box
     Finish("house,done," + today)
 EndEvent
 
@@ -93,27 +99,32 @@ Function Rooms()
     Gate("at first")
     Look("inside from the door")
     Look("the counter")
-    Look("the strongroom")
+    Look("the back room")
     Look("the office")
     Int got = Branch.Deposit(player, 300)
     String row = got + "," + Branch.Withdraw(player, 100) + "," + Branch.PlayerAccount + "," + Branch.VaultCoin
     Say("house,business," + row + "," + Mover.Strongbox.GetItemCount(Gold))
 EndFunction
 
-; What does the crosshair hold, and what comes of using it? A script cannot look down, but somebody small enough looks
-; straight at the strongbox, as others do who look down at it: his eyes are as high as the box, between the bars of the
-; gate and above its middle.
-Function Bars()
+; Down through the trapdoor and up again. What does the crosshair hold there? A script cannot look down, but somebody
+; small enough looks straight at the strongbox, as others do who look down at it: his eyes are as high as the box,
+; between the bars of the gate and above its middle.
+Function Cellar()
+    Hatch("at first")
+    WayDown.Lock(False) ; As if somebody had picked it
+    Climb("down", WayDown)
+    Look("the cellar")
     Look("crosshair on the gate")
     player.SetScale(0.66)
-    Look("crosshair between the bars of the gate", True)
-    Look("crosshair between the bars of the cage", True)
-    Mover.Bars.Lock(False) ; As if somebody had picked it
+    Look("crosshair between the bars of the gate")
+    Mover.Bars.Lock(False)
     Mover.Bars.SetOpen(True)
     Utility.Wait(2.0)
     Look("crosshair on the strongbox")
     player.SetScale(1.0)
     Gate("left open")
+    Hatch("left open")
+    Climb("up", WayUp)
     Use("out", Mover.InnerDoor)
 EndFunction
 
@@ -126,9 +137,23 @@ Function Evening()
     player.MoveTo(Mover.Counter)
     Look("the hall in the evening")
     Gate("later")
+    Hatch("later")
     Watch("evening", 110.0) ; His way takes a minute
     Picture("Ketil at the counter")
     Watch("evening", 65.0)
+EndFunction
+
+; Twenty past eight, and he is still in the cellar. The bank closes above him, but the trapdoor was open when he came.
+; He belongs to the bank for this hour, or the guard would speak to him as he comes up.
+Function Below()
+    player.AddToFaction(Owners)
+    WayDown.Lock(False)
+    Climb("down again", WayDown)
+    today = Pass(Branch, GameHour, today, 0, 20.33)
+    Utility.Wait(3.0)
+    Door("closed above him")
+    Climb("up again", WayUp)
+    player.RemoveFromFaction(Owners)
 EndFunction
 
 ; From shortly before midnight. He belongs to the bank for this hour, or guard and clerk would only look after him.
@@ -212,7 +237,7 @@ EndFunction
 
 ; Stands at a stop, looks level in its direction and has a picture taken. Before that come his place, the light there
 ; and where he looks. At the first stop the game has twice forgotten to turn him, so he turns again.
-Function Look(String title, Bool use = False)
+Function Look(String title)
     Int i = Titles.Find(title)
     player.SetPosition(Xs[i], Ys[i], Zs[i])
     player.SetAngle(0.0, 0.0, Headings[i])
@@ -220,27 +245,30 @@ Function Look(String title, Bool use = False)
     player.SetAngle(0.0, 0.0, Headings[i])
     Utility.Wait(1.0)
     Say("house,stop," + title + "," + Place(player) + "," + player.GetLightLevel() + "," + player.GetAngleZ())
-    If use
-        Reach(title)
-    EndIf
     Picture(title)
 EndFunction
 
-; Uses the strongbox from where he stands, or from within the strongroom, and tells whether its window opens.
-Function Reach(String title, Bool within = False)
-    If within
-        player.SetPosition(-196.0, 472.0, 68.0)
-        Utility.Wait(1.0)
-    EndIf
+; Uses the strongbox like somebody who stands before it, and tells whether its window opens.
+Function Open()
+    Int i = Titles.Find("crosshair on the strongbox")
+    player.SetPosition(Xs[i], Ys[i], Zs[i])
+    Utility.Wait(1.0)
     Mover.Strongbox.Activate(player)
     Utility.WaitMenuMode(0.5)
-    Bool opens = Utility.IsInMenuMode()
-    Say("house,reach," + title + "," + (opens as Int))
-    If within
-        Picture("the open strongbox")
-    ElseIf opens ; Nobody closes that window, and an ordinary wait stands still while it is open
-        Finish("house,opened," + title)
-    EndIf
+    Say("house,opens," + (Utility.IsInMenuMode() as Int))
+    Picture("the open strongbox")
+EndFunction
+
+; Through the trapdoor or up the ladder, in the same room of the game. Where does he arrive, and after how many tries?
+Function Climb(String way, ObjectReference between)
+    Float height = player.GetPositionZ()
+    Int tries = 0
+    While Math.abs(player.GetPositionZ() - height) < 1000.0 && tries < 4 && !between.IsLocked()
+        between.Activate(player)
+        Utility.Wait(4.0)
+        tries += 1
+    EndWhile
+    Say("house,climb," + way + "," + (Inside(player) as Int) + "," + Place(player) + "," + tries)
 EndFunction
 
 ; Through a door like any visitor. The game ignores him while somebody else is using it, so he tries again.
@@ -283,6 +311,11 @@ EndFunction
 Function Gate(String title)
     String row = title + "," + (Mover.Bars.IsLocked() as Int) + "," + Mover.Bars.GetOpenState()
     Say("house,gate," + row + "," + Mover.Bars.GetLockLevel())
+EndFunction
+
+Function Hatch(String title)
+    String row = title + "," + (WayDown.IsLocked() as Int) + "," + (WayUp.IsLocked() as Int)
+    Say("house,hatch," + row + "," + WayDown.GetLockLevel())
 EndFunction
 
 Function Compass(String title)

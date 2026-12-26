@@ -16,8 +16,8 @@ import unittest
 from unittest.mock import patch
 
 from counter_plugin import _field as field
-from integration import assembly, esp, house, law, mine, navmesh, rehearse, signpaint
-from integration.branch_plugin import BOARD, IDS, NO_RESPAWN, PLANKS, SITE, TEXTS, Builder, build
+from integration import assembly, esp, house, law, mine, navmesh, rehearse, session_house, signpaint
+from integration.branch_plugin import BOARD, IDS, NO_RESPAWN, PLANKS, SITE, STRONGBOX, TEXTS, Builder, build
 from integration.build_counter import installed_game
 from records import iter_records
 from tests.test_integration_branch_plugin import SITE as TOWN, invented, record, row
@@ -25,6 +25,7 @@ from tests.test_integration_compile import creation_kit
 from tests.test_integration_esp import official_file
 from tests.test_integration_test_plugins import Contents
 from tests.test_map_sources import group, plugin as plugin_file, record as raw_record
+from tests.whole_mod import cellar, floor
 
 
 SITE_PLAN, HOME, PIT, PEOPLE = (json.loads(SITE.with_name(name).read_text(encoding="utf-8"))
@@ -109,11 +110,46 @@ class PlanTests(unittest.TestCase):
             self.assertTrue(50 < book[2] - marks[spot][2] < 110, spot)  # On the counter, not on the floor
 
     def test_the_gate_closes_the_strongroom(self):
-        """It hangs in the frame that the front of the cage leaves for it, with the lock of the door to the street."""
-        gate, front, door = (ROWS[name] for name in ("CageGate", "CageFront", "HouseDoor"))
+        """It hangs in the frame that the front of the bars leaves for it, with the lock of the door to the street. The
+        way down has the same lock, and the bars go from wall to wall."""
+        gate, front, end = (ROWS[name] for name in ("CageGate", "CageFront", "CageEnd"))
         for key in ("at", "turn"):
             self.assertEqual(gate[key], front[key])
-        self.assertEqual((gate["lock"], door["lock"], gate["owner"], door["owner"]), (50, 50, "SIBankers", "SIBankers"))
+        for name in ("CageGate", "WayDown", "HouseDoor"):
+            self.assertEqual((ROWS[name]["lock"], ROWS[name]["owner"]), (50, "SIBankers"), name)
+        self.assertEqual([ROWS[name]["key"] for name in ("CageGate", "WayDown")], ["SIStrongroomKey"] * 2)
+        x, y, z = front["at"]
+        self.assertEqual((end["at"], end["turn"]), ([x + 260, y, z], front["turn"]))  # The front is 260 wide
+        level = [cellar(x, y - 1), cellar(x + 260 + 132, y - 1)]  # And its end 132
+        self.assertEqual((level, cellar(192, y)), ([None, None], z))
+
+    def test_nobody_reaches_the_strongbox_through_the_bars(self):
+        """The crosshair goes through them, but only so far."""
+        (x, y, z), (_, bars, _) = ROWS["VaultBox"]["at"], ROWS["CageFront"]["at"]
+        front = y + 1.7 * STRONGBOX[2][1]
+        self.assertGreater(bars - front, session_house.REACH + 40)
+        self.assertGreater(ROWS["WayUp"]["arrive"][0][1], bars)  # And whoever comes down stands before them
+        self.assertEqual(cellar(x, y), ROWS["CageTable"]["at"][2])
+
+    def test_nothing_in_the_hall_tells_where_the_coin_is(self):
+        """No bars, no box, and no trapdoor before the eyes of a customer: from all the floor before the counters the
+        wall of the office hides it, even while the door in that wall stands open."""
+        above = {item["form"] for item in HOME["inside"] if item["at"][2] > -1000}
+        self.assertFalse(above & {"SIStrongbox", "SICageGate", "SISack", "040BB0", "040BB1", "08F614"})
+        x, y, _ = ROWS["WayDown"]["at"]
+        wall, doorway = 64, (496 - 66, 496 + 66)  # The stock door 0C8397, whose wings are 66 wide
+        customers = [(east, north) for east in range(-440, 60, 8) for north in range(-380, 200, 8)
+                     if floor(east, north) is not None]
+        self.assertGreater(len(customers), 1000)
+        for east, north in customers:
+            for corner in ((x + i, y + j) for i in (-38, 38) for j in (-38, 38)):
+                crosses = north + (corner[1] - north) * (wall - east) / (corner[0] - east)
+                self.assertFalse(doorway[0] < crosses < doorway[1], (east, north))
+
+    def test_nobody_above_hears_or_sees_what_goes_on_below(self):
+        """The game lets people notice each other over 2,500 units at most (fSneakMaxDistance in Skyrim.esm)."""
+        self.assertGreater(min(mark["at"][2] for mark in PEOPLE["markers"] if mark["cell"] == "Room")
+                           - ROWS["CageFront"]["at"][2] - 236, 2500)  # From the ceiling of the cellar
 
     def test_a_room_in_which_the_bank_began_keeps_nothing_that_belongs_to_the_town(self):
         """Its boxes and books are in the house. Its doors lead there, so nobody is locked in."""
@@ -406,7 +442,7 @@ class GroundTests(unittest.TestCase):
     def test_people_and_visitors_get_where_they_want_to(self):
         """People keep to their walk map, where each box at the mine is a hole. Visitors go around what they see."""
         marks = {**{mark["name"]: mark["at"] for mark in PEOPLE["markers"]}, "DeputyPost": law.POST[0],
-                 "BankMark": ROWS["BankMark"]["at"], "before the strongbox": (-196, 472, 67)}
+                 "BankMark": ROWS["BankMark"]["at"], "beside the trapdoor": ROWS["WayDown"]["arrive"][0]}
         street, door = self.solids(STREET), FRONT["arrive"][0]
         yard = [thing for thing in self.solids(PIT["scenery"]) if thing.name != "MineFire"]  # Its ground counts as mesh
         staff = [mark["name"] for mark in PEOPLE["markers"] if mark["cell"] == "Room"]
@@ -415,7 +451,7 @@ class GroundTests(unittest.TestCase):
                 # Clerk, runner, guard and watchman, and the foreman and the porter at the counter. They work at the
                 # counters, in the office and on the bench, the guard walks round, and she sleeps in her room
                 ("house", self.BANK, ROWS["HouseDoor"]["arrive"][0], 1500, (),
-                 (*staff, "DeputyPost", "before the strongbox"), ("VaultBox", "AccountBook", "HallNotice")),
+                 (*staff, "DeputyPost", "beside the trapdoor"), ("WayDown", "AccountBook", "HallNotice")),
                 ("smithy", self.CITY, marks["SmithyMark"], 400, street, ("StrikeSpot", "StrikeArms1", "StrikeArms2"),
                  ("MineNotice", "OrderBook", "ForgeBox", "MineBox")),
                 ("crew", self.LAND, marks["MineMark"], 1300, self.cuts[self.LAND],

@@ -38,7 +38,7 @@ GATE = [dict(title="compass at the city gate", near="OrderBook", at=[19600, -742
 ROAD = [dict(title="compass on the road", near="FieldPick3", at=[14935, -9231, -4588], heading=331)]
 CAMP = dict(title="camp", near="MineTent", at=[12760, -6900, -4729], heading=12)
 # By day the camera stops wherever a plan has something to look for, and at these
-ALSO = ("bench", "bedroom", "office", "notice 2 reading", "forge 2 order book")
+ALSO = ("bench", "bedroom", "notice 2 reading", "forge 2 order book")
 AGAIN = (
     (DUSK, "in the rain",
      ("mine 1 from the road", "bank 1 from the street", "bank 2 from the market", "bank 3 at the door")),

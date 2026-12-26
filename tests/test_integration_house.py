@@ -11,7 +11,7 @@ import struct
 import unittest
 from unittest.mock import patch
 
-from integration import assembly, esp, house, rehearse, releases, takeover
+from integration import assembly, esp, house, law, rehearse, releases, takeover
 from integration.branch_plugin import NAME, TEXTS
 from integration.fake_game import ObjectReference
 from integration.fake_people import Actor
@@ -290,20 +290,34 @@ class MoveTests(unittest.TestCase):
                 self.assertGreater(save.held(player), 1000)
                 self.assertEqual((watch["Bank"].name, watch["BankDoor"], watch["Gate"]), (
                     ROOM, save.thing("HouseDoor"), save.thing("CageGate")))
-                self.assertTrue(save.thing("CageGate").locked)
+                self.assertEqual([save.thing(name).locked for name in ("CageGate", "WayDown", "WayUp")], [True] * 3)
 
-    def test_whoever_saved_in_severios_house_is_not_locked_in_behind_the_bars(self):
-        """By day he stands at the counter, and by night in the street, because the bank is closed."""
-        def between(save):
-            save.game.player.cell, save.game.player.position = save.game.find(ROOM), (-192.0, 500.0, 68.0)
-
-        for hours, cell, spot in ((2, ROOM, FOLK["VisitorSpot"]), (17, STREETS, ROWS["BankMark"]["at"])):
-            save = Save(hours=hours, between=between)
+    def test_the_strongbox_of_an_older_save_is_a_plain_box_in_the_cellar(self):
+        """Nothing stands between it and somebody who is down there. Its coin is what it was."""
+        for hours in (2, 17):
+            save = Save(hours=hours)
+            box = save.thing("VaultBox")
             with self.subTest(hours):
-                self.assertEqual(save.repairs, 1 + 4 + 32)
-                self.assertEqual(save.game.player.cell.name, cell)
-                self.assertLess(math.dist(save.game.player.position, spot), 1)
-                self.assertTrue(save.thing("CageGate").locked)
+                self.assertEqual((box.cell.name, box.position, box.blocked), (ROOM, (126.0, -72.0, -2943.0), False))
+                self.assertEqual(save.held(box), save.kept.find("REFR 000908").items[save.kept.gold])
+                save.go(save.thing("CageTable"))
+                box.Activate(save.game, save.game.player)
+                self.assertTrue(save.game.in_menu())
+
+    def test_whoever_saved_where_something_new_stands_is_led_away(self):
+        """By day he stands at the counter, and by night in the street, because the bank is closed. He was where the
+        trapdoor is now, inside a counter, or in the middle of the hall."""
+        for hours, cell, spot in ((2, ROOM, FOLK["VisitorSpot"]), (17, STREETS, ROWS["BankMark"]["at"])):
+            for place in (ROWS["WayDown"]["at"], ROWS["CounterW1"]["at"], (0, 0, 68)):
+                def between(save):
+                    save.game.player.cell, save.game.player.position = save.game.find(ROOM), tuple(map(float, place))
+
+                save = Save(hours=hours, between=between)
+                with self.subTest(hours, place=place):
+                    self.assertEqual(save.repairs, 1 + 4 + 32)
+                    self.assertEqual(save.game.player.cell.name, cell)
+                    self.assertLess(math.dist(save.game.player.position, spot), 1)
+                    self.assertEqual([save.thing(name).locked for name in ("CageGate", "WayDown", "WayUp")], [True] * 3)
 
     def test_a_customer_from_the_old_rooms_does_not_stand_inside_the_player(self):
         """Ketil has brought the coin when the player saves in Severio's house."""
@@ -354,7 +368,7 @@ class MoveTests(unittest.TestCase):
             save.game.play(MOMENT)
             deputy = save.person("Deputy")
             self.assertEqual((deputy.dead, deputy.disabled, deputy.cell.name), (False, False, ROOM))
-            self.assertLess(math.dist(deputy.position, (0, 330, 67)), 6)
+            self.assertLess(math.dist(deputy.position, law.POST[0]), 6)
             deputy.Kill(save.game, save.game.player)
 
     def test_the_bank_keeps_its_hours_in_the_house(self):

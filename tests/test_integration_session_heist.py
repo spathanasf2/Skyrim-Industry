@@ -5,7 +5,7 @@ import struct
 import unittest
 from unittest.mock import patch
 
-from integration import assembly, esp, fake_talk, live, rehearse, session_days, session_heist
+from integration import assembly, esp, live, rehearse, session_days, session_heist
 from integration.session_heist import NAME, TEST, WATCHMAN, Round, Thief, met
 from integration.vm import native
 from tests.test_integration_compile import creation_kit
@@ -77,7 +77,7 @@ class HeistTests(unittest.TestCase):
         self.assertIn("closing time: the door is locked from both sides", failed)
 
     def test_the_story_goes_on_if_everybody_sees_him_always_or_never(self):
-        for sees, complaints in ((False, ["day: a witness", "again: a witness"]), (True, ["night: nobody looks"])):
+        for sees, complaints in ((False, ["day: a witness", "again: a witness"]), (True, ["night: in the cellar"])):
             def detected(self, game, other: "Actor") -> "Bool":
                 return sees
 
@@ -90,19 +90,6 @@ class HeistTests(unittest.TestCase):
         with patch.object(Round, "WAITS", (10_000,) * 3):
             failed, *_ = play("heist")
         self.assertEqual([claim[:12] for claim in failed], ["Skarde walks"])
-
-    def test_a_thief_who_has_not_been_seen_in_the_strongroom_is_stopped_outside(self):
-        """In the running game Skarde stood at the gate with his back to him, and only Solveig had looked."""
-        speaks = fake_talk.Talk
-
-        def talk(game, person):
-            if game.player.position[1] < session_days.Days().marks["GuardPost"]["at"][1]:
-                speaks(game, person)
-
-        with patch.object(fake_talk, "Talk", talk):
-            failed, log, _ = play("heist")
-        self.assertEqual(failed, [])
-        self.assertRegex(log.lower(), r"heist,caught,1,1\d\.\d+,[\d.]+,1")
 
     def test_the_counter_is_no_stop_when_he_only_passes_it(self):
         """The first two rows are what the running game has shown, in seconds."""
@@ -124,7 +111,7 @@ class HeistTests(unittest.TestCase):
                 ("heist,sleeps,3,3,0.500000,-503", "heist,sleeps,3,3,0.500000,-338", "Solveig is in her room"),
                 ("heist,theft,night,700,0,", "heist,theft,night,700,350,", "night: so it costs"),
                 ("heist,theft,day,420,210", "heist,theft,day,420,209", "day: a witness"),
-                ("heist,theft,night,700,0,700,", "heist,theft,night,700,0,700,-", "night: nobody looks"),
+                ("heist,theft,night,700,0,700,", "heist,theft,night,700,0,700,-", "night: in the cellar"),
                 ("heist,theft,again,1120,560,", "heist,theft,again,1120,0,", "again: a witness"),
                 ("heist,caught,1", "heist,caught,0", "Skarde stops"),
                 ("heist,fine,210,0,210", "heist,fine,0,210,210", "The fine"),

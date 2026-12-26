@@ -37,6 +37,14 @@ def ground():
     return [[walk["corners"][i] for i in row] for row in walk["triangles"]]
 
 
+def cellar(east, north):
+    """How high the floor of its cellar is at this place, or None outside its walls, which are 64 units inside the
+    edges of the corner pieces. Nobody but visitors goes there, so it has no walk map."""
+    rows = {row["name"]: row["at"] for row in assembly.plan("house.json")["inside"]}
+    low, high = rows["CellarSouthWest"], rows["CellarNorthEast"]
+    return low[2] if low[0] - 64 < east < high[0] + 64 and low[1] - 64 < north < high[1] + 64 else None
+
+
 def floor(east, north):
     """How high the floor of the bank's house is at this place. None where nobody can stand."""
     for (ax, ay, a), (bx, by, b), (cx, cy, c) in ground():
@@ -60,8 +68,8 @@ def play(name, *changes, **options):
         arrive(self, game, cell, position)
         ours = "SIHouseQuest" in game.names  # In an old release this is still Severio's house
         if ours and self is game.player and cell and cell.id == HOUSE:
-            height = floor(*position[:2])
-            if height is None or abs(height - position[2]) > 25:
+            heights = floor(*position[:2]), cellar(*position[:2])
+            if all(height is None or abs(height - position[2]) > 25 for height in heights):
                 lost.append(position)
 
     for change in changes:

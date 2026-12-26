@@ -90,7 +90,8 @@ class House:
                            persistent=persistent)
 
     def room(self):
-        """The old furniture out of sight, a door with a lock of our own, the clerk's bed, counters and strongroom.
+        """The old furniture out of sight, a door with a lock of our own, the clerk's bed and counters, and below the
+        house, in the same room of the game, a cellar with the strongroom.
 
         The old door goes too. A save remembers its lock, with a key that nobody of the bank has.
         """

@@ -26,7 +26,7 @@ ObjectReference[] Property Posts Auto
 ObjectReference Property Before Auto
 {In the street before the door.}
 ObjectReference Property Counter Auto
-{Where a visitor stands. Whoever saved in Severio's house might otherwise find himself behind the bars.}
+{Where a visitor stands. Whoever saved in Severio's house might otherwise find himself inside a counter or a trapdoor.}
 ObjectReference Property Notice Auto
 {A sheet at the old place, for those who go there. A new game has none.}
 ObjectReference Property Stands Auto
@@ -62,7 +62,6 @@ Function Move()
     Actor player = Game.GetPlayer()
     Bool within = player.GetParentCell() == House
     ObjectReference visitor = player ; Or the mark to which he is led
-    Strongbox.BlockActivation() ; SIOwned on it says why
     If Strongbox.GetParentCell() == OldBank
         Repairs += 1
         visitor = Bring(player)

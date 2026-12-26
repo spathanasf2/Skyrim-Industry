@@ -26,9 +26,9 @@ import math
 import random
 import re
 
-from .fake_forms import (Activator, Actor, ActorBase, Alias, Cell, Container, Door, Form, FormList, GlobalVariable,
-                         Item, Keyword, Message, MiscObject, ObjectReference, Perk, Quest, ReferenceAlias, Weapon,
-                         WICourierScript, WorldSpace, listed, milliseconds)
+from .fake_forms import (Activator, Actor, ActorBase, Alias, Cell, Container, Door, Flora, Form, FormList, Furniture,
+                         GlobalVariable, Item, Keyword, Message, MiscObject, ObjectReference, Perk, Quest,
+                         ReferenceAlias, Static, Weapon, WICourierScript, WorldSpace, listed, milliseconds)
 from .vm import Machine, Pause, Program, Thing, native, single
 
 
@@ -40,7 +40,8 @@ UNIT = Fraction(24, 1000)  # Hours. Timers in game time go by whole thousandths 
 SOONEST = Fraction(1, 1800)  # Hours until a timer that is due at once. A tenth of a second at TimeScale 20
 SQUARE = 4096  # The outdoor map is cut into squares of this width. Two around the player's own are loaded
 # The other functions make a script wait for the next frame. Read in SkyrimSE.exe, where 74 of 668 are registered as
-# needing no such wait. It agrees with every log of 25 December 2026, with 16 milliseconds for each of the others
+# needing no such wait. It agrees with every log of 25 December 2026, with 16 milliseconds for each of the others.
+# AddItem, Enable and Disable are among the 74, but they wait for a queue that the next frame works off
 AT_ONCE = frozenset("""
     Debug.CloseUserLog Debug.OpenUserLog Debug.Trace Debug.TraceUser Game.GetForm Game.GetFormFromFile
     GlobalVariable.GetValue GlobalVariable.GetValueInt GlobalVariable.Mod GlobalVariable.SetValue
@@ -98,6 +99,19 @@ class Game:
         """Has no effect here."""
 
     @native
+    def EnableFastTravel(game, on: "Bool" = True):
+        """Nothing forbids it here."""
+
+    @native
+    def FastTravel(game, place: "ObjectReference"):
+        """The player is there, or at the mark that belongs to a place on the map. The clock has moved on by the time
+        that a runner needs for the straight way, at 370 units a second."""
+        there = place.links.get(None, place) if place.marker else place
+        seconds = math.dist(game.player.position, there.position) / 370
+        game.player.arrive(game, there.cell, there.position)
+        game.jump(Fraction(round(seconds * game.time_scale.value), 3600))
+
+    @native
     def RequestSave(game):
         game.save_asked = True
 
@@ -109,7 +123,8 @@ class Game:
 class Debug:
     @native
     def SetGodMode(game, on: "Bool"):
-        """Nothing here can hurt the player."""
+        """Nothing here can hurt the player anyway. The mark is for Actor.Kill."""
+        game.safe = on
 
     @native
     def Notification(game, text: "String"):
@@ -173,6 +188,10 @@ class Utility:
             return Pause("game", game.when(int(single(day * 1000))))
 
     @native
+    def SetINIBool(game, setting: "String", value: "Bool"):
+        """No setting changes anything here."""
+
+    @native
     def IsInMenuMode(game) -> "Bool":
         return game.in_menu()
 
@@ -221,13 +240,14 @@ class Math:
         return math.sqrt(value)
 
 
-CLASSES = (Form, Quest, GlobalVariable, Message, WorldSpace, Cell, ActorBase, Container, Activator, Door, MiscObject,
-           Weapon, Keyword, Perk, FormList, ObjectReference, Actor, Alias, ReferenceAlias, WICourierScript, Game, Debug,
-           Utility, Math)
+CLASSES = (Form, Quest, GlobalVariable, Message, WorldSpace, Cell, ActorBase, Container, Activator, Door, Static,
+           Furniture, Flora, MiscObject, Weapon, Keyword, Perk, FormList, ObjectReference, Actor, Alias,
+           ReferenceAlias, WICourierScript, Game, Debug, Utility, Math)
 
 
 class FakeGame(Machine):
-    """The world, its clocks and what the scripts did in it.
+    """The world, its clocks and what the scripts did in it. A save copies all of it, but no functions: what one of
+    them holds would still belong to the old game. So nothing in here is kept in a lambda.
 
     journal   every Move of items
     choices   planned answers to message boxes: button numbers, or (number, action) to run something
@@ -248,6 +268,7 @@ class FakeGame(Machine):
         fake_people. options are seed, limit, careless, pace and frame of the Machine."""
         super().__init__(Program(scripts), classes, **options)
         self.clamp, self.over, self.dead = clamp, False, False
+        self.safe = False  # The player is in god mode
         self.unseen, self.living, self.talk = unseen, [], None
         self.doors = None  # A fake_people.Doors
         self.lived = None  # The clocks when everybody in living was asked last
@@ -257,6 +278,7 @@ class FakeGame(Machine):
         self.saves, self.save_asked = Shared(), False
         self.dice = random.Random(0)
         self.timers = {}  # (object, event): (clock, moment)
+        self.asked = None  # The clocks when the timers were looked at last
         self.menu_until = 0  # Real time at which the last open box closes
         self.gold = self.add(MiscObject("Gold001", weight=0), 0xF, "Skyrim.esm")
         base = self.add(self.kinds["actorbase"]("PlayerBase"), 0x7, "Skyrim.esm")
@@ -458,7 +480,7 @@ class FakeGame(Machine):
         self.shown.append(Shown(message, numbers, message.text % numbers, choice))
         if not message.box:
             return choice
-        if action:  # The thread's next switching point is the moment at which the box opens
+        if action:  # The thread's next switching point is the moment at which the box opens, before anybody can save
             planned = thread.interrupts.get(thread.points + 1, lambda game: None)
             thread.interrupts[thread.points + 1] = lambda game: (planned(game), action(game))
         return Pause("real", self.open_box(), choice)
@@ -589,6 +611,10 @@ class FakeGame(Machine):
             for one in list(self.living):
                 one.live(self)
         super().wake()
+        now = *self.clocks.values(), self.menu_until
+        if now == self.asked:  # A timer is always set for later, and at one moment there can be very many turns
+            return
+        self.asked = now
         due = [(*stop, *key) for key, stop in self.timers.items() if self.due(*stop)]
         for _, _, thing, event in sorted(due, key=lambda row: (row[0] == "game", row[1])):
             del self.timers[thing, event]

@@ -15,6 +15,7 @@ import re
 import struct
 import zlib
 
+from integration import navmesh
 from records import COMPRESSED, DELETED, headers
 
 
@@ -22,12 +23,15 @@ VERSION = 44  # Layout of every record written here
 HEADER = "4sIIIIHH"  # The first 24 bytes of every record and every group
 FIRST_ID, LAST_ID = 0x800, 0xFFFFFE  # Lower numbers belong to the engine
 PLAYER = "Skyrim.esm:00000014"  # Placed by the engine itself, so no file holds a record for it
+MAP_MARKER = "Skyrim.esm:00000010"  # What every place on the map is a reference of
+NO_PICTURE = 0x28  # An empty texture set that the engine itself brings
 PERSISTENT_FLAG, DISABLED_FLAG = 0x400, 0x800  # A disabled reference starts out invisible
 PARTIAL = 0x4000  # Of such a copy of a cell or world the game takes only what is inside. No official file has one
 LOCALIZED = 0x80  # Header flag of a file that keeps its texts in separate tables
 # Quest flags. 0x001 marks exactly the 330 quests listed in skyrim.seq. The engine starts those with
 # 0x010, which is all but one of them. 0x100 is on all 20 numbered main quests and on no repeatable job.
 START, ONCE = 0x011, 0x100
+ANYHOW = 0x292  # An alias that may stay empty, and may hold somebody dead, disabled or reserved by another quest
 
 # Top-level record kinds in the order that the official files keep.
 KINDS = tuple(kind.encode() for kind in (
@@ -110,23 +114,29 @@ FORMS = _leads({
     b"PERK": "NNAM=PERK DATA0:0=QUST DATA1=SPEL EPFD3=LVLI EPFD4=SPEL EPFD5=SPEL",
     b"ACTI": "SNAM=SNDR VNAM=SNDR KNAM=KYWD WNAM=WATR", b"CONT": "SNAM=SNDR QNAM=SNDR",
     b"DOOR": "SNAM=SNDR ANAM=SNDR BNAM=SNDR", b"FURN": "KNAM=KYWD", b"COBJ": f"CNAM={LOOT} BNAM=KYWD",
-    b"MISC": SOUNDS, b"KEYM": SOUNDS, b"BOOK": "YNAM=SNDR INAM=STAT DATA4:4=SPEL", b"LIGH": "SNAM=SNDR"})
+    b"MISC": SOUNDS, b"KEYM": SOUNDS, b"BOOK": "YNAM=SNDR INAM=STAT DATA4:4=SPEL", b"LIGH": "SNAM=SNDR",
+    b"STAT": "DNAM:4=MATO", b"MSTT": "SNAM=SNDR", b"LCTN": "PNAM=LCTN FNAM=FACT NAM1=MUSC",
+    b"WEAP": "ETYP=EQUP EITM=ENCH BIDS=IPDS BAMT=MATT INAM=IPDS WNAM=STAT CNAM=WEAP SNAM=SNDR XNAM=SNDR TNAM=SNDR "
+             "UNAM=SNDR NAM9=SNDR NAM8=SNDR"})
 # Bytes in a field of a version 44 record. Every official file agrees.
 SIZES = _table({
     b"": "OBND:12 KSIZ:4 COCT:4 CNTO:8 COED:12 CTDA:32 PLDT:12 PLVD:12 PTDA:12 PDTO:8",
     b"MESG": "INAM:4 DNAM:4 TNAM:4 QNAM:4", b"CONT": "DATA:5", b"MISC": "DATA:8", b"KEYM": "DATA:8",
-    b"REFR": "NAME:4 DATA:24 XSCL:4 XTEL:32 XLOC:20 XOWN:4 XESP:8 XLKR:8 XAPR:8 XNDP:8 XPRD:4 XPPA:0 INAM:4",
+    b"REFR": "NAME:4 DATA:24 XSCL:4 XTEL:32 XLOC:20 XOWN:4 XESP:8 XLKR:8 XAPR:8 XNDP:8 XPRD:4 XPPA:0 INAM:4 "
+             "XMRK:0 FNAM:1 TNAM:2 XRDS:4 XLIG:20 XPRM:32 XTRI:4",
     b"ACHR": "NAME:4 DATA:24 XSCL:4 XOWN:4 XESP:8 XLKR:8 XAPR:8 XPRD:4 XPPA:0 INAM:4", b"FLST": "LNAM:4",
     b"CELL": "DATA:2 XCLC:12 XCLL:92 LTMP:4 XCLW:4 XOWN:4", b"LVLI": "LVLO:12", b"TES4": "HEDR:12 DATA:8",
     b"NPC_": "ACBS:24 AIDT:20 DATA:0 DNAM:52 NAM5:2 NAM6:4 NAM7:4 NAM8:4 QNAM:12 SNAM:8 PRKR:8 SPCT:4 PRKZ:4 PKID:4 "
              "RNAM:4 VTCK:4 TPLT:4 CNAM:4 DOFT:4 SOFT:4 DPLT:4 CRIF:4 INAM:4 ZNAM:4",
     b"PACK": "PKDT:12 PSDT:12 PKCU:12 QNAM:4 XNAM:1 UNAM:1 POBA:0 POEA:0 POCA:0 INAM:4",
     b"FACT": "DATA:4 CRVA:20 VENC:4 VEND:4 VENV:12 XNAM:12 JAIL:4 WAIT:4 STOL:4 PLCN:4 CRGR:4 JOUT:4",
-    b"QUST": "DNAM:12 QTGL:4 NEXT:0 ANAM:4 ALST:4 FNAM:4 ALFR:4 ALUA:4 VTCK:4 ALED:0",
+    b"QUST": "DNAM:12 QTGL:4 NEXT:0 ANAM:4 ALST:4 FNAM:4 ALFR:4 ALUA:4 VTCK:4 ALED:0 QOBJ:2 QSTA:8",
     b"DIAL": "PNAM:4 BNAM:4 QNAM:4 DATA:4 SNAM:4 TIFC:4", b"DLBR": "QNAM:4 TNAM:4 DNAM:4 SNAM:4",
     b"INFO": "ENAM:4 PNAM:4 CNAM:1 TCLT:4 DNAM:4 TRDT:24 ANAM:4 TWAT:4 ONAM:4", b"GLOB": "FNAM:1 FLTV:4",
     b"PERK": "DATA:5 DATA0:8 DATA1:4 DATA2:3 PRKE:3 PRKF:0 PRKC:1 EPFT:1 EPF3:4 NNAM:4",
-    b"BOOK": "DATA:16 YNAM:4 INAM:4", b"LIGH": "DATA:48 FNAM:4 SNAM:4"})
+    b"BOOK": "DATA:16 YNAM:4 INAM:4", b"LIGH": "DATA:48 FNAM:4 SNAM:4", b"TXST": "DNAM:2", b"STAT": "DNAM:12",
+    b"MSTT": "DATA:1", b"DOOR": "FNAM:1", b"ACTI": "PNAM:4 FNAM:2", b"FURN": "PNAM:4 FNAM:2 MNAM:4 WBDT:2",
+    b"WEAP": "DATA:10 DNAM:100 CRDT:24 VNAM:4"})
 COUNTS = {b"COCT": (b"CNTO", 8), b"KSIZ": (b"KWDA", 4), b"LLCT": (b"LVLO", 12), b"SPCT": (b"SPLO", 4),
           b"PRKZ": (b"PRKR", 8)}  # Entries and their size
 # Fields without which no version 44 record of the official files goes.
@@ -135,16 +145,18 @@ NEEDED = {kind.encode(): tuple(row.encode().split()) for kind, row in {
     "NPC_": "OBND ACBS RNAM AIDT CNAM DATA DNAM NAM5 NAM6 NAM7 NAM8 QNAM", "FACT": "DATA CRVA VENV",
     "PACK": "PKDT PSDT PKCU XNAM POBA POEA POCA", "DIAL": "PNAM DATA SNAM TIFC", "DLBR": "QNAM TNAM DNAM SNAM",
     "INFO": "ENAM CNAM", "BOOK": "OBND DESC DATA CNAM", "KEYM": "OBND DATA", "LIGH": "OBND DATA FNAM",
-    "PERK": "DESC DATA"}.items()}
+    "PERK": "DESC DATA", "TXST": "OBND TX00 TX01 DNAM", "STAT": "OBND DNAM", "MSTT": "OBND MODL DATA",
+    "DOOR": "OBND FNAM", "ACTI": "OBND PNAM FNAM", "FURN": "OBND PNAM FNAM MNAM WBDT",
+    "WEAP": "OBND DESC DATA DNAM CRDT VNAM"}.items()}
 # In a localized file these hold the number of a text instead.
 TEXT = _table({b"": "FULL DESC ITXT SHRT", b"INFO": "NAM1 RNAM", b"BOOK": "CNAM", b"ACTI": "RNAM",
-               b"FACT": "MNAM FNAM", b"PERK": "EPF2"})
+               b"FACT": "MNAM FNAM", b"PERK": "EPF2", b"QUST": "NNAM CNAM"})
 # The only fields in SIZES and TEXT that one record may hold several times.
 LISTS = _table({
     b"": "CNTO COED CTDA", b"FLST": "LNAM", b"LVLI": "LVLO", b"MESG": "ITXT", b"REFR": "XLKR XAPR",
     b"ACHR": "XLKR XAPR", b"NPC_": "SNAM PRKR PKID", b"PACK": "PLDT PTDA PDTO QNAM UNAM INAM",
     b"FACT": "XNAM MNAM FNAM", b"INFO": "TCLT TRDT NAM1", b"PERK": "DATA PRKE PRKF PRKC EPFT EPF2 EPF3",
-    b"QUST": "QTGL ALST FNAM ALFR ALUA VTCK ALED COCT KSIZ"})
+    b"QUST": "QTGL ALST FNAM ALFR ALUA VTCK ALED COCT KSIZ QOBJ NNAM QSTA CNAM"})
 
 # records.py groups the fields of a record by name. Only these kinds can be put back in file
 # order from that, and their layout is the same in every record version found.
@@ -263,6 +275,32 @@ def bounds(low, high):
     return b"OBND", numbers("6h", *low, *high)
 
 
+def pictures(rows):
+    """Pictures of our own on parts of a mesh, each as (name of the part, its place in the file, a texture set)."""
+    return b"MODS", numbers("I", len(rows)) + b"".join(
+        numbers("I", len(part)) + part.encode("ascii") + numbers("Ii", picture, place) for part, place, picture in rows)
+
+
+def read_pictures(payload):
+    """The rows that pictures() takes for this field."""
+    stream, rows = _Reader(payload), []
+    for _ in range(stream.number("I")):
+        part, (picture, place) = stream.take(stream.number("I")).decode("cp1252"), stream.numbers("Ii")
+        rows.append((part, place, Form(picture)))
+    if stream.left:
+        raise ValueError("unexpected data after the pictures of a mesh")
+    return rows
+
+
+def lamp(radius, colour, fade):
+    """The fields of a light that burns day and night, flickers and casts no shadow. fade is its strength."""
+    flags = 0x0001 | 0x0008  # It can change, and it flickers
+    beam = 1, 90, 1  # How fast light fades with the distance, then two values for spots and shadows
+    flicker = 0.3333, 0.2, 8  # How often, how strongly and how far, as in the candles of the stock streets
+    return [(b"DATA", numbers("iI4BI6fIf", -1, radius, *colour, 0, flags, *beam, *flicker, 0, 0)),
+            (b"FNAM", numbers("f", fade))]
+
+
 def _spot(position, rotation):
     """A position and the direction to face there, in radians around each axis."""
     if any(abs(angle) > 6.2832 for angle in rotation):
@@ -278,6 +316,16 @@ def teleport(door, position, rotation=(0, 0, 0)):
 def portal(walk_map, triangle):
     """The triangle in front of a door, for the field right after teleport(). navmesh.py finds it."""
     return b"XNDP", numbers("IHH", walk_map, triangle, 0)
+
+
+def on_compass(title, sort, arrival, radius):
+    """The fields that make a reference of MAP_MARKER a place on the compass and on the map.
+
+    The compass shows it hollow from afar. Whoever comes within radius has found it, and then the map sends travellers
+    to the reference arrival. sort is the picture, such as 3 for a settlement and 15 for a mine.
+    """
+    return [(b"XMRK", b""), (b"FNAM", b"\0"), (b"FULL", text(title)), (b"TNAM", numbers("H", sort)),
+            (b"XRDS", numbers("f", radius)), (b"XLKR", numbers("II", 0, arrival))]
 
 
 def lock(level, key=0):
@@ -772,6 +820,8 @@ def links(record):
             function, first, _, value, _, of, _ = read_condition(payload)
             asked = (first, FUNCTIONS.get(function, (0, ()))[1]), (value, (b"GLOB",)), (of, (b"REFR", b"ACHR"))
             yield from ((tag, form, kinds) for form, kinds in asked if isinstance(form, Form))
+        elif tag == b"MODS":
+            yield from ((tag, picture, (b"TXST",)) for _, _, picture in read_pictures(payload))
         for place, kinds in _look(FORMS, record.kind, name) or ():
             stream = _Reader(payload if place < 0 else payload[place:place + 4])
             while stream.left:
@@ -811,6 +861,22 @@ def _check_links(record, own, stock, slot):
                 raise ValueError(f"{record} names alias {link.number}, which {target} does not have")
 
 
+def _check_walk(record, own, slot):
+    """Refuse a walk map, or its entry in the list of all maps, that names a room or a door which this file lacks."""
+    for tag, payload in record.fields:
+        if tag == b"NVNM":
+            walk = navmesh.decode(payload)
+            forms = [door for _, door in walk.doors]
+        elif tag == b"NVMI":
+            walk = navmesh.decode_info(payload)
+            forms = [walk.mesh, *walk.doors]
+        else:
+            continue
+        lost = [f"{form:08X}" for form in (*forms, walk.world or walk.cell) if form >> 24 == slot and form not in own]
+        if lost:
+            raise ValueError(f"{record} names the missing form {', '.join(lost)} in {tag}")
+
+
 def check(data, master=None):
     """Decode a plugin, refuse mistakes that can be found without the game, and return the contents.
 
@@ -840,11 +906,12 @@ def check(data, master=None):
     if master:
         stock = {form: Record(kind, form, [], flags) for form, (kind, flags)
                  in headers(master, foreign(records)).items() if not flags & DELETED}
-        player = int(PLAYER[-8:], 16)
-        stock[player] = Record(b"ACHR", player, [], PERSISTENT_FLAG)
+        for kind, form in (b"ACHR", int(PLAYER[-8:], 16)), (b"TXST", NO_PICTURE):
+            stock[form] = Record(kind, form, [], PERSISTENT_FLAG)
     for record in records:
         _check_fields(record, bool(found.header.flags & LOCALIZED))
         _check_links(record, own, stock, len(masters))
+        _check_walk(record, own, len(masters))
         count = record.number(b"TIFC")
         # A changed topic of a master may still count the answers that stay there
         if record.kind == b"DIAL" and record.version == VERSION and record.id >> 24 == len(masters) and (
@@ -1066,7 +1133,8 @@ class Plugin:
         flags |= PERSISTENT_FLAG if persistent else 0
         if world and not flags & PERSISTENT_FLAG:
             raise ValueError("this cell of a world holds persistent references only")
-        if scale is not None and not 0.01 <= round(scale, 4) <= 20:  # Stored, 0.01 is slightly less than that
+        # Stored, 0.01 is slightly less than that. Official files stop at 10, but the game itself has no such limit
+        if scale is not None and not 0.01 <= round(scale, 4) <= 20:
             raise ValueError("the scale runs from 0.01 to 20")
         extra = list(extra)
         if {tag for tag, _ in extra} & {b"EDID", b"VMAD", b"NAME", b"XSCL", b"DATA"}:

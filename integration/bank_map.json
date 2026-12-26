@@ -1,5 +1,5 @@
 {
- "note": "Where people can walk in the bank. Made from its collision by walkmap.py. Corners x, y, z, then triangles.",
+ "note": "Where people can walk in the bank: corners as x, y, z, then triangles, counter-clockwise from above. It keeps clear of all that is solid. Whoever moves a wall or furniture has to change it too.",
  "corners": [
   [-582, -602, 64], [-430, -602, 64], [-262, -602, 64], [-234, -602, 64], [174, -602, 64], [194, -602, 64], [-594, -590, 64], [-50, -590, 64],
   [50, -590, 64], [90, -582, 64], [-410, -578, 64], [-138, -578, 64], [-370, -570, 64], [-226, -570, 64], [-570, -562, 64], [110, -558, 66.4],

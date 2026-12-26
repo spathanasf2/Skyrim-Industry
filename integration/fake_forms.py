@@ -13,6 +13,7 @@ from .vm import Pause, Thing, native, single
 
 
 FAR = 3.4028234663852886e38  # What the game gives as the distance between two rooms
+SEEN = "shown", "completed", "failed"  # What can have become of an objective that the player has seen in his journal
 
 
 def milliseconds(seconds):
@@ -52,6 +53,7 @@ class Form(Updates):
 
     id = 0
     price = None  # In gold, if it is known
+    fixed = False  # Whether what is made of it stays for good where a plugin has put it
 
     def __str__(self):
         return f"{self.name} ({self.id:08X})"
@@ -73,15 +75,17 @@ class Quest(Form):
 
     figures are the globals that sentences show, each with the quest's own copy of its value. aliases are
     kept by their number. asks are the conditions for everything that is said in it, see fake_talk.py. Of
-    several quests the one with the highest priority speaks first. goals is what the player's journal says about
-    each objective: shown, completed or failed."""
+    several quests the one with the highest priority speaks first.
+
+    objectives are the numbers of the lines that the player's journal can show, and goals has what has become of
+    them: shown, completed or failed. Whatever ends before it was shown is "completed unseen" or "failed unseen"."""
 
     asks, priority = (), 0
 
-    def __init__(self, name, running=True, run_once=False, stages=()):
+    def __init__(self, name, running=True, run_once=False, stages=(), objectives=()):
         super().__init__(name)
         self.running, self.run_once, self.stopped = running, run_once, False
-        self.stages, self.done = set(stages), set()
+        self.stages, self.done, self.objectives = set(stages), set(), set(objectives)
         self.figures, self.aliases, self.goals = {}, {}, {}
 
     def known(self):
@@ -142,31 +146,51 @@ class Quest(Form):
             self.done.add(stage)
         return stage in self.stages
 
+    def goal(self, number):
+        """What has become of an objective, or None. The game only logs an unknown number, and does nothing for a
+        quest that is not running."""
+        if number not in self.objectives or not self.known().running:
+            raise ValueError(f"{self} is not running or has no objective {number}")
+        return self.goals.get(number)
+
+    def end_goal(self, number, how, over):
+        """What is over stays as it is, completed or failed. Taking either back hides the objective, whatever had
+        become of it. Read in SkyrimSE.exe, like the rest about objectives."""
+        state = self.goal(number)
+        if not over:
+            self.goals.pop(number, None)
+        elif state in (None, "shown"):
+            self.goals[number] = how if state else f"{how} unseen"
+
     @native
     def IsObjectiveDisplayed(self, game, number: "Int") -> "Bool":
-        return number in self.goals
+        """Also after its end."""
+        return self.goal(number) in SEEN
+
+    @native
+    def IsObjectiveCompleted(self, game, number: "Int") -> "Bool":
+        return self.goal(number) in ("completed", "completed unseen")
+
+    @native
+    def IsObjectiveFailed(self, game, number: "Int") -> "Bool":
+        return self.goal(number) in ("failed", "failed unseen")
 
     @native
     def SetObjectiveDisplayed(self, game, number: "Int", shown: "Bool" = True, again: "Bool" = False):
-        """again tells the player once more about one that is shown already."""
+        """again begins anew with one that is over, and tells the player once more about one that is shown."""
+        state = self.goal(number)
         if not shown:
             self.goals.pop(number, None)
-        elif again or number not in self.goals:
-            self.goals[number] = "shown"
-
-    def settle(self, number, how, sure):
-        if sure:
-            self.goals[number] = how
-        elif self.goals.get(number) == how:
+        elif again or state not in SEEN:
             self.goals[number] = "shown"
 
     @native
     def SetObjectiveCompleted(self, game, number: "Int", done: "Bool" = True):
-        self.settle(number, "completed", done)
+        self.end_goal(number, "completed", done)
 
     @native
     def SetObjectiveFailed(self, game, number: "Int", failed: "Bool" = True):
-        self.settle(number, "failed", failed)
+        self.end_goal(number, "failed", failed)
 
 
 class GlobalVariable(Form):
@@ -275,6 +299,21 @@ class Door(Form):
     pass
 
 
+# Things that stay where a plugin has put them. rehearse.py marks trees too, for which Papyrus has no type, and leaves
+# out markers, which are statics that nobody sees
+
+class Static(Form):
+    fixed = True
+
+
+class Furniture(Activator):
+    fixed = True
+
+
+class Flora(Activator):
+    fixed = True
+
+
 class Item(Form):
     """What an inventory can hold. Papyrus has no such type. weight is needed only for InventoryWeight."""
 
@@ -322,9 +361,12 @@ def listed(item):
 
 class ObjectReference(Form):
     """Something placed in the world, with an inventory of whole numbers in items. links are what it is linked
-    to, by the keyword of the link or None. owner is a faction or a person's record."""
+    to, by the keyword of the link or None. owner is a faction or a person's record. carried tells of a sword or
+    the like that somebody has picked up. Nobody does so here by himself. follows is a thing with which this one
+    appears and disappears."""
 
-    owner, filters = None, ()
+    owner, filters, carried, follows = None, (), False, None
+    marker, found = None, False  # A place on the map: how near the player has to come to find it, and whether he has
 
     def __init__(self, name, base=None, cell=None, position=(0.0, 0.0, 0.0), disabled=False):
         super().__init__(name)
@@ -338,6 +380,9 @@ class ObjectReference(Form):
         around = game.around() if self is game.player else []
         before = [game.near(thing) for thing in around]
         self.cell, self.position = cell, position
+        for place in game.names.values() if self is game.player else ():
+            if getattr(place, "marker", None) and place.cell is cell:
+                place.found = place.found or math.dist(place.position, position) < place.marker
         for thing, was in zip(around, before):
             now = game.near(thing)
             if was and not now:
@@ -349,18 +394,19 @@ class ObjectReference(Form):
 
     @native
     def AddItem(self, game, item: "Form", count: "Int" = 1, silent: "Bool" = False):
-        game.move(item, count, None, self)
+        """Of a list the game adds this many of every kind in it."""
+        for kind in listed(item):
+            game.move(kind, count, None, self)
 
     @native
     def RemoveItem(self, game, item: "Form", count: "Int" = 1, silent: "Bool" = False,
                    other: "ObjectReference" = None):
-        """Of a list the game takes this many of every kind in it, not of all together. It asks before each
-        kind how many there are in all."""
+        """Of a list the game takes this many of every kind in it, or all of a kind that has fewer. It is not this
+        many of all together. Read in SkyrimSE.exe, and seen with the chest of a merchant."""
         if not isinstance(item, FormList):
             return game.move(item, count, self, other)
         for kind in item.forms:
-            count = min(count, self.GetItemCount(game, item))
-            if min(count, self.items.get(kind, 0)) > 0:
+            if self.items.get(kind):
                 game.move(kind, min(count, self.items[kind]), self, other)
 
     @native
@@ -371,6 +417,8 @@ class ObjectReference(Form):
 
     @native
     def GetItemCount(self, game, item: "Form") -> "Int":
+        if isinstance(item, Keyword):  # Whatever bears it
+            return sum(count for thing, count in self.items.items() if item.id in getattr(thing, "words", ()))
         if not isinstance(item, (Item, FormList)):
             raise ValueError(f"cannot count {item}")
         return sum(self.items.get(kind, 0) for kind in listed(item))
@@ -401,6 +449,16 @@ class ObjectReference(Form):
         return not self.disabled and game.near(self)
 
     @native
+    def IsMapMarkerVisible(self, game) -> "Bool":
+        """Whether the map shows this place. The compass shows it before, as a hollow mark."""
+        return self.found
+
+    @native
+    def CanFastTravelToMarker(self, game) -> "Bool":
+        """Skyrim opens both at the same moment."""
+        return self.found
+
+    @native
     def IsFurnitureInUse(self, game, ignore_reserved: "Bool" = False) -> "Bool":
         return any(getattr(one, "seat", None) is self for one in game.living)
 
@@ -415,6 +473,12 @@ class ObjectReference(Form):
             self.owner.hear(game, thief, self.base.GetGoldValue(game))
 
     @native
+    def IsDeleted(self, game) -> "Bool":
+        """Also true for something that a plugin has put somewhere, as long as it is carried. It is the same thing
+        again when it is dropped."""
+        return self.carried
+
+    @native
     def IsDisabled(self, game) -> "Bool":
         return self.disabled
 
@@ -422,21 +486,30 @@ class ObjectReference(Form):
     def IsEnabled(self, game) -> "Bool":
         return not self.disabled
 
+    def appear(self, game, there):
+        """The game only logs that this does nothing to a thing that follows another one."""
+        if self.follows:
+            raise ValueError(f"{self} appears and disappears with {self.follows}, so no script can do that")
+        self.disabled = not there
+        for thing in game.names.values():
+            if getattr(thing, "follows", None) is self:
+                thing.disabled = self.disabled
+
     @native
     def Enable(self, game, fade: "Bool" = False):
-        self.disabled = False
+        self.appear(game, True)
 
     @native
     def EnableNoWait(self, game, fade: "Bool" = False):
-        self.disabled = False
+        self.appear(game, True)
 
     @native
     def Disable(self, game, fade: "Bool" = False):
-        self.disabled = True
+        self.appear(game, False)
 
     @native
     def DisableNoWait(self, game, fade: "Bool" = False):
-        self.disabled = True
+        self.appear(game, False)
 
     @native
     def BlockActivation(self, game, blocked: "Bool" = True):
@@ -454,7 +527,7 @@ class ObjectReference(Form):
             raise ValueError(f"nobody activates {self}")
         door = isinstance(self.base, Door) and self.leads_to and (
             not self.locked or self.cell.world is None and self.leads_to[0].cell.world is not None)
-        if self.disabled or not (door or isinstance(self.base, Activator)):
+        if self.disabled or not (door or type(self.base) is Activator):
             raise ValueError(f"what activating {self} does is not simulated")
         if not default_only:
             game.tell(self, "OnActivate", who)
@@ -478,12 +551,19 @@ class ObjectReference(Form):
         placed.disabled = disabled  # The game disables only the last one
         return placed
 
+    def free(self):
+        """This thing, unless it stays where a plugin has put it. Then the game only logs that it cannot be moved.
+        What a script has placed is always free."""
+        if self.base and self.base.fixed and self.id >> 24 != 0xFF:
+            raise ValueError(f"{self} is fixed and cannot be moved")
+        return self
+
     @native
     def MoveTo(self, game, target: "ObjectReference", x: "Float" = 0.0, y: "Float" = 0.0, z: "Float" = 0.0,
                match_rotation: "Bool" = True):
         if target is None:
             raise ValueError(f"{self} has nowhere to go")
-        self.arrive(game, target.cell, tuple(single(a + b) for a, b in zip(target.position, (x, y, z))))
+        self.free().arrive(game, target.cell, tuple(single(a + b) for a, b in zip(target.position, (x, y, z))))
 
     @native
     def GetDistance(self, game, other: "ObjectReference") -> "Float":
@@ -495,12 +575,12 @@ class ObjectReference(Form):
 
     @native
     def SetPosition(self, game, x: "Float", y: "Float", z: "Float"):
-        self.position = x, y, z
+        self.free().position = x, y, z
 
     @native
     def SetAngle(self, game, x: "Float", y: "Float", z: "Float"):
         """Only the heading is kept. Nobody here looks up or down."""
-        self.heading = z % 360
+        self.free().heading = z % 360
 
     @native
     def GetAngleZ(self, game) -> "Float":
@@ -561,6 +641,8 @@ class Actor(ObjectReference):
         """The player's death ends this game. FakeGame.revive() gives the one that follows."""
         if self is not game.player:
             raise ValueError(f"the death of {self} is not simulated")
+        if game.safe:
+            raise ValueError("nobody has seen a player die in god mode, so switch it off first")
         game.over = game.dead = True
 
     @native
@@ -629,7 +711,8 @@ class ReferenceAlias(Alias):
 
 
 class WICourierScript(Quest):
-    """The stock quest with the courier. He brings what lies in his box once the player is outdoors."""
+    """The stock quest with the courier and its script. In the game he sets out for the player while waiting is above
+    zero, and hands over all that lies in his box. Here he comes when a test calls GiveItemsToPlayer."""
 
     box, waiting = None, 0
 
@@ -640,9 +723,16 @@ class WICourierScript(Quest):
 
     @native
     def AddItemToContainer(self, game, item: "Form", count: "Int" = 1):
-        game.move(item, count, None, type(self).get_pCourierContainer(self, game))
+        """Counts as one errand, however many things it is."""
+        type(self).get_pCourierContainer(self, game).AddItem(game, item, count)
         self.waiting += 1
 
     @native
     def decrementItemCount(self, game):
+        """For a script that has taken its errand back out of the box."""
         self.waiting -= 1
+
+    @native
+    def GiveItemsToPlayer(self, game):
+        self.waiting = 0
+        type(self).get_pCourierContainer(self, game).RemoveAllItems(game, game.player)

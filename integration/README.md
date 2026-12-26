@@ -1,71 +1,133 @@
 # The Skyrim side
 
-- [The Whiterun branch](#the-whiterun-branch) is the first playable part of the mod. [Its guide](../docs/BRANCH.md) explains what a player can do there.
-- [People and conversations](#people-and-conversations) can join it. Their plans do not exist yet.
+- [The finished mod](#the-finished-mod): what it is made of, its numbers, and what an older save needs. [The guide](../docs/BRANCH.md) explains what a player can do and how the town works.
+- [People and conversations](#people-and-conversations): how a plan is written.
 - [Rehearse without Skyrim](#rehearse-without-skyrim) plays the compiled scripts in a simulated game.
 - [Let Skyrim test itself](#let-skyrim-test-itself) replaces most manual trials with one command.
+- [Install the mod without a mod manager](#install-the-mod-without-a-mod-manager).
 - [One account at the test counter](#m0--one-account-at-the-test-counter) is the older M0 prototype. The battery now covers its round trip.
 - [The Riverwood chest](RIVERWOOD.md) compares merchant stock with and without the respawn flag.
 
-## The Whiterun branch
+Everything here needs Skyrim Special Edition and its Creation Kit, with `Data\Scripts.zip` unpacked into the Data folder. Only the live tests open a window. Never start the stock compiler yourself, because it makes Windows offer an old .NET.
 
-| File | Purpose |
-| --- | --- |
-| [scripts/SIBranch.psc](scripts/SIBranch.psc) | The town's books and its daily schedule. Repeats [branch.py](../branch.py) with the same names in the same order. |
-| [SITeller](scripts/SITeller.psc), [SIForgeBook](scripts/SIForgeBook.psc), [SINotice](scripts/SINotice.psc) | The account book, the smith's order book and the mine's notice |
-| [SIShelf](scripts/SIShelf.psc), [SIGate](scripts/SIGate.psc), [SIPlayer](scripts/SIPlayer.psc) | The visible stock at the smithy, the strongroom that locks itself after a visit, and the signal that a save was loaded |
-| [site.json](site.json) | Where everything stands: the pieces of the building by number, and each object of our own |
-| [branch_plugin.py](branch_plugin.py) | Builds the plugin with every text and place. Refuses to build if a script property is missing or points at the wrong kind of record. |
-| [people.py](people.py), [talk.py](talk.py) | Add people, their days and what they say. Each reads a plan of its own and checks the finished file against the installed game. |
-| [esp.py](esp.py), [pex.py](pex.py), [compile.py](compile.py) | Write and check plugins, read compiled scripts, and compile without opening windows |
-
-Build a zip for a mod manager. This installs nothing. It needs Skyrim Special Edition and its Creation Kit, with `Data\Scripts.zip` unpacked into the Data folder.
+## The finished mod
 
 ```powershell
+python -B -m integration.assembly
 python -B -m integration.branch_plugin
 ```
 
+The first command compiles, builds and checks the whole mod and writes nothing. The second one also packs it into `build/branch/SkyrimIndustry.zip` for a mod manager. Neither installs anything.
+
+[assembly.py](assembly.py) is the only place where the finished plugin is made. Package, installer, live sessions and tests take it from there. Each part first learns its names and adds its records afterwards, so any plan can use any name. Every record has one owner:
+
+| Part | Python | Plan | Scripts |
+| --- | --- | --- | --- |
+| Town, boxes, books, sheets, the bank's rooms | [branch_plugin.py](branch_plugin.py) | [site.json](site.json), [texts.py](texts.py), [bank_map.json](bank_map.json) | [SIBranch](scripts/SIBranch.psc), SIPlayer, SITeller, SIForgeBook, SINotice, SIShelf, SIGate, SISheet |
+| The mine | [mine.py](mine.py) | [mine.json](mine.json) | |
+| People and their days | [people.py](people.py) | [people.json](people.json) | |
+| The crew | [crew.py](crew.py) | people.json | [SICrew](scripts/SICrew.psc), SIPlace |
+| Letter, errand, journal | [story.py](story.py) | texts.py | [SIStory](scripts/SIStory.psc), SILetter |
+| The law | [law.py](law.py) | | [SIWatch](scripts/SIWatch.psc), SIOwned, SIPurse |
+| The ordinary shops | [shops.py](shops.py), [price_ext.py](price_ext.py) | | [SIShops](scripts/SIShops.psc), SIShopkeeper |
+| Conversations | [talk.py](talk.py) | [talk.json](talk.json) | [SITalk](scripts/SITalk.psc), SIAnswer, SISpeaker |
+
+Below them lie [esp.py](esp.py) for plugins, [navmesh.py](navmesh.py) for walk maps, [signpaint.py](signpaint.py) for the painted signs, [pex.py](pex.py) for compiled scripts and [compile.py](compile.py) for compiling. The project holds nothing of the game. Building, faces and voices are borrowed by number while building.
+
+**What can be left out**, if Skyrim does not like it: the dear prices ([shops.py](shops.py) says what changes with them), the places on the compass in site.json and mine.json, and the guards' sentence, the second quest of talk.json. The rest goes on without them.
+
+### Numbers
+
+Saves refer to a form by its number. A number never moves and is never used twice, also not for something that is gone. [released.json](../tests/fixtures/released.json) holds those of every release, and a test guards them.
+
+| Numbers | Used for |
+| --- | --- |
+| 800 to 833 | The town: quest, owners, boxes, books, pages, the bank's rooms and their walk map |
+| 840 to 848, F20 to F56 | Models, signs, lights and marks on the way to the bank. F2D is kept for a loading screen. |
+| 860 to 898 | Letter and errand, pages, the sheets at the bank's door and the shaft. 862, 863 and 899 to 89F are free. |
+| 900 to 9C7 | Places in the bank and at the smithy. 906 and 985, gate and sign of the first release, are hidden. |
+| B00 to BA8 | Conversations, and Solveig |
+| C01 to C87 | People, clothes, packages, marks |
+| D00 to D20 | The law |
+| E00 to E51 | The mine |
+| 1101 to 116B | The crew |
+| 1300 to 133C | The shops |
+| A00000 and up | Pieces of the stock building, each at its own number moved up by A00000 |
+
+Kept for later releases: 1200 to 12FF for the second market, 1400 to 14FF for makers and masterworks, 1500 to 15FF for hard times, 1600 to 16FF for Severio's house, 1700 to 17FF for the broker, 1800 to 18FF for breweries and timber, E60 to E9F for the owned bank and F00 to F09 for a stash. Hard times also needs the value Variable08 of each person, and the market between x 24200 and 24630, y -7980 and -7550.
+
+### What other scripts can ask the town
+
+No script but SIBranch changes a figure of the town. It counts its boxes and pockets, runs every missed hour in order and then answers. Each action returns what really moved, or -1 if the books were in use.
+
+| | Names in SIBranch |
+| --- | --- |
+| Prices | `SwordPrice`, `IronPrice` in percent. `Offer()`, `Reward()`, `Retail()` in coins |
+| The crew | `CrewState` (0 paid, 1 late but digging, 2 out for food), `HungryDays`, `IdleDays`, `HandsLeft`, `DayOf(who)`, `HasSupper(who)`, `InnTakings` |
+| Wages | `OwedWages`, `Pouched`, `WagesLacking`, `WagesOnTheRoad`, `Owing`, `DaysToPayroll` |
+| Coin and iron | `VaultCoin`, `PlayerAccount`, `OwnMoney`, `TakenHome`, `IronStock`, `SwordStock`, `PitIron`, `LastLoad`, `OnTheShelf`, `Overdue` |
+| What a count found missing | `MissingCoin`, `MissingTakings`, `MissingGoods`, `MissingPit`, `MissingLoad` |
+| To do | `Deposit`, `Withdraw`, `Entrust`, `HandOver`, `FirstVisit`, `SellIron`, `DeliverSwords`, `BuyOnAccount`, `SoldOver` |
+
+- **Two values of a person say what he does.** Variable06 is `DayOf`: 0 works, 1 waits, 2 looks for food, 3 has left town, 4 begs and keeps the pickaxe that somebody gave her. Variable07 is 1 if he goes to the inn tonight. Packages and greetings ask for nothing else.
+- **The books give way.** Everything in a box or a pocket is counted before a rule runs. So move real things and let the town find out.
+- **Coin and iron add up.** The general store's coin and the goods of the stock merchants are outside. They come and go as in the stock game.
+- **Nothing that a player has made is lost.** Never use `RemoveItem` without a receiver on something that he may have improved. Never use `EquipItem` for something that somebody does not have, because the game would make one.
+
+### What an older save needs
+
+A save keeps every variable and property of a script by its name, and the place of everything that a script names. The plugin decides the rest: texts, looks, ordinary scenery. So
+
+- never rename a script, a variable, a property or a state, and never change a type or the parameters of a function,
+- let a new variable mean "nothing yet" with its first value, and bring old books up to date in `SIBranch.Migrate()`, which knows them by the number `version`,
+- give a property a new name if old saves need another value, because an old one keeps what it had,
+- put new things into quests of their own, which start by themselves in an old save, and give the town's old quest no new alias,
+- never name the bank's or the mine's place on the compass in a script or a quest, or it can never move again,
+- never load a save with an older release than the one that made it.
+
+### Before a release goes out
+
+```powershell
+python -B -m integration.branch_plugin
+python -B -m integration.releases
+python -B -m integration.releases --record
+```
+
+1. All tests pass.
+2. [releases.py](releases.py) compares the new package with every release that is kept in the ignored `.local/releases`. Nothing may be lost. For each step `Migrate()` has to follow. [takeover.py](takeover.py) plays old saves with the new files, and the tests do so with dozens.
+3. The last command adds the new numbers to released.json.
+4. The live tests `battery` and `takeover` hold in Skyrim.
+5. Keep the package in `.local/releases`, with a save that was made with it in the middle of business. Every later release has to take it over.
+
 ## People and conversations
 
-The code knows how. A plan says who, where, when and which words, in the manner of [site.json](site.json). The mod has no such plan yet, so nobody lives in it.
+The code knows how. [people.json](people.json) says who, where and when, and [talk.json](talk.json) who says what. [texts.py](texts.py) has the pages behind the answers. `python -B -m integration.texts` prints each of them as the game's box breaks its lines.
 
 - **A row's keys are the arguments of the method that reads it.** The docstrings of `People` and `Talk` therefore describe the format. An unknown or missing key stops the build. The key `_` is a remark.
-- **Names work across all plans**, including `site.json` and the forms in `branch_plugin.py`. Six digits stand for a form in `Skyrim.esm`, and `Player` for the player.
-- **Never change an `id` or the `alias` of a speaker.** Saves refer to them. Each release adds its numbers to [released.json](../tests/fixtures/released.json), and a test guards them from then on.
+- **Names work across all plans.** Six digits stand for a form in `Skyrim.esm`, and `Player` for the player.
+- **Never change an `id` or the `alias` of a speaker.** Saves refer to them.
 - **A script property takes only values of its own type.** A `Float` needs 8.0. The game would drop an 8 without a word, so the build refuses it.
 
 ```json
-{"globals": [{"name": "SIRain", "id": "F00"}],
- "markers": [{"name": "Oven", "id": "F10", "form": "000034", "cell": "SIWhiterunBranch", "at": [0, 0, 65], "persistent": true}],
+{"globals": [{"name": "SIRain", "id": "1F00"}],
+ "markers": [{"name": "Oven", "id": "1F10", "form": "000034", "cell": "SIWhiterunBranch", "at": [0, 0, 65], "persistent": true}],
  "packages": [
-  {"name": "SIPackBake", "id": "F20", "template": "Sandbox", "values": {"place": ["near", "Oven", 200]},
+  {"name": "SIPackBake", "id": "1F20", "template": "Sandbox", "values": {"place": ["near", "Oven", 200]},
    "start": 6, "hours": 12, "when": [["GetGlobalValue", "SIRain", "==", 0]]}]}
 ```
 
-A condition is `[function, what it asks for, comparison, value, who is asked]`. Everything in a list has to hold. In a list inside that list, one is enough. `FUNCTIONS` in [esp.py](esp.py) names the 26 functions that can be asked. The same conditions decide what people do, which answer they give and what a whole quest says.
+A condition is `[function, what it asks for, comparison, value, who is asked]`. Everything in a list has to hold. In a list inside that list, one is enough. `FUNCTIONS` in [esp.py](esp.py) names the functions that can be asked. The same conditions decide what people do, which answer they give and what a whole quest says.
 
-A person borrows the face and voice of somebody in the stock game whom hardly anybody meets. An answer shares a line that this voice has recorded. So the project contains neither faces nor sounds.
+A person borrows the face and voice of somebody in the stock game whom hardly anybody meets. An answer shares a line that this voice has recorded. What matters stands in the player's own sentence or on the page behind the answer, because subtitles are off by default.
 
-A row in `cells` opens a room or the open land of the game for our own things. The game takes nothing else from that copy, because it is marked as partial. Whatever other mods change there stays. This works in Whiterun and in a room. Nobody has tried it in the open land yet.
-
-```python
-found = branch_plugin.stock(data, site, {**people.wanted(crew), **talk.wanted(words)})
-builder = branch_plugin.Builder(site, found)
-parts = people.People(builder, crew), talk.Talk(builder, words)  # Now all names are known
-builder.build()
-for part in parts:
-    part.add()
-files = {**builder.plugin.files(), **parts[1].recordings}  # Silent files, if some words have no recorded line
-people.check(files[branch_plugin.NAME], data / "Skyrim.esm")
-found = talk.check(files[branch_plugin.NAME], data / "Skyrim.esm", files)
-kinds = {form: kind for form, (kind, _) in headers(data / "Skyrim.esm", esp.foreign(found.records)).items()}
-branch_plugin.check_scripts(files[branch_plugin.NAME], scripts, kinds)  # scripts are compiled
-```
+The bank's staff belongs to marks in the bank. Never let a package of theirs say "near the start", or they stay behind when the bank moves.
 
 The game never complains. People stand there with a black face, do nothing or say nothing. So the checks read the finished file again and compare it with the installed game. Among other things they refuse
 
 - a face that its owner has borrowed too, and a crime faction that takes no notice of crimes,
 - an hour without a package, a package that never has its turn, and one that opens locked doors,
+- somebody in the bank whose package leads back to where the plugin has put him, because the bank will move,
+- people among whom a theft would be no crime, because no owner of the bank exists only once and tells the hold, or because the guard is an owner himself,
 - a line that the speaker's voice has not recorded or that the game reads too late,
 - a sentence that is missing, a figure that no script renews, and an answer that another one always forestalls,
 - a function that an answer or a package calls in vain.
@@ -76,36 +138,42 @@ The game never complains. People stand there with a black face, do nothing or sa
 python -B -m integration.rehearse probe
 python -B -m integration.rehearse battery
 python -B -m integration.rehearse tour
+python -B -m integration.rehearse days
 ```
 
-The plugins and the compiled scripts run in a small simulated game, in seconds. [vm.py](vm.py) executes the compiled instructions and switches between scripts where Skyrim may do so. [fake_game.py](fake_game.py) supplies clocks, menus and saves, and [fake_forms.py](fake_forms.py) boxes, doors, quests and other things that scripts touch. [rehearse.py](rehearse.py) reads the world back from the plugin itself, so a wrong link shows up too. [Its tests](../tests/test_integration_rehearse.py) let thieves, customers, saves and long waits interrupt every step of the branch. They need the Creation Kit's compiler and are skipped without it.
+The plugins and the compiled scripts run in a small simulated game. The last word can be the name of any [live test](#let-skyrim-test-itself). [vm.py](vm.py) executes the compiled instructions and switches between scripts where Skyrim may do so. [fake_game.py](fake_game.py) supplies clocks, menus and saves, and [fake_forms.py](fake_forms.py) boxes, doors, quests and other things that scripts touch. [rehearse.py](rehearse.py) reads the world back from the plugin itself, so a wrong link shows up too. The tests let thieves, customers, saves and long waits interrupt every step. They need the Creation Kit's compiler and are skipped without it.
 
-In Skyrim most calls to the engine wait for the next frame. Add `--frame 0.016` to charge what the live probe measured, or `--pace 1/60` to let time pass in every call. With `--frame`, a single script takes about as long as in Skyrim. Many at once do not: eight branches took one and a half times as long there, and customers who crowd one branch were turned away far more often. So never judge by a rehearsal how long somebody has to wait in a crowd.
+In Skyrim most calls to the engine wait for the next frame. Add `--frame 0.016` to charge what the live probe measured, or `--pace 1/60` to let time pass in every call. With `--frame`, a single script takes about as long as in Skyrim. Many at once do not: eight towns took one and a half times as long there, and customers who crowd one bank were turned away far more often. So never judge by a rehearsal how long somebody has to wait in a crowd.
 
 The simulated game knows only what we have learned about the engine. It finds mistakes in the scripts. It cannot prove that Skyrim behaves as assumed.
 
 ### With people and conversations
 
-[fake_people.py](fake_people.py) and [fake_talk.py](fake_talk.py) let the people of a plugin live and speak. Their days, belongings and words come from the finished files, so a rehearsal tests the plans too. The first one of a plugin takes about five seconds longer, because it reads what `Skyrim.esm` knows about stock places and people.
+[fake_people.py](fake_people.py) and [fake_talk.py](fake_talk.py) let the people of a plugin live and speak. Their days, belongings and words come from the finished files, so a rehearsal tests the plans too. [market.py](market.py) opens the ordinary shops, with their chests, prices and barter windows.
 
 ```python
-from integration import rehearse
+from pathlib import Path
+
+from integration import assembly, branch_plugin, rehearse
+from integration.build_counter import installed_game
 from integration.fake_people import DISTURBANCES
 from integration.fake_talk import speak_to
 
-game = rehearse.world(files, scripts, skyrim=data / "Skyrim.esm").game  # files as above, scripts compiled
-porter = game.person("Tam")
+data = Path(installed_game()) / "Data"
+scripts = rehearse.compiled(branch_plugin.SCRIPTS)
+game = rehearse.world(assembly.build(data, scripts), scripts, skyrim=data / "Skyrim.esm").game
+porter = game.person("Ketil")
 game.play_until(lambda: porter.way)              # Until he sets out
 game.play(0.2)                                   # Now porter.cell and porter.position are somewhere on the road
-DISTURBANCES["is robbed"](game, "Tam")           # The others: he dies, or is left alone for a moment or a month
+DISTURBANCES["is robbed"](game, "Ketil")         # The others: he dies, or is left alone for a moment or a month
 game = game.load()                               # Save and load in the middle of the way. Then ask for him again
 game.play(24)
 game.audit()                                     # Every coin and every thing came from somewhere
 
-clerk = game.person("Orla")
+clerk = game.person("Solveig")
 game.player.arrive(game, clerk.cell, clerk.position)
 talk = speak_to(game, clerk)                     # talk.offers has the sentences that the player can pick
-talk.say("I'd like to see my account.", 7)       # Her answer opens a box, and he presses button 7
+talk.say("I'd like to see my account.", 7)       # Her answer opens the account book, and he presses button 7, "Leave"
 ```
 
 - **People** take the first package that fits the hour and the conditions. They look again at every full hour, every fifteen seconds near the player and a moment after `EvaluatePackage`. Their ways take time and lead through doors.
@@ -116,16 +184,28 @@ talk.say("I'd like to see my account.", 7)       # Her answer opens a box, and h
 ## Let Skyrim test itself
 
 ```powershell
-python -B -m integration.live probe
 python -B -m integration.live battery
+python -B -m integration.live takeover
+python -B -m integration.live days
 python -B -m integration.live tour
+python -B -m integration.live heist
+python -B -m integration.live errand
+python -B -m integration.live removed
+python -B -m integration.live probe
 ```
 
-Each is one start of the game, and nobody has to touch the keyboard. Probe and battery save on the way and then let the player die. Skyrim loads the save it made last by itself, and the waiting script goes on in there. This shows whether everything survives a save without a second start. Add `--build` to compile and build without starting the game.
+Each is one start of the game, and nobody has to touch the keyboard. Many save on the way and then let the player die. Skyrim loads the save it made last by itself, and the waiting script goes on in there. This shows whether everything survives a save without a second start. Add `--build` to compile and build without starting the game, or `--judge` and the folder of an earlier session to judge its log once more. [STATUS.md](../docs/STATUS.md#next-action) says which one is next.
 
+- **Battery** plays ten towns side by side on one clock. They have no people and differ only in what happens to them. Each writes a journal, which [journal.py](journal.py) repeats in the reference. It also compares boxes, purse and books, sends several customers at one bank at once, and withdraws 100 coins after loading a save.
+- **Takeover** puts a kept save of the first release in the place of its own. That game goes on with the new version. **Removed** goes on from there without the mod.
+- **Days** plays the whole robbery in the finished mod. At each stop it compares people, pockets, boxes, books and the ordinary shop windows with the reference, and takes pictures. It says what each of them should show, but somebody has to look.
+- **Tour** begins like somebody who knows nothing, at the city gate and on the road, and asks what the compass shows. Then it goes from stop to stop by day, in the rain and at night, uses both doors of the bank, travels to bank and mine by map, checks that every object stands where the plan puts it, and takes a picture at each stop. [tour.py](tour.py) does the comparing. Somebody still has to look at the pictures. The last one shows an open page. Add `--read OrderBook`, for example, for another one. The game shows only one page until somebody answers it.
+- **Heist** plays a thief before the law, and **errand** the letter, the wages and a hungry miner.
 - **Probe** asks the engine what its files could not settle: whether boxes in unvisited rooms can be counted, whether they keep their coin for thirty-five days, whether a jump in time reaches the timers, and whether a waiting script survives a save.
-- **Battery** plays eight branches side by side on one clock. They differ only in what happens to them. Each writes a journal, which [journal.py](journal.py) repeats in the reference. It also compares boxes, purse and books, sends four threads at one branch at once, and withdraws 100 coins after loading a save.
-- **Tour** walks through both doors of the bank, checks that every object stands where the plan puts it, and takes a picture at each stop. [tour.py](tour.py) does the comparing. Somebody still has to look at the pictures. The last one shows the open account book. Add `--read OrderBook` or `--read MineNotice` for another page. The game shows only one page until somebody answers it. The tour also puts a townsman behind the counter and sends another from the smithy to the bank. This tells whether a later release can use a clerk and a courier. Neither belongs to the mod.
+
+No key reaches the game while the PC is locked. So `days` and `errand` bring test copies of the game's own windows, which buy and choose by themselves. [robot.py](robot.py) makes that of the shops. They are made anew each time from the installed ones and never enter the package or the repository.
+
+A new test is a module `session_<name>.py` with a `TEST` in it: the files it builds, its scripts and plugins, its log, the last line of that log, and a judge that returns the number of failed claims. [live.py](live.py) and [rehearse.py](rehearse.py) find it by its name.
 
 [session.py](session.py) keeps the player's setup safe. Before its first change it writes the original bytes of every file to `.local/sessions`. It refuses to start while Skyrim or another Steam game is running. Saves go to a new folder, so ordinary saves are never opened. The [installed mod](#install-the-mod-without-a-mod-manager) is out of the game during a test and comes back afterwards, byte for byte. No test starts if one of its files is missing or changed, or while it is being installed or removed. A worktree shares the `.local` folder of its main checkout, so its tests find the installed mod as well. If the PC loses power, this command puts everything back:
 
@@ -135,9 +215,9 @@ python -B -m integration.session recover
 
 **Run it before anybody plays.** Until the mod is back, a temporary `SkyrimCustom.ini` lets every game begin in the test's room and keeps ordinary saves out of reach. A save that is opened and written without the mod loses all it holds of it. Leave that file alone. The command removes it once everything is back. If it cannot, because `.local/sessions` has been cleaned, it says what to put right by hand.
 
-A session takes two to five minutes. Start it where nothing cuts long commands short. `python -B -m integration.session status` tells whether one may start now. `recover --stop` first closes a game that a session left open. If something else changed a file in the meantime, `recover --keep` accepts that and keeps the original in the session's folder. In the plugin list it keeps the changes of others, takes the test out and puts the mod back.
+A session takes two to sixteen minutes. Start it where nothing cuts long commands short. `python -B -m integration.session status` tells whether one may start now. `recover --stop` first closes a game that a session left open. If something else changed a file in the meantime, `recover --keep` accepts that and keeps the original in the session's folder. In the plugin list it keeps the changes of others, takes the test out and puts the mod back.
 
-# Install the mod without a mod manager
+## Install the mod without a mod manager
 
 ```powershell
 python -B -m integration.install
@@ -145,7 +225,7 @@ python -B -m integration.install --status
 python -B -m integration.install --remove
 ```
 
-[install.py](install.py) adds the plugin, its start list and the compiled scripts to Skyrim's Data folder and switches the plugin on. A plugin that is on already keeps its place in the load order. The optional weight of coin stays out. It keeps a checksum of each file in `.local/installed.json`, so an update replaces only its own files and `--remove` deletes only those. If a file of the same name came from somewhere else, it stops before it changes anything. After an interruption, repeat the command or remove the mod before anybody plays. `--status` lists the files of an update that was cut short.
+[install.py](install.py) builds the whole mod, adds the plugin, its start list, the compiled scripts and the pictures of the signs to Skyrim's Data folder and switches the plugin on. [The guide](../docs/BRANCH.md#install-update-remove) says what a player has to know about it. A plugin that is on already keeps its place in the load order. The optional weight of coin stays out. It keeps a checksum of each file in `.local/installed.json`, so an update replaces only its own files and `--remove` deletes only those. If a file of the same name came from somewhere else, it stops before it changes anything. It also refuses a version that would take something out of the saves of the installed one. To go back to an older version on purpose, use `--remove` first. After an interruption, repeat the command or remove the mod before anybody plays. `--status` lists the files of an update that was cut short.
 
 # M0 · One account at the test counter
 

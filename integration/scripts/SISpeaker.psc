@@ -1,7 +1,7 @@
 Scriptname SISpeaker extends ReferenceAlias
-{Keeps the figures fresh while its person is near.}
+{On everybody who speaks. Keeps the figures of SITalk fresh while he is near the player.}
 
-Event OnInit() ; He may stand before the player already when the quest starts in an old save
+Event OnInit() ; In an old save he may stand before the player already when the quest starts
     Watch()
 EndEvent
 

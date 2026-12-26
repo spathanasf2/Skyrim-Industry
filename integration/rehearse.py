@@ -1,8 +1,9 @@
 """Play the finished plugins in the simulated game of fake_game.py, without starting Skyrim.
 
     python -m integration.rehearse probe     what the live probe would write
-    python -m integration.rehearse battery   the eight branches, repeated in branch.py
+    python -m integration.rehearse battery   the ten branches, repeated in branch.py
     python -m integration.rehearse tour      a walk through the finished mod
+    python -m integration.rehearse days      and so on with every other test of live.py
 
 The world is read back from the plugin's own bytes and the scripts come from the stock
 compiler. A property that points at the wrong box therefore shows up here as it would in the
@@ -31,9 +32,9 @@ from integration import esp, live, pex, session
 from integration.branch_plugin import PUBLIC
 from integration.build_counter import installed_game
 from integration.compile import SOURCES, build_scripts
-from integration.fake_game import (Activator, Cell, Container, Door, FakeGame, Form, FormList, GlobalVariable, Item,
-                                   Keyword, Message, MiscObject, ObjectReference, Perk, Quest, ReferenceAlias, Weapon,
-                                   WICourierScript, WorldSpace)
+from integration.fake_game import (Activator, Cell, Container, Door, FakeGame, Flora, Form, FormList, Furniture,
+                                   GlobalVariable, Item, Keyword, Message, MiscObject, ObjectReference, Perk, Quest,
+                                   ReferenceAlias, Static, Weapon, WICourierScript, WorldSpace)
 from integration.fake_people import CARRIED, CLASSES, SPEEDS, Actor, ActorBase, Doors, Faction, Package
 from integration.fake_talk import Ask, Topic, TopicInfo
 from integration.people import BORROWS, OWN_SPEED, PLACES, PROTECTED, TEMPLATES, UNIQUE
@@ -46,12 +47,14 @@ BUILD = Path(__file__).resolve().parents[1] / "build" / "rehearsal"
 WEIGHTS = {0x05ACE4: 1, 0x012EB7: 9}  # An iron ingot and an iron sword
 # The probe asks for more than there is and makes mistakes on purpose, to see what the game does
 OPTIONS = {"probe": dict(clamp=True, careless=("SIProbe.Arithmetic",))}
-ANSWERS = {"tour": (7,)}  # Leave the book
 SIMPLE = {b"CONT": Container, b"ACTI": Activator, b"DOOR": Door, b"MISC": MiscObject, b"WEAP": Weapon, **CARRIED,
           b"GLOB": GlobalVariable, b"CELL": Cell, b"WRLD": WorldSpace, b"KYWD": Keyword, b"FLST": FormList,
           b"FACT": Faction, b"REFR": ObjectReference, b"ACHR": Actor, b"NPC_": ActorBase, b"PACK": Package,
-          b"QUST": Quest, b"DIAL": Topic, b"INFO": TopicInfo, b"PERK": Perk}
+          b"QUST": Quest, b"DIAL": Topic, b"INFO": TopicInfo, b"PERK": Perk, b"STAT": Static, b"FURN": Furniture,
+          b"FLOR": Flora}
 SCRIPTED = {0x039F82: WICourierScript}  # Stock quests whose own script ours calls
+# No script can move things of these kinds, unless they are markers. Read in SkyrimSE.exe, and tried with a floor
+FIXED, MARKER = {b"STAT", b"SCOL", b"TREE", b"FLOR", b"FURN"}, 0x800000  # The flag counts for a STAT only
 PRICED = {b"MISC", b"KEYM", b"WEAP", b"ARMO", b"INGR"}  # Their DATA begins with the price and the weight
 INDIRECT = {b"WRLD", b"NPC_", b"PACK", b"FLST", b"GLOB"}  # Stock forms that are needed because of another one
 ESSENTIAL, GROWS = 0x02, 0x80  # Flags of a person, whose level can follow the player's
@@ -88,8 +91,8 @@ def compiled(names):
 def stock(path, named):
     """What Skyrim.esm knows about these forms and about others that they need, such as the way of a stock package.
 
-    Returns it as a plugin of its own, then every door that leads to another cell, for Doors, and the kind of each
-    named form. Of stock people it tells where they are and who they are, but not what they do all day or carry.
+    Returns it as a plugin of its own, then every door that leads to another cell, for Doors, and the kind and flags of
+    each named form. Of stock people it tells where they are and who they are, but not what they do all day or carry.
     Scripts of the stock game are left out everywhere. Reading takes seconds, so the last answers are kept.
     """
     return _stock(path, path.stat().st_mtime_ns, frozenset(named))
@@ -124,8 +127,7 @@ def _stock(path, changed, named):
             doors.append((dict(record.groups)[esp.CELL], struct.unpack_from("<3f", record.first(b"DATA")),
                           dict(held[there].groups)[esp.CELL], tuple(arrival)))
     bases = {record.number(b"NAME") for record in needed.values() if record.kind == b"REFR"}
-    kinds = {number: kind for number, (kind, _) in headers(path, named | bases).items()}
-    return esp.Contents(esp.Record(b"TES4", 0, []), list(needed.values())), doors, kinds
+    return esp.Contents(esp.Record(b"TES4", 0, []), list(needed.values())), doors, headers(path, named | bases)
 
 
 def _needs(record):
@@ -149,11 +151,11 @@ class World:
         """plugins are the bytes of each file by name, in load order. skyrim is the path of Skyrim.esm. Without it
         nobody knows where stock things are and what stock people and packages are like. It takes seconds to read, so
         it stays closed if nobody lives or speaks in the plugins."""
-        self.game = FakeGame(scripts.values(), classes=CLASSES, **options)
+        self.game = FakeGame(scripts.values(), **{"classes": CLASSES, **options})
         self.game.add(GlobalVariable("Survival_PlayerHasBeenPrompted"), 0x8DF, "ccqdrsse001-survivalmode.esl")
         self.forms = {("skyrim.esm", thing.id): thing for thing in self.game.forms.values()}
         self.files = {name.lower(): esp.load(data) for name, data in plugins.items()}
-        self.kinds, doors = dict(KINDS), []
+        self.kinds, doors = {number: (kind, 0) for number, kind in KINDS.items()}, []
         records = [record for contents in self.files.values() for record in contents.records]
         if skyrim and any(record.kind in (b"ACHR", b"INFO") for record in records):
             held, others, kinds = stock(Path(skyrim), esp.foreign(records))
@@ -166,6 +168,10 @@ class World:
                 self.maps = {dict(record.groups)[esp.CELL] for record in contents.records if record.kind == b"NAVM"}
                 for record in contents.records:
                     step(record)
+        for thing in [thing for thing in self.forms.values() if getattr(thing, "follows", None)]:
+            if thing.follows.follows:
+                raise ValueError(f"{thing} follows {thing.follows}, which follows something itself. Not simulated")
+            thing.disabled = thing.follows.disabled
         for door in [thing for thing in self.forms.values() if getattr(thing, "leads_to", None)]:
             there, arrival = door.leads_to
             door.locked = there.locked = door.locked or there.locked
@@ -187,9 +193,10 @@ class World:
         if key not in self.forms:
             if file != "skyrim.esm":
                 raise ValueError(f"{file} has no form {number:06X}")
-            kind = SCRIPTED.get(number) or SIMPLE.get(self.kinds.get(number)) or kind or Form
+            known = self.kinds.get(number, (None, 0))
+            kind = SCRIPTED.get(number) or SIMPLE.get(known[0]) or kind or Form
             self.forms[key] = made = self.game.add(kind(f"stock {number:06X}"), number, file)
-            made.weight = WEIGHTS.get(number)
+            made.fixed, made.weight = _fixed(*known), WEIGHTS.get(number)
             if isinstance(made, Actor):
                 made.base = self.game.add(ActorBase(f"record of {made.name}"), file=None)
             elif isinstance(made, Quest):
@@ -220,6 +227,7 @@ class World:
             thing = GlobalVariable(name, struct.unpack("<f", record.first(b"FLTV"))[0])
         else:
             thing = SIMPLE.get(record.kind, Form)(name)
+            thing.fixed = _fixed(record.kind, record.flags)
         self.forms[key] = self.game.add(thing, number, file)
 
     def _furnish(self, record):
@@ -230,6 +238,7 @@ class World:
         elif kind == b"QUST":
             thing.figures = {self.form(struct.unpack("<I", data)[0], GlobalVariable): 0.0
                              for tag, data in record.fields if tag == b"QTGL"}
+            thing.objectives = {int.from_bytes(data, "little") for tag, data in record.fields if tag == b"QOBJ"}
             number = None
             for tag, data in record.fields:
                 if tag == b"ALST":
@@ -274,10 +283,17 @@ class World:
         if record.kind == b"ACHR":
             thing.level = None  # Until the record of the person says it
         thing.disabled = bool(record.flags & esp.DISABLED_FLAG)
+        if record.first(b"XESP") and self.masters[-1] != "skyrim.esm":  # What a stock thing follows is not known here
+            there, against = struct.unpack("<II", record.first(b"XESP"))
+            thing.follows = self.form(there, ObjectReference)
+            if against & 1:
+                raise ValueError(f"{thing} appears when {thing.follows} disappears. Not simulated")
         thing.locked = record.first(b"XLOC") is not None
         thing.owner = self.named(record, b"XOWN", Faction)
         for keyword, there in (struct.unpack("<II", data) for tag, data in record.fields if tag == b"XLKR"):
             thing.links[self.form(keyword, Keyword) if keyword else None] = self.form(there, ObjectReference)
+        if record.first(b"XMRK") is not None:
+            thing.marker = struct.unpack("<f", record.first(b"XRDS"))[0]
         if record.first(b"XTEL"):
             there, *at = struct.unpack_from("<I3f", record.first(b"XTEL"))
             if self.masters[-1] != "skyrim.esm" or self.key(there) in self.forms:  # A stock door may lead nowhere here
@@ -368,7 +384,7 @@ class World:
 
     def _scripts(self, record):
         """Yields (object, script). Scripts of a base object belong to each of its placed copies, and those of a book
-        to the copy that somebody holds in his hand."""
+        to the copy that somebody holds in his hand to read it. It is called "<name> in hand"."""
         payload = record.first(b"VMAD")
         if payload is None:
             return
@@ -377,7 +393,7 @@ class World:
             owners = [row for row in self.forms.values() if isinstance(row, ObjectReference) and row.base is thing]
         elif record.kind == b"BOOK":
             name = f"{thing.name} in hand"
-            owners = [self.game.names.get(name) or self.game.add(ObjectReference(name, thing))]
+            owners = [self.game.names.get(name) or self.game.add(ObjectReference(name, thing), file=None)]
         else:
             owners = [thing]
         yield from ((owner, row) for owner in owners for row in found.scripts)
@@ -404,6 +420,11 @@ class World:
         if not isinstance(item, esp.Form):
             return item
         return self.form(item, kind) if item else None  # Zero is an empty place in a list
+
+
+def _fixed(kind, flags):
+    """Whether the game refuses to move what is made of a form of this kind."""
+    return kind in FIXED and not (kind == b"STAT" and flags & MARKER)
 
 
 def _calls(record):
@@ -454,10 +475,13 @@ def play(name, **options):
     scripts = compiled(test.scripts)
 
     def run(spec):
-        game = world(spec.files, scripts, installed_game() / "Data" / "Skyrim.esm",
-                     **{**OPTIONS.get(name, {}), **test.simulated, **options}).game
+        made = world(spec.files, scripts, installed_game() / "Data" / "Skyrim.esm",
+                     **{**OPTIONS.get(name, {}), **test.simulated, **options})
+        if test.prepare:
+            test.prepare(made)
+        game = made.game
         game.player.values["carryweight"] = 300.0
-        game.choices.extend(ANSWERS.get(name, test.answers))
+        game.choices.extend(test.answers)
         lines = finish(game).get(spec.log.lower(), [])
         logs.append("\n".join(lines))
         done = bool(lines) and spec.sentinel in lines[-1].lower()

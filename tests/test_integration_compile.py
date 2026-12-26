@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 from integration import compile as build, pex
 from integration.build_counter import installed_game
+from tests.test_integration_pex import SPOILED, with_names
 
 
 COMPILER, ASSEMBLER = "PapyrusCompiler", "PapyrusAssembler"
@@ -220,8 +221,9 @@ class BuildTests(unittest.TestCase):
         def blocked(folder):
             raise PermissionError(13, "Access is denied", "C:\\Users\\someone\\tool.exe")
 
-        def script(name, user=build.AUTHOR):
-            return pex.write(pex.Script(name, source="Second.psc", user=user, computer=build.COMPUTER))
+        def script(name, user=build.AUTHOR, code=()):
+            return pex.write(pex.Script(name, source="Second.psc", user=user, computer=build.COMPUTER,
+                                        states=with_names(*code).states))
 
         misfit = "unexpected name or private data in Second.pex"
         for tool, fault, reason in (
@@ -236,7 +238,8 @@ class BuildTests(unittest.TestCase):
                 (ASSEMBLER, writes("Second.pex", script("Second"), 1), "could not make Second.pex"),
                 (ASSEMBLER, writes("Second.pex", pex.MAGIC), "Second.pex: truncated script"),
                 (ASSEMBLER, writes("Second.pex", script("Other")), misfit),
-                (ASSEMBLER, writes("Second.pex", script("Second", user="someone")), misfit)):
+                (ASSEMBLER, writes("Second.pex", script("Second", user="someone")), misfit),
+                (ASSEMBLER, writes("Second.pex", script("Second", code=SPOILED[0])), "Go would store a wrong value")):
             with self.subTest(tool=tool, reason=reason):
                 self.runs, self.faults = [], {(tool, "Second"): fault}
                 with self.assertRaisesRegex(ValueError, reason) as caught:

@@ -186,6 +186,9 @@ def _build(names, output, sources, game):
             header = (script.source, script.user, script.computer, script.compiled)
             if script.name.lower() != name.lower() or header != (source.name, AUTHOR, COMPUTER, 0):
                 raise ValueError(f"unexpected name or private data in {compiled.name}")
+            for function, array in pex.spoiled(script):  # The compiler says nothing about it
+                raise ValueError(f"{name}.{function} would store a wrong value in {array}. Work out the place between"
+                                 " the brackets in a line of its own")
             built[name] = script
         _publish(work, output, names)
     return built

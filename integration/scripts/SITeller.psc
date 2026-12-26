@@ -1,10 +1,10 @@
 Scriptname SITeller extends ObjectReference
-{The account book on the counter. Moves coin between the player's purse and the strongbox.}
+{The account book on the counter. Moves coin between the player's purse and the strongbox. Solveig uses it too.}
 
 SIBranch Property Branch Auto
 MiscObject Property Gold Auto
 Message Property Counter Auto
-{Purse, account, days to payroll. Deposit 100, 500, all. Withdraw 100, 500, all. Report. Leave.}
+{Purse, account, mornings until payday. Deposit 100, 500, all. Withdraw 100, 500, all. The books. Leave.}
 Message Property Report Auto
 {Day, strongbox, loans, owed to depositors, the bank's own money, missing coin, wages earned. Yesterday's page. Back.}
 Message Property Ledger Auto
@@ -33,7 +33,7 @@ Function Serve(Actor who)
     Int choice = 0
     While choice >= 0 && choice < 7
         If !Branch.Refresh()
-            Debug.Notification("The clerk is busy. Try again in a moment.")
+            Busy()
             Return
         EndIf
         choice = Counter.Show(who.GetItemCount(Gold), Branch.PlayerAccount, Branch.DaysToPayroll)
@@ -65,7 +65,7 @@ Function Deposit(Actor who, Int amount)
     If who.GetItemCount(Gold) < amount || amount < 1
         Debug.Notification("You do not carry that much coin.")
     ElseIf Branch.Deposit(who, amount) < 0
-        Debug.Notification("The clerk is busy. Try again in a moment.")
+        Busy()
     EndIf
 EndFunction
 
@@ -77,10 +77,14 @@ Function Withdraw(Actor who, Int amount)
     EndIf
     Int got = Branch.Withdraw(who, amount)
     If got < 0
-        Debug.Notification("The clerk is busy. Try again in a moment.")
+        Busy()
     ElseIf got < amount && Branch.OwnMoney < 0
-        Debug.Notification("The branch has lost too much coin to pay more now. It still owes you " + (held - got) + ".")
+        Debug.Notification("The bank has lost too much coin to pay more now. It still owes you " + (held - got) + ".")
     ElseIf got < amount
-        Debug.Notification("The strongbox is short. The branch still owes you " + (held - got) + ".")
+        Debug.Notification("The strongbox is short. The bank still owes you " + (held - got) + ".")
     EndIf
+EndFunction
+
+Function Busy()
+    Debug.Notification("Solveig is counting. Try again in a moment.")
 EndFunction

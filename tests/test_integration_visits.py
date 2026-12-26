@@ -1,4 +1,6 @@
-"""Visitors who read, press buttons, steal and interrupt. Without the Creation Kit these tests are skipped."""
+"""Visitors who read the books and the sheet, press buttons, steal and interrupt. Needs the Creation Kit.
+
+What people say about the same things is tested in test_integration_story.py."""
 
 from fractions import Fraction
 import random
@@ -40,11 +42,11 @@ class VisitTests(unittest.TestCase):
         town.carry("gold", 400 - town.held("gold", town.place("VaultBox")), "VaultBox")
         pages, notices = town.use("AccountBook", 4, 7)
         self.assertEqual(pages[1][1][1], 100)
-        self.assertEqual(notices, ["The strongbox is short. The branch still owes you 100."])
+        self.assertEqual(notices, ["The strongbox is short. The bank still owes you 100."])
         self.assertEqual(town.faults(), [])
 
     def test_stealing_back_a_deposit_does_not_multiply_it(self):
-        """The branch owns 1,000 itself. Whatever is missing beyond that stays unpaid in the account."""
+        """The bank owns 1,000 itself. Whatever is missing beyond that stays unpaid in the account."""
         town = self.town.copy()
         town.game.play(24 * 3)  # The day before a payday, with more than 1,000 in the box
         for _ in range(5):
@@ -53,9 +55,9 @@ class VisitTests(unittest.TestCase):
         pages, _ = town.use("AccountBook", 6, 1, 7)
         self.assertEqual((pages[1][1].own, pages[1][1].missing), (-4000, 5000))
         pages, notices = town.use("AccountBook", 5, 7)
-        self.assertEqual(town.held("gold"), 5000 + 1000)  # Everything the player ever had, and the branch's own
-        self.assertEqual(notices, ["The branch has lost too much coin to pay more now. It still owes you 4000."])
-        self.assertEqual(town.use("OrderBook", 3, 7)[1], ["The branch cannot pay the smith for you now."])
+        self.assertEqual(town.held("gold"), 5000 + 1000)  # Everything the player ever had, and the bank's own
+        self.assertEqual(notices, ["The bank has lost too much coin to pay more now. It still owes you 4000."])
+        self.assertEqual(town.use("OrderBook", 2, 6)[1], ["The bank cannot pay the smith for you now."])
         self.assertEqual(town.faults(), [])
 
     def test_ledger_adds_up_and_the_report_matches_the_box(self):
@@ -69,7 +71,7 @@ class VisitTests(unittest.TestCase):
         report, ledger = pages[1][1], pages[2][1]
         self.assertEqual((ledger.paid_in, ledger.paid_out, ledger.difference), (500, -100, -250))
         self.assertEqual((report.day, report.box), (6, town.held("gold", town.place("VaultBox"))))
-        self.assertEqual((report.own, report.missing), (1000 - 250, 250))
+        self.assertEqual((report.own, report.missing, report.wages), (1000 - 250, 250, town.branch["owed"]))
         self.assertEqual(report.box + report.lent - report.owed, report.own)
 
     def test_ledger_adds_up_on_the_first_day_too(self):
@@ -114,8 +116,9 @@ class VisitTests(unittest.TestCase):
         town.game.play(3)
 
         def missing():
-            pages = town.use("AccountBook", 6, 1, 7)[0][1], *town.use("OrderBook", 7)[0], *town.use("MineNotice", 0)[0]
-            return [page.missing for _, page in pages]
+            """From the strongbox, from the crate and from the mine's cash box, of which only Brokk speaks."""
+            return [town.use("AccountBook", 6, 1, 7)[0][1][1].missing, town.use("OrderBook", 6)[0][0][1].missing,
+                    town.game.read(town.quest, "MissingTakings")]
 
         for name, box in (("gold", "VaultBox"), ("gold", "MineBox"), ("iron", "ForgeBox"), ("sword", "ForgeBox")):
             town.carry(name, 9, box)
@@ -123,7 +126,7 @@ class VisitTests(unittest.TestCase):
             town.carry(name, -9, box)
             self.assertEqual(missing(), [0, 0, 0])
         town.carry("iron", -4, "ForgeBox")
-        self.assertEqual(town.use("OrderBook", 7)[0][0][1].missing, 4)
+        self.assertEqual(missing(), [0, 4, 0])
         self.assertEqual(town.faults(), [])
 
     def test_old_gift_does_not_hide_a_theft(self):
@@ -137,7 +140,7 @@ class VisitTests(unittest.TestCase):
             self.assertEqual(town.faults(), [])
 
     def test_quick_presses_open_one_page(self):
-        for name, leave in (("AccountBook", 7), ("OrderBook", 7), ("MineNotice", 0)):
+        for name, leave in (("AccountBook", 7), ("OrderBook", 6), ("MineNotice", 0)):
             town = self.town.copy()
             town.game.choices.append(leave)
             for _ in range(3):
@@ -148,219 +151,182 @@ class VisitTests(unittest.TestCase):
 
     def test_order_book(self):
         town = self.town.copy()
-        pages, notices = town.use("OrderBook", 1, 2, 6, 0, 7)
-        self.assertEqual([name for name, _ in pages], ["SIOrdersText"] * 3 + ["SIWorkingText", "SIOrdersText"])
-        self.assertEqual({(page.iron, page.bid, page.missing) for name, page in pages if name == "SIOrdersText"},
-                         {(20, 17, 0)})
-        self.assertEqual(notices, ["The smith has enough iron. He buys from you when he has fewer than twenty ingots."])
-        self.assertEqual(town.held("sword"), 10)
+        pages, notices = town.use("OrderBook", 1, 2, 3, 5, 0, 6)
+        self.assertEqual([name for name, _ in pages], ["SIOrdersText"] * 4 + ["SIWorkingText", "SIOrdersText"])
+        self.assertEqual({page for name, page in pages if name == "SIOrdersText"}, {(30, 0, 17, 0, 50, 10, 60, 5, 5)})
+        self.assertEqual(notices, ["The mine brings enough. The smith buys from strangers only in bad times.",
+                                   "Your account does not cover one.", "The guard has no overdue orders."])
+        self.assertEqual((town.held("sword"), town.held("iron")), (9, 40))
         self.assertEqual(town.faults(), [])
 
-    def test_smith_keeps_room_for_the_mine_while_it_delivers(self):
-        def sold(town, button):
-            town.carry("iron", -99, "ForgeBox")
-            purse = town.held("gold")
-            pages, notices = town.use("OrderBook", button, 7)
-            self.assertEqual((pages[0][1].iron, pages[0][1].bid, notices), (0, 20, []))
-            self.assertEqual(town.held("gold") - purse, 20 * pages[1][1].iron)
-            self.assertEqual(town.faults(), [])
-            return pages[1][1].iron
-
-        self.assertEqual(sold(self.town.copy(), 0), 5)
-        # He could pay for more, but the mine delivers at noon
-        rich = self.town.copy()
-        for _ in range(2):
-            rich.use("OrderBook", 2, 7)
-        self.assertEqual(sold(rich, 1), 20)
-        rich.game.play(24 * 3 + 12)
-        rich.carry("gold", -10**9, "VaultBox")
-        rich.game.play(12)  # Nobody digs, so he fills his store
-        pages, notices = rich.use("OrderBook", 1, 7)
-        self.assertEqual([page.iron for _, page in pages], [20, 20])
-        self.assertEqual(notices, ["The smith has enough iron. He buys from you when he has fewer than twenty ingots."])
-        rich.carry("iron", -6, "ForgeBox")
-        pages, _ = rich.use("OrderBook", 1, 7)
-        self.assertEqual(pages[0][1].iron, 14)
-        self.assertGreater(pages[1][1].iron, 20)
+    def test_smith_buys_from_strangers_only_in_bad_times(self):
+        """He pays what iron costs that day, and fills his crate once he has fewer than twenty ingots."""
+        town = self.town.copy()
+        town.carry("iron", -99, "ForgeBox")
+        self.assertEqual(town.use("OrderBook", 1, 6)[1], [
+            "The mine brings enough. The smith buys from strangers only in bad times."])
+        town = Town(24 * 8 + 14)
+        town.carry("gold", -10**9, "VaultBox")
+        town.game.play(24 * 6)  # Day 14. Nobody digs, and he still has some iron
+        self.assertEqual(town.use("OrderBook", 1, 6)[1], [
+            "The smith has enough iron. He buys from you when he has fewer than twenty ingots."])
+        town.game.play(24 * 2)
+        before, purse = town.use("OrderBook", 6)[0][0][1], town.held("gold")
+        self.assertLess(before.iron, 20)
+        self.assertEqual(before.bid, 25)  # Never more than half of what a sword brings
+        pages, notices = town.use("OrderBook", 0, 1, 1, 6)
+        self.assertEqual([page.iron for _, page in pages[:2]], [before.iron, before.iron + 5])
+        self.assertEqual((pages[2][1].iron, notices), (24, ["The smith has enough iron. He buys from you when he has "
+                                                            "fewer than twenty ingots."]))
+        self.assertEqual(town.held("gold") - purse, 25 * (24 - before.iron))
+        self.assertEqual(town.faults(), [])
 
     def test_trading_every_day_does_not_stop_the_mine(self):
         """One sword bought and iron sold each evening once shut the mine within nine days."""
         town = self.town.copy()
+        town.use("AccountBook", 1, 1, 1, 1, 7)
         town.game.play(9)
         for _ in range(25):
-            town.use("OrderBook", 2, 1, 7)
+            town.use("OrderBook", 2, 1, 6)
             town.game.play(24)
             self.assertEqual(town.use("MineNotice", 0)[0][0][0], "SIWorkingText")
+        self.assertEqual(town.held("sword"), 9 + 25)
         self.assertEqual(town.faults(), [])
 
     def test_deposit_that_saves_a_payday_comes_back_in_full(self):
-        """The branch first owes more than it owns. The mine's profit makes up for it."""
+        """It takes the wages and the 500 that always stay behind. The bank first owes more than it owns, but the mine's
+        profit makes up for it."""
         town = Town(24 * 8 + 14)  # The evening before a payday
         purse = town.held("gold")
         loot = town.carry("gold", -10**9, "VaultBox")
-        town.use("AccountBook", 1, 0, 7)
-        self.assertGreater(town.held("gold"), purse)
-        town.game.play(12)
-        for _ in range(12):
-            town.game.wait(24 * 8)  # Always just after a payday, when a withdrawal hurts nobody
+        town.use("AccountBook", 1, 1, 0, 7)
+        town.game.play(24 * 21)
+        self.assertEqual((town.branch["strikeLost"], town.branch["swordAt"]), (0, 100))
+        for _ in range(8):  # Whoever takes it out again has robbed the town after all
             town.use("AccountBook", 5, 7)
-        self.assertEqual(town.held("gold") - purse, loot)
-        self.assertEqual(town.branch["strikeLost"], 0)
+            town.game.wait(24 * 8)
+        self.assertEqual((town.held("gold") - purse, town.branch["playerClaim"]), (loot, 0))
+        self.assertGreater(town.branch["strikeLost"], 0)
         self.assertEqual(town.faults(), [])
 
     def test_sword_can_be_paid_from_the_account(self):
         """The coin goes from the strongbox to the smith. The player never carries it."""
         town = self.town.copy()
-        _, notices = town.use("OrderBook", 3, 7)
-        self.assertEqual(notices, ["Your account does not cover one."])
         town.use("AccountBook", 0, 7)
         purse, box, smith = town.held("gold"), town.held("gold", town.place("VaultBox")), town.branch["forge"]
-        _, notices = town.use("OrderBook", 3, 3, 7)
+        _, notices = town.use("OrderBook", 2, 2, 6)
         self.assertEqual(notices, ["Your account does not cover one."])
         self.assertEqual((town.held("sword"), town.held("gold"), town.branch["playerClaim"]), (10, purse, 40))
         self.assertEqual((town.held("gold", town.place("VaultBox")), town.branch["forge"]), (box - 60, smith + 60))
         self.assertEqual(town.faults(), [])
 
-    def test_order_book_lists_the_last_order_and_two_days_of_work(self):
-        self.assertEqual(Town(2).use("OrderBook", 7)[0][0][1][-3:], (5, 5, 5))  # Ordinary days before the first
+    def test_order_book_lists_two_days_of_work(self):
+        self.assertEqual(Town(2).use("OrderBook", 6)[0][0][1][-2:], (5, 5))  # Ordinary days before the first
         town = self.town.copy()
         town.game.play(3)
         town.carry("iron", -99, "ForgeBox")
-        for hours in (4, 4, 5, 24, 24, 24):
-            days = journal.days(journal.rows("\n".join(town.journal())))["town"]
-            pages, _ = town.use("OrderBook", 7)
-            self.assertEqual(list(pages[0][1][-3:]), [days[-1]["ordered"], days[-2]["made"], days[-1]["made"]])
+        for hours in (8, 24, 24, 24):
             town.game.play(hours)
+            days = journal.days(journal.rows("\n".join(town.journal())))["town"]
+            self.assertEqual(list(town.use("OrderBook", 6)[0][0][1][-2:]), [day["made"] for day in days[-2:]])
         self.assertLess(min(day["made"] for day in days), 5)
 
-    def test_order_book_shows_that_the_captain_has_run_out_of_coin(self):
-        """Such a town has no late swords and ordinary prices. Only the order gives it away."""
-        town = self.town.copy()
-        town.branch["town"], town.branch["buyer"] = town.branch["town"] + town.branch["buyer"] - 160, 160
-        town.game.play(8)
-        page = town.use("OrderBook", 7)[0][0][1]
-        self.assertEqual((page.ordered, page.late), (3, 0))
-
     def test_late_swords_are_paid_to_whoever_brings_them(self):
+        """At the captain's price of the day. The sword in the player's hand is his own."""
         town = self.town.copy()
         town.game.play(3)
         town.carry("iron", -99, "ForgeBox")  # After the noon delivery, so nothing can be made this evening
         town.carry("sword", -99, "ForgeBox")
         town.game.play(7)
-        owed = town.branch["backlog"]
-        self.assertEqual(owed, 5)
-        purse = town.held("gold")
-        pages, _ = town.use("OrderBook", 4, 5, 7)
-        self.assertEqual([page.late for _, page in pages], [5, 4, 0])
-        self.assertEqual(town.held("gold") - purse, 250)
-        self.assertEqual(town.faults(), [])
+        later = town.copy()
+        later.game.play(12)
+        for day, price in ((town, 50), (later, 62)):  # The next morning everybody asks for more
+            purse = day.held("gold")
+            day.player.EquipItem(day.game, day.item("sword"))
+            pages, _ = day.use("OrderBook", 3, 4, 6)
+            self.assertEqual([(page.late, page.reward) for _, page in pages], [(5, price), (4, price), (0, price)])
+            self.assertEqual(day.held("gold") - purse, 5 * price)
+            self.assertEqual(day.faults(), [])
+        town.carry("sword", town.held("sword") - 1, "ForgeBox")
+        town.player.EquipItem(town.game, town.item("sword"))
+        self.assertEqual(town.use("OrderBook", 4, 6)[1], ["You carry no spare iron swords."])
 
-    def test_notice_names_the_reason(self):
-        fresh = Town(1)
-        self.assertEqual(fresh.use("MineNotice", 0)[0], [("SIOpeningText", ())])
-        town = self.town.copy()
-        self.assertEqual(town.use("MineNotice", 0)[0][0][0], "SIWorkingText")
-        town.game.play(24 * 3)  # Day 8, the evening before payday at the latest
+    def test_sheet_says_only_whether_they_dig(self):
+        """Three mornings without pay change nothing on it. After ten without digging it has news for four days."""
+        self.assertEqual(Town(1).use("MineNotice", 0)[0], [("SIOpeningText", ())])
+        town, sheets = Town(24 * 8 + 14), {}
         town.carry("gold", -10**9, "VaultBox")
-        town.game.play(24)
-        name, page = town.use("MineNotice", 0)[0][0]
-        self.assertEqual(name, "SIVaultShortText")
-        self.assertEqual(page, (9, 430, 170))  # The takings of the evening arrived too late
-        self.assertEqual(town.use("AccountBook", 7)[0][0][1].days, 1)  # The clerk tries again tomorrow
-        town.game.play(21)
-        self.assertEqual(town.use("AccountBook", 7)[0][0][1].days, 0)  # That is this morning at eight
-
-    def test_smithy_names_the_cause_for_as_long_as_swords_are_late(self):
-        town = Town(24 * 8 + 14)
-        town.carry("gold", -10**9, "VaultBox")
-        late, told = 0, set()
-        for _ in range(100):
-            town.game.play(4)
-            orders, (name, page) = town.use("OrderBook", 7)[0][0][1], town.use("MineNotice", 0)[0][0]
-            if orders.late:
-                late += 1
-                told.add((name, getattr(page, "strike", 9), page.short))
-        self.assertGreater(late, 60)
-        self.assertEqual(told, {("SIVaultShortText", 9, 600), ("SIAfterText", 9, 600)})
-        self.assertEqual(name, "SIWorkingText")
-        town.game.wait(24 * 20)
+        town.game.play(11)
+        for day in range(9, 32):
+            sheets.setdefault(town.use("MineNotice", 0)[0][0][0], []).append(day)
+            town.game.play(24)
+        self.assertEqual(sheets, {"SIWorkingText": [9, 10, 11, *range(26, 32)], "SIVaultShortText": [*range(12, 22)],
+                                  "SIAfterText": [22, 23, 24, 25]})
+        self.assertGreater(town.branch["backlog"], 0)
+        town.game.wait(24 * 40)
         town.carry("iron", -99, "ForgeBox")
-        town.game.play(16)
-        town.carry("iron", -99, "ForgeBox")
-        town.game.play(8)  # Late swords again, but the old strike has nothing to do with them
-        self.assertGreater(town.use("OrderBook", 7)[0][0][1].late, 0)
+        town.game.play(24 * 3)  # Swords are dear again, but the old strike has nothing to do with it
+        self.assertGreater(town.branch["swordAt"], 100)
         self.assertEqual(town.use("MineNotice", 0)[0][0][0], "SIWorkingText")
 
-    def test_notice_tells_who_paid_the_wages(self):
+    def test_clerk_tries_again_every_morning(self):
+        """Mornings until the wages leave the box, as the account book counts them. 0 is this morning at eight."""
         town = Town(24 * 8 + 14)
         town.carry("gold", -10**9, "VaultBox")
-        town.game.play(24 * 4 + 12)
-        name, page = town.use("MineNotice", 0)[0][0]
-        self.assertEqual((name, page), ("SIAfterText", (13, 9, 600, 4, 600, 10, 4, 0)))
-
-    def test_what_is_missing_from_each_box_is_written_beside_it(self):
-        town = self.town.copy()
-        town.game.play(3)
-        coins, ingots = town.carry("gold", -100, "MineBox"), town.carry("iron", -12, "ForgeBox")
-        self.assertEqual((coins, ingots), (100, 12))
-        self.assertEqual(town.use("MineNotice", 0)[0][0][1].missing, 100)
-        self.assertEqual(town.use("OrderBook", 7)[0][0][1].missing, 12)
-        town.carry("iron", 5, "ForgeBox")
-        self.assertEqual(town.use("OrderBook", 7)[0][0][1].missing, 7)
-        self.assertEqual(town.use("AccountBook", 6, 1, 7)[0][1][1].missing, 0)
-        self.assertEqual(town.faults(), [])
+        for hours, mornings in ((0, 1), (5, 0), (8, 1), (15, 0), (9, 1)):  # At 22, 3, 11, 2 and 11 o'clock
+            town.game.play(hours)
+            self.assertEqual(town.use("AccountBook", 7)[0][0][1].days, mornings)
 
     def test_robbing_the_takings_empties_the_strongbox(self):
         """Nobody touches the strongbox. It empties because nothing is paid in any more."""
         town, loot = Town(24 + 5), []
-        while len(loot) < 16:
+        while town.use("MineNotice", 0)[0][0][0] != "SIVaultShortText":
             loot.append(town.carry("gold", -10**9, "MineBox"))
             town.game.play(24)
-            name, numbers = town.use("MineNotice", 0)[0][0]
-            if name == "SIVaultShortText":
-                break
-        self.assertEqual(name, "SIVaultShortText")
-        self.assertGreater(len(loot), 5)
-        self.assertEqual(set(loot), {170})
-        self.assertEqual(numbers.box, town.held("gold", town.place("VaultBox")))
+            self.assertLess(len(loot), 16)
+        self.assertEqual(loot, [170] * 7)
         self.assertEqual(town.use("AccountBook", 6, 1, 7)[0][1][1].missing, 0)
-        town.game.play(24 * 4)
-        self.assertEqual(town.use("MineNotice", 0)[0][0][1].missing, sum(loot))  # Here it is on record
+        # Brokk has it on record, at least what has gone since the last quiet payday
+        self.assertGreaterEqual(town.game.read(town.quest, "MissingTakings"), sum(loot[-3:]))
         self.assertEqual(town.faults(), [])
 
     def test_a_busy_branch_says_so_and_serves_again_afterwards(self):
         town = self.town.copy()
         town.branch["busy"] = True
-        self.assertEqual(town.use("AccountBook"), ([], ["The clerk is busy. Try again in a moment."]))
+        self.assertEqual(town.use("AccountBook"), ([], ["Solveig is counting. Try again in a moment."]))
         self.assertEqual(town.use("OrderBook"), ([], ["The smith is busy. Try again in a moment."]))
         self.assertEqual(town.use("MineNotice"), ([], []))
         town.branch["busy"] = False
         self.assertEqual(len(town.use("AccountBook", 7)[0]), 1)
 
     def test_a_branch_that_gets_busy_while_a_page_is_open_moves_nothing(self):
-        town = self.town.copy()
-        town.game.play(3)
-        town.carry("iron", -99, "ForgeBox")
-        town.game.play(7)  # Late swords, a smith without iron and an account, so that every button has work to do
-        town.use("AccountBook", 1, 7)
+        town = Town(24 * 8 + 14)
+        town.carry("gold", -10**9, "VaultBox")
+        town.game.play(24 * 12)  # Late swords, no iron, nobody who digs and an account, so every button has work to do
+        town.use("AccountBook", 1, 1, 7)
 
         def busy(game):
             game.instance(game.find("SIBranchQuest"), "SIBranch")["busy"] = True
 
-        for name, buttons, notice in (("OrderBook", range(6), "The smith is busy. Try again in a moment."),
-                                      ("AccountBook", range(6), "The clerk is busy. Try again in a moment.")):
+        def holdings(town):
+            return town.totals(), town.branch["playerClaim"], *(town.held(name) for name in ("gold", "iron", "sword"))
+
+        for name, buttons, leave, notice in (
+                ("OrderBook", range(5), 6, "The smith is busy. Try again in a moment."),
+                ("AccountBook", range(6), 7, "Solveig is counting. Try again in a moment.")):
             for button in buttons:
-                later = town.copy()
-                before = later.totals(), later.held("gold"), later.held("iron"), later.held("sword")
+                free, later = town.copy(), town.copy()
+                free.use(name, button, leave)
+                self.assertNotEqual(holdings(free), holdings(town), (name, button))
                 _, notices = later.use(name, (button, busy))
                 self.assertEqual(notices, [notice] * 2, (name, button))  # For the button, then for the next page
                 later.branch["busy"] = False
-                self.assertEqual((later.totals(), later.held("gold"), later.held("iron"), later.held("sword")), before)
+                self.assertEqual(holdings(later), holdings(town))
                 self.assertEqual(later.faults(), [])
 
     def test_a_lost_conversation_ends_when_the_place_loads_again(self):
         town = self.town.copy()
-        for name, script, leave in (("AccountBook", "SITeller", 7), ("OrderBook", "SIForgeBook", 7),
+        for name, script, leave in (("AccountBook", "SITeller", 7), ("OrderBook", "SIForgeBook", 6),
                                     ("MineNotice", "SINotice", 0)):
             town.game.instance(town.place(name), script).state = "Open"  # As after an error in the middle
             self.assertEqual(town.use(name), ([], []))
@@ -395,7 +361,7 @@ class VisitTests(unittest.TestCase):
         """Random customers, honest and otherwise, over about three weeks each."""
         rolls = random.Random(11)
         book = [(n,) for n in range(6)] + [(6, 1), (6, 0, 0)]
-        orders = [(n,) for n in range(6)] + [(6, 0)]
+        orders = [(n,) for n in range(5)] + [(5, 0)]
         for customer in range(25):
             town = self.town.copy()
             for _ in range(20):
@@ -406,7 +372,7 @@ class VisitTests(unittest.TestCase):
                     self.assertEqual(pages[-1][1][:2], (town.held("gold"), town.branch["playerClaim"]))
                 elif deed == 1:
                     presses = [button for _ in range(rolls.randrange(4)) for button in rolls.choice(orders)]
-                    pages, _ = town.use("OrderBook", *presses, 7)
+                    pages, _ = town.use("OrderBook", *presses, 6)
                     self.assertEqual(pages[-1][1][0], town.held("iron", town.place("ForgeBox")))
                 elif deed == 2:
                     town.carry("gold", rolls.choice((-900, -300, 200)), rolls.choice(("VaultBox", "MineBox")))

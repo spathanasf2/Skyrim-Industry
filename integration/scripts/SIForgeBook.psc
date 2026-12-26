@@ -1,15 +1,16 @@
 Scriptname SIForgeBook extends ObjectReference
-{The smith's order book. Shows iron, swords and orders, and trades with the player.}
+{The smith's order book. Shows iron, swords and orders, and trades with the player. For coin he sells swords himself,
+in his ordinary window.}
 
 SIBranch Property Branch Auto
 SINotice Property Board Auto
+{The foreman's sheet beside it.}
 MiscObject Property Iron Auto
 Weapon Property Sword Auto
 Message Property Orders Auto
 {Iron, goods missing from the crate, what the smith pays a stranger, overdue swords, what the captain gives for one,
-swords on the rack and their price from an account, then the last two days' output.
-Sell 5 ingots, sell all. Buy one on account. Deliver one overdue sword, deliver all. Ask about the mine. Leave.
-Swords for coin are in the smith's ordinary barter window.}
+swords on the rack and their price from an account, then what was made on the last two days. Sell 5 ingots, sell all.
+Buy a sword on account. Deliver one overdue sword, deliver all. The foreman's sheet. Leave.}
 
 Auto State Closed
     Event OnActivate(ObjectReference who)
@@ -75,7 +76,7 @@ String Function WhyNotOnAccount()
     If Branch.PlayerAccount < Branch.Retail()
         Return "Your account does not cover one."
     EndIf
-    Return "The branch cannot pay the smith for you now."
+    Return "The bank cannot pay the smith for you now."
 EndFunction
 
 Function Bought(Int price, String refusal)
@@ -89,7 +90,7 @@ Function Bought(Int price, String refusal)
 EndFunction
 
 Function Fill(Actor who, Int amount)
-    If who.GetItemCount(Sword) - (who.IsEquipped(Sword) as Int) < 1 ; The one in his hand stays his
+    If Branch.SpareSwords(who) < 1 ; Those in his hands are not for sale
         Debug.Notification("You carry no spare iron swords.")
         Return
     EndIf

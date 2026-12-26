@@ -1,5 +1,6 @@
 Scriptname SIAnswer extends TopicInfo Hidden
-{One script for all answers.}
+{On every answer that does something. The game finds these functions by their numbers, which talk.json names.
+The person who speaks comes with the call.}
 
 Function Fragment_0(ObjectReference akSpeakerRef)
     (GetOwningQuest() as SITalk).Account()

@@ -15,6 +15,7 @@ from fractions import Fraction
 import functools
 import inspect
 import math
+import operator
 import random
 import re
 import struct
@@ -26,6 +27,7 @@ BASIC = {"int": (int, 0), "float": (float, 0.0), "bool": (bool, False), "string"
 RESULT = {"callmethod": 2, "callparent": 1, "callstatic": 2, "propget": 2}  # Operand that takes the answer
 ACCESS = {"propget": "get", "propset": "set"}
 STATE_EVENTS = ("onbeginstate", "onendstate")  # Every engine type has an empty one
+COMPARE = {"cmp_lt": operator.lt, "cmp_lte": operator.le, "cmp_gt": operator.gt, "cmp_gte": operator.ge}
 
 
 class Fault(Exception):
@@ -181,6 +183,7 @@ class Routine:
         self.script, self.name, self.code = script, name, function.code
         self.params = [(name.lower(), kind.lower()) for name, kind in function.params]
         self.types = dict(self.params + [(name.lower(), kind.lower()) for name, kind in function.locals])
+        self.blank = {name: default(kind) for name, kind in self.types.items()}  # The registers at the beginning
         self.result, self.is_global, self.ran = function.result.lower(), function.is_global, set()
 
     def __deepcopy__(self, memo):
@@ -312,8 +315,7 @@ class Frame:
 
     def __init__(self, routine, instance, args, outside):
         self.routine, self.instance, self.outside, self.pc = routine, instance, outside, 0
-        self.values = {name: default(kind) for name, kind in routine.types.items()}
-        self.values.update(zip((name for name, _ in routine.params), args))
+        self.values = {**routine.blank, **{name: value for (name, _), value in zip(routine.params, args)}}
 
 
 class Thread:
@@ -552,7 +554,10 @@ class Machine:
 
     def pass_time(self, *extra):
         """Move time to the next moment that something waits for. extra adds such moments."""
-        delays = [self.delay(*stop) for stop in [*self.stops(), *extra]]
+        first = {}  # On each clock
+        for clock, moment in (*self.stops(), *extra):
+            first[clock] = min(moment, first.get(clock, moment))
+        delays = [self.delay(*stop) for stop in first.items()]
         if all(delay is None for delay in delays):
             raise ValueError("everything waits for something that will never happen")
         self.advance(min(delay for delay in delays if delay is not None))
@@ -651,7 +656,7 @@ class Machine:
 
     def _value(self, frame, op, args):
         """The result of an instruction that names its destination first."""
-        a, b = ([self._load(frame, arg) for arg in args[1:]] + [None])[:2]
+        a, b = self._load(frame, args[1]), self._load(frame, args[2]) if len(args) > 2 else None
         if op == "assign":
             return a
         if op == "cast":
@@ -663,9 +668,8 @@ class Machine:
             return not truth(a)
         if op == "cmp_eq":
             return same(a, b)
-        if op.startswith("cmp"):
-            gap = order(a, b)
-            return {"cmp_lt": gap < 0, "cmp_lte": gap <= 0, "cmp_gt": gap > 0, "cmp_gte": gap >= 0}[op]
+        if op in COMPARE:
+            return COMPARE[op](order(a, b), 0)
         if op == "strcat":
             if type(a) is not str or type(b) is not str:
                 raise ValueError(f"cannot join {a!r} and {b!r}")

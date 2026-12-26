@@ -8,7 +8,7 @@ The stories (days, errand, heist, takeover, removed) live in modules of their ow
 Each test is one start of the game. The first two save on the way and then let the player die. Skyrim
 loads that save by itself, and the test goes on in there. session.py starts and closes the game
 and puts every setting back. Ordinary saves are never opened. Logs and pictures stay in
-.local/sessions.
+.local/sessions. --judge reads one of these folders once more, without starting the game.
 """
 
 import argparse
@@ -19,27 +19,13 @@ from pathlib import Path
 import sys
 import threading
 
-from integration import branch_plugin, journal, probe, session, test_plugins, tour
-from integration.build_counter import installed_game
+from integration import journal, probe, session, test_plugins, tour
 from integration.compile import build_scripts
 
 
 BUILD = Path(__file__).resolve().parents[1] / "build" / "live"
 START = "WhiterunBreezehome"  # A small stock house without people. The scripts leave it at once.
 FEW = 6  # Differences of one branch that are printed
-
-
-def judge_tour(log):
-    lines, failures = probe.report(tour.met(json.loads(branch_plugin.SITE.read_text(encoding="utf-8")), log), {})
-    print("\n".join(lines))
-    return failures
-
-
-def judge_probe(log):
-    """Print every answer. Returns the number of assumptions that failed."""
-    lines, failures = probe.judge(log)
-    print("\n".join(lines))
-    return failures
 
 
 def judge_battery(log):
@@ -70,16 +56,6 @@ def judge_battery(log):
     return failures + (second is None)
 
 
-def tour_files(scripts, read="AccountBook"):
-    """The mod, its optional plugin and the one that visits it. read is the page to open at the end."""
-    from integration import assembly  # Imports rehearse.py, which imports this module
-
-    site, data = json.loads(branch_plugin.SITE.read_text(encoding="utf-8")), installed_game() / "Data"
-    found, mod = branch_plugin.stock(data, site), assembly.build(data, scripts, pictures=True)
-    return {**mod, **branch_plugin.heavy_coin(found["Gold"]),
-            **test_plugins.tour(scripts, site, mod[branch_plugin.NAME], read)}
-
-
 @dataclass
 class Test:
     files: object  # makes the plugin files from the compiled scripts
@@ -93,16 +69,16 @@ class Test:
     ini: dict = field(default_factory=dict)  # More settings for SkyrimCustom.ini: section -> {key: value}
     during: object = None  # Runs beside the real game: during(folder of its saves, event that is set at the end)
     simulated: dict = field(default_factory=dict)  # Options for the simulated game in rehearse.py
+    prepare: object = None  # Adds to it what this test needs: prepare(rehearse.World), before the first script runs
     answers: tuple = ()  # The buttons that somebody presses there
 
 
 TESTS = {
     "probe": Test(test_plugins.probe, test_plugins.PROBE_SCRIPTS, ("SIProbe.esp",), "SIProbe",
-                  "probe,done", judge_probe),
+                  "probe,done", probe.judge),
     "battery": Test(test_plugins.battery, test_plugins.BATTERY_SCRIPTS, ("SIBattery.esp",), "SkyrimIndustry",
                     "battery,finished", judge_battery),
-    "tour": Test(tour_files, test_plugins.TOUR_SCRIPTS, (branch_plugin.NAME, branch_plugin.HEAVY_COIN, "SITour.esp"),
-                 "SITour", "tour,done", judge_tour, 900)}
+    "tour": Test(tour.files, tour.SCRIPTS, tour.PLUGINS, "SITour", "tour,done", tour.judge, 900, answers=(7,))}
 STORIES = ("days", "errand", "heist", "takeover", "removed")  # Each is the TEST of integration/session_<name>.py
 
 
@@ -152,16 +128,29 @@ def play(name, run=session.run, make=files, **choices):
     return int(not passed)
 
 
+def judge_again(name, folder):
+    """Judge what an earlier session wrote, for example after a correction to the judge. Returns 0 if all of it held."""
+    result = Path(folder) / "result.json"
+    if not result.is_file():
+        raise ValueError(f"{folder} is not the folder of a session")
+    failures = find(name).judge("\n".join(json.loads(result.read_text(encoding="utf-8"))["lines"]))
+    print(f"{failures} checks failed." if failures else "Every check held.")
+    return int(bool(failures))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("test", choices=(*TESTS, *STORIES))
     parser.add_argument("--build", action="store_true", help="only compile and build, without starting the game")
-    parser.add_argument("--read", choices=test_plugins.PAGES, help="the page that the tour opens at the end")
+    parser.add_argument("--judge", type=Path, metavar="FOLDER", help="only judge what an earlier session wrote")
+    parser.add_argument("--read", choices=tour.PAGES, help="the page that the tour opens at the end")
     args = parser.parse_args()
     if args.read and args.test != "tour":
         parser.error("only the tour opens a page")
     choices = {"read": args.read} if args.read else {}
     try:
+        if args.judge:
+            return judge_again(args.test, args.judge)
         if args.build:
             made = files(find(args.test), **choices)
             print("\n".join(f"{len(data):7} {path}" for path, data in sorted(made.items())))

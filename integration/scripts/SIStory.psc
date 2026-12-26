@@ -1,7 +1,7 @@
 Scriptname SIStory extends Quest
-{First contact and the errand "Payday". Gives the stock courier one letter, does what a visitor
-agrees with the clerk and the foreman, and keeps the journal. The town never asks this script for
-anything. What happens follows from the coin alone.}
+{The letter and the errand "Payday". Gives the stock courier one letter, does what a visitor agrees with the
+clerk and the foreman, and keeps the journal. The town never asks this script for anything. What happens
+follows from the coin alone.}
 
 SIBranch Property Branch Auto
 Quest Property Courier Auto
@@ -10,11 +10,12 @@ Book Property Letter Auto
 
 Int Property Visit = 5 AutoReadOnly Hidden
 Int Property Errand = 10 AutoReadOnly Hidden
-{Numbers of the two objectives.}
+{The numbers of both objectives.}
 
 Bool posted = False
 Bool visited = False
-Bool shown = False
+Bool withdrawn = False ; The letter has been taken back from the courier
+Bool shown = False ; The errand is in the journal and not over
 
 ; Can arrive twice.
 Event OnInit()
@@ -31,7 +32,7 @@ Function Read()
     EndIf
 EndFunction
 
-; Somebody talks to the clerk. He needs no letter any more.
+; Somebody is in the bank. He needs no letter any more, and one of the old families has just been there too.
 Function Welcome()
     If !visited
         visited = True
@@ -40,22 +41,24 @@ Function Welcome()
         EndIf
     EndIf
     WICourierScript service = Courier as WICourierScript
-    If service.pCourierContainer.GetItemCount(Letter) > 0
+    If service.pCourierContainer.GetItemCount(Letter) > 0 && !withdrawn
+        withdrawn = True ; At once. Three people ask at the same moment when somebody comes in
         service.pCourierContainer.RemoveItem(Letter, 1, True)
         service.decrementItemCount()
     EndIf
     Branch.FirstVisit()
 EndFunction
 
-; The clerk hands over the next wages.
-Function Carry()
+; The clerk hands over the next wages. False if the books are in use.
+Bool Function Carry()
     Welcome()
-    Branch.Entrust(Game.GetPlayer())
+    Int got = Branch.Entrust(Game.GetPlayer())
     Follow()
+    Return got >= 0
 EndFunction
 
-; The foreman takes coin for the next wages. Returns -1 if he is busy, 0 if the player carries too
-; little, 1 if that makes a part of the wages, 2 if it makes all of them and 3 if the clerk's fee is due too.
+; The foreman takes coin for the next wages. Returns -1 if the books are in use, 0 if the player carries too little,
+; 1 if that makes a part of the wages, 2 if it makes all of them and 3 if the clerk's fee is due too.
 Int Function Hand(Int amount)
     Actor player = Game.GetPlayer()
     If player.GetItemCount(Branch.Gold) < amount
@@ -83,7 +86,7 @@ Function Follow()
     If Branch.WagesOnTheRoad > 0
         If !shown
             shown = True
-            SetObjectiveFailed(Errand, False)
+            SetObjectiveFailed(Errand, False) ; It may be over since an earlier payday
             SetObjectiveCompleted(Errand, False)
             SetObjectiveDisplayed(Errand, True, True)
         EndIf
@@ -94,7 +97,7 @@ Function Follow()
             SetObjectiveFailed(Errand)
         ElseIf Branch.WagesLacking == 0
             SetObjectiveCompleted(Errand)
-        Else ; Brought back to the counter
+        Else ; Brought back to the counter, or paid for out of the account
             SetObjectiveDisplayed(Errand, False)
         EndIf
     EndIf

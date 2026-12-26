@@ -9,7 +9,7 @@ Event OnInit()
 EndEvent
 
 Event OnItemRemoved(Form item, Int count, ObjectReference ref, ObjectReference target)
-    If !target && !ref
+    If item == Gold && !target && !ref
         (GetOwningQuest() as SIWatch).Paid(count)
     EndIf
 EndEvent

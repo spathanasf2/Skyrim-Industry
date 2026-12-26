@@ -6,19 +6,21 @@ import math
 from pathlib import Path
 from struct import pack
 import tempfile
+from types import FunctionType, MethodType, ModuleType
 import unittest
 from unittest.mock import patch
 
 from counter_plugin import _field as field, _z as z
 from integration import esp, people, rehearse, talk
 from integration.branch_plugin import NAME, Builder
-from integration.fake_forms import Cell, FormList, Keyword, MiscObject, ObjectReference, Weapon
-from integration.fake_people import REACH, SPEEDS, Actor, Faction
+from integration.fake_forms import Cell, FormList, Keyword, MiscObject, ObjectReference, Weapon, WICourierScript
+from integration.fake_game import Shared
+from integration.fake_people import CLASSES, REACH, SPEEDS, Actor, Faction
 from integration.fake_talk import speak_to
 from integration.pex import Property, Variable
-from integration.vm import Fault
+from integration.vm import Fault, Instance, Machine, Thing, Thread
 from records import DELETED, iter_records
-from tests.test_integration_esp import u32
+from tests.test_integration_esp import needed, u32
 from tests.test_integration_people import donor, habit
 from tests.test_integration_vm import function, script
 from tests.test_map_sources import group, plugin as master_file, record
@@ -30,7 +32,7 @@ FACE, SMITH, BREAD, AXE, LOOT, MARK = 0x820, 0x826, 0x827, 0x828, 0x829, 0x82A
 HILLS, OPEN, SQUARE, WALLS, STREETS, MILL, CAVE = 0x830, 0x831, 0x832, 0x840, 0x841, 0x842, 0x843
 SACK, MILL_OUT, MILL_IN, GATE_OUT, GATE_IN, TREE, ANVIL, SMITHY, SECRET_IN, SECRET_OUT, WELL = range(0x850, 0x85B)
 SLEEP, SPARE, LOITER, SUNDAY, MARCH, THIRD, NOWHERE, RAIN, WIND, YES, NO, STORY = range(0x860, 0x86C)
-HABITS, BAKERY = 0x906, 0xA02
+HABITS, BAKERY, COURIER = 0x906, 0xA02, 0x039F82
 
 
 def one(kind, number, *fields, flags=0):
@@ -63,16 +65,16 @@ def land(number, name, *cells, fields=()):
 OUTSIDE = dict(flags=LASTING, fields=((b"DATA", b"\2\0"), (b"XCLC", bytes(12))))
 
 
-def skyrim(sleep=0):
+def skyrim(sleep=0, mark=0):
     """The bytes of a small Skyrim.esm. The mill lies outside the walls, and a well stands in a square of the map.
-    sleep are the flags of a stock package."""
+    sleep are the flags of a stock package, and mark those of what everything there is made of."""
     groups = {
         b"KYWD": one(b"KYWD", TOOL), b"FACT": one(b"FACT", GUILD) + one(b"FACT", HOLD),
         b"GLOB": one(b"GLOB", RAIN, (b"FNAM", b"s"), (b"FLTV", bytes(4))) + one(
             b"GLOB", WIND, (b"FNAM", b"s"), (b"FLTV", pack("<f", 3))) + one(
             b"GLOB", 0x38, (b"FNAM", b"f"), (b"FLTV", pack("<f", 23))),
         b"MISC": one(b"MISC", 0xF, (b"DATA", pack("<If", 1, 0))) + one(b"MISC", BREAD, (b"DATA", pack("<If", 3, .5))),
-        b"WEAP": one(b"WEAP", AXE, (b"DATA", pack("<IfH", 25, 9, 7))), b"STAT": one(b"STAT", MARK),
+        b"WEAP": one(b"WEAP", AXE, (b"DATA", pack("<IfH", 25, 9, 7))), b"STAT": one(b"STAT", MARK, flags=mark),
         b"LVLI": one(b"LVLI", LOOT), b"VTYP": one(b"VTYP", VOICE) + one(b"VTYP", ROUGH),
         b"NPC_": one(b"NPC_", FACE, *donor("Miller", job=CLASS)) + one(
             b"NPC_", SMITH, (b"EDID", z("Smith")), (b"VMAD", pack("<hhHH4sBH", 5, 2, 1, 4, b"Town", 0, 0)),
@@ -92,7 +94,7 @@ def skyrim(sleep=0):
                 minute=30, values=[(1, "Bool", b"\1"), (0, "Location", pack("<iIi", 3, 0, 900))]))
         + one(b"PACK", 0x016FAA, (b"PKDT", pack("<IB7x", 0, 19)), (b"PSDT", bytes(12)), (b"PKCU", u32(0, 0, 3))),
         b"FLST": one(b"FLST", HABITS, (b"LNAM", u32(LOITER)), (b"LNAM", u32(SPARE))),
-        b"QUST": one(b"QUST", STORY, (b"DNAM", bytes(12))),
+        b"QUST": one(b"QUST", STORY, (b"DNAM", bytes(12))) + one(b"QUST", COURIER, (b"DNAM", bytes(12))),
         b"CELL": cell(MILL, thing(SACK, (300, 0, 0)), door(MILL_IN, (0, -10, 0), MILL_OUT, (5000, -90, 0)),
                       fields=((b"DATA", b"\x21\0"), (b"XOWN", u32(GUILD))))
         + cell(CAVE, door(SECRET_IN, (0, 0, 0), SECRET_OUT, (0, 0, 0))),
@@ -177,9 +179,28 @@ SCRIPTS = {row.name: row for row in (
            function("Function Fragment_1(Actor who)", note("arrives")), parent="Package"),
     script("SIAnswer", function("Function Fragment_0(ObjectReference who)", note("answered")), parent="TopicInfo"),
     script("SIKeeper", function("Function OnLoad()", note("near")), parent="ReferenceAlias"),
+    script("SIErrand", function("Function Post()", """
+               cast service ::Courier_var
+               callmethod AddItemToContainer service ::NoneVar ::Letter_var 1""", "WICourierScript service"),
+           function("Function Read()", "callmethod SetObjectiveDisplayed self ::NoneVar 5 true false"),
+           fields=[Variable("::Courier_var", "Quest"), Variable("::Letter_var", "Book")],
+           properties=[Property("Courier", "Quest", "::Courier_var"), Property("Letter", "Book", "::Letter_var")]),
+    script("SINote", function("Function OnRead()", "callmethod Read ::Errand_var ::NoneVar"), parent="ObjectReference",
+           fields=[Variable("::Errand_var", "SIErrand")], properties=[Property("Errand", "SIErrand", "::Errand_var")]),
     script("SIHands", function("Function OnLoad()", note("in sight")), parent="Actor",
            fields=[Variable(f"::{name}_var", kind) for name, kind in HANDS.items()],
            properties=[Property(name, kind, f"::{name}_var") for name, kind in HANDS.items()]))}
+
+
+def errand(builder):
+    """A letter that its quest sends by the stock courier. Whoever reads it finds a line in his journal."""
+    plugin = builder.plugin
+    letter = plugin.add(b"BOOK", 0xA70, "SILetter", needed(b"BOOK", (b"FULL", z("Letter"))), [
+        esp.Script("SINote", {"Errand": plugin.own(0xA71)})])
+    plugin.add(b"QUST", 0xA71, "SIErrand", [
+        (b"DNAM", pack("<HBBII", esp.START, 0, 0, 0, 6)), (b"NEXT", b""),
+        *((b"QOBJ", pack("<H", number)) for number in (5, 10))], [
+        esp.Script("SIErrand", {"Courier": builder.raw(f"{COURIER:06X}"), "Letter": letter})])
 
 
 class Hamlet(unittest.TestCase):
@@ -191,9 +212,9 @@ class Hamlet(unittest.TestCase):
         self.path = Path(folder.name) / "Skyrim.esm"
         self.path.write_bytes(skyrim())
 
-    def plugin(self, change=lambda crew, words: None, lock=0xA50):
-        """The finished plugin, after a change to copies of both plans. lock is the door that has one. Its recordings
-        are in self.sounds."""
+    def plugin(self, change=lambda crew, words: None, lock=0xA50, also=lambda builder: None):
+        """The finished plugin, after a change to copies of both plans. lock is the door that has one, and also adds
+        something else. Its recordings are in self.sounds."""
         crew, words = json.loads(json.dumps([CREW, WORDS]))
         change(crew, words)
         found = {row.key[-6:]: row for row in iter_records([self.path], {b"NPC_", b"CELL", b"WRLD", b"ACHR"})}
@@ -212,12 +233,14 @@ class Hamlet(unittest.TestCase):
             builder.plugin.place(cell, number, wood, at, persistent=True, extra=[
                 esp.teleport(there, arrival), *([esp.lock(25)] if number == lock else [])])
         builder.plugin.place(room, 0xA53, builder.raw("00082A"), (0, 0, 0), flags=esp.DISABLED_FLAG)
+        also(builder)
         self.sounds = parts[1].recordings
         return builder.plugin.data()
 
-    def world(self, change=lambda crew, words: None, mapped=True, known=True, lock=0xA50, **options):
+    def world(self, change=lambda crew, words: None, mapped=True, known=True, lock=0xA50, also=lambda builder: None,
+              **options):
         """The game of the plugin. mapped puts a walk map into the bakery."""
-        contents = esp.load(self.plugin(change, lock))
+        contents = esp.load(self.plugin(change, lock, also))
         if mapped:
             room = next(row for row in contents.records if row.first(b"EDID") == z("SIBakery"))
             for part in self.inside(contents.groups, room.id):
@@ -317,6 +340,45 @@ class ReadingTests(Hamlet):
             self.assertEqual(hands["Places"], [self.game.find(f"REFR 000A1{n}") for n in (0, 1)])
             self.assertIs(type(self.game.find("SIFetch").place[1]), Cell)
             self.assertIs(type(self.stock(SMITHY)), Actor if known else ObjectReference)
+
+    def test_a_list_of_a_script_can_have_empty_places(self):
+        def change(crew, words):
+            crew["people"][0]["scripts"]["SIHands"]["Places"] = ["000000", "Oven", "000000", "Bench"]
+        game = self.world(change)
+        oven, bench = (game.find(f"REFR 000A1{n}") for n in (0, 1))
+        self.assertEqual(game.person("Orla").scripts["sihands"]["Places"], [None, oven, None, bench])
+        self.assertNotIn(("skyrim.esm", 0), self.forms)
+
+    def test_markers_can_be_moved_and_other_statics_cannot(self):
+        for flags in (0, rehearse.MARKER):
+            self.path.write_bytes(skyrim(mark=flags))
+            game = self.world(also=lambda builder: builder.plugin.place(
+                builder.raw("Bakery"), 0xA54, builder.plugin.add(
+                    b"STAT", 0xA04, "SIStone", needed(b"STAT", (b"OBND", bytes(12))), flags=flags), (0, 0, 0)))
+            for name in ("REFR 000A10", "REFR 000A54"):  # Made of a stock form and of one of our own
+                self.assertEqual(game.find(name).base.fixed, not flags)
+        kinds = b"FURN", b"FLOR", b"TREE", b"SCOL", b"ACTI"  # The seat of a beggar has the flag and stays all the same
+        self.assertEqual([rehearse._fixed(kind, rehearse.MARKER) for kind in kinds], [True, True, True, True, False])
+
+    def test_a_letter_comes_by_courier_and_its_script_hears_that_somebody_reads_it(self):
+        def alone(crew, words):
+            words.clear()
+            crew["packages"].clear()
+            crew["people"].clear()
+
+        for change in (lambda crew, words: None, alone):  # Skyrim.esm stays closed for the second one
+            game = self.world(change, also=errand)
+            quest, letter, copy = (game.find(name) for name in ("SIErrand", "SILetter", "SILetter in hand"))
+            courier = self.stock(COURIER)
+            self.assertEqual((type(courier), quest.objectives, letter.scripts), (WICourierScript, {5, 10}, {}))
+            self.assertEqual((copy.base, copy.id >> 24), (letter, 0xFF))  # The game makes it when somebody opens it
+            game.call(quest, "Post")
+            self.assertEqual(courier.box.items, {letter: 1})
+            courier.GiveItemsToPlayer(game)
+            self.assertEqual((game.player.items, quest.goals), ({letter: 1}, {}))
+            game.tell(copy, "OnRead")
+            game.settle()
+            self.assertEqual(quest.goals, {5: "shown"})
 
     def test_skyrim_esm_stays_closed_if_nobody_lives_or_speaks_in_the_plugins(self):
         plugin = esp.Plugin("One.esp")
@@ -476,8 +538,11 @@ class DayTests(Hamlet):
         self.assertEqual(self.game.notices, ["near"])
 
     def test_options_reach_the_game(self):
-        self.world(unseen=0, frame=Fraction(1, 50))
-        self.assertEqual((self.game.unseen, self.game.frame), (0, Fraction(1, 50)))
+        class Bell(Keyword):
+            """An engine type that only this test knows."""
+
+        self.world(unseen=0, frame=Fraction(1, 50), classes=(*CLASSES, Bell))
+        self.assertEqual((self.game.unseen, self.game.frame, self.game.kinds["bell"]), (0, Fraction(1, 50), Bell))
 
 
 class WordTests(Hamlet):
@@ -561,8 +626,49 @@ class WordTests(Hamlet):
                                                            if name != "SIAnswer"}, self.path)
 
 
+def reached(start):
+    """Everything that a game holds, by its id. This follows functions too, which a save does not copy."""
+    found, todo = {}, [start]
+    while todo:
+        item = todo.pop()
+        if id(item) in found or isinstance(item, (str, bytes, int, float, Fraction, type, ModuleType, Shared)):
+            continue
+        found[id(item)] = item
+        if isinstance(item, dict):
+            todo += [*item, *item.values()]
+        elif isinstance(item, (list, tuple, set)):
+            todo += item
+        elif isinstance(item, FunctionType):
+            todo += [*(cell.cell_contents for cell in item.__closure__ or ()), *(item.__defaults__ or ())]
+        elif isinstance(item, MethodType):
+            todo += [item.__self__, item.__func__]
+        todo += getattr(item, "__dict__", {}).values()
+    return found
+
+
 class DisturbedTests(Hamlet):
     """A save in the middle of everything goes on from there."""
+
+    def test_a_save_has_nothing_in_common_with_its_game(self):
+        """A function that the game keeps, such as a lambda, would lead back to the old one after loading."""
+        def common(game):
+            old, new = reached(game), reached(game.save())
+            return {type(old[key]).__name__ for key in old.keys() & new.keys() if isinstance(
+                old[key], (Thing, Machine, Thread, Instance))}
+
+        game = self.world(also=errand, frame=Fraction(1, 50))
+        orla, quest = game.person("Orla"), game.find("SIErrand")
+        game.call(quest, "Post")
+        self.stock(COURIER).GiveItemsToPlayer(game)
+        game.player.arrive(game, orla.cell, orla.position)
+        speak_to(game, orla).pick("Do you have bread?")
+        quest.RegisterForSingleUpdate(game, 5)
+        game.call(quest, "Read")
+        game.step(game.start(quest, "Read"))  # And once more, but not to its end
+        self.assertTrue(game.threads and game.timers and game.talk and quest.goals)
+        self.assertEqual(common(game), set())
+        orla.watches = lambda: game.player.cell is orla.cell
+        self.assertLessEqual({"FakeGame", "Actor"}, common(game))
 
     def test_the_whole_hamlet_goes_on_in_a_loaded_save(self):
         self.world()

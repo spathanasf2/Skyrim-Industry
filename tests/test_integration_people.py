@@ -1,15 +1,18 @@
 """People and their packages, from an invented plan and an invented Skyrim.esm, so that the tests run anywhere."""
 
+from itertools import product
 import json
 import math
+import mmap
 from pathlib import Path
 import struct
 from struct import pack
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from counter_plugin import _field as field, _z as z
-from integration import branch_plugin, esp, people
+from integration import assembly, branch_plugin, esp, people
 from integration.branch_plugin import BORROWED, IDS, Builder
 from integration.esp import Form
 from records import DELETED, iter_records
@@ -639,6 +642,317 @@ class MistakeTests(Village):
             crew.add()
 
 
+# Somebody whom scripts tell what to do: Variable06 (73) by day and Variable07 (74) in the evening. His bedroll follows
+# the first stop, so it goes when that one is switched off
+CREW = {
+    "things": [{"name": "Bedroll", "id": "C70", "form": "000813", "cell": "Hills", "at": [7, 0, 1], "turn": [0, 0.1, 3],
+                "owner": "SIDigger", "follows": "StopOne"}],
+    "packages": [
+        {"name": "SIPackAway", "id": "C40", "template": "Travel", "when": [["GetActorValue", 73, "==", 3]],
+         "values": {"place": ["in_cell", "Mill"]}},
+        {"name": "SIPackSupper", "id": "C41", "template": "Eat", "start": 18, "hours": 5, "speed": "fast walk",
+         "when": [["GetActorValue", 74, "==", 1]], "values": {"place": ["near", "Oven", 300], "unlock": 0}},
+        {"name": "SIPackBed", "id": "C42", "template": "Sleep", "start": 23, "hours": 6, "flags": ["unarmed"],
+         "values": {"place": ["near_start", 500], "lock": 0, "warn": 0}},
+        {"name": "SIPackDig", "id": "C43", "template": "SandboxWorking", "start": 8, "hours": 10,
+         "when": [["GetActorValue", 73, "==", 0]], "values": {"place": ["near_link", 130]}},
+        {"name": "SIPackHunt", "id": "C44", "template": "Patrol", "start": 6, "hours": 2, "speed": "walk",
+         "flags": ["drawn"], "when": [["GetActorValue", 73, "==", 2]], "values": {"from": ["the_link", "000814"]}},
+        {"name": "SIPackSell", "id": "C45", "template": "Travel", "start": 8, "hours": 4,
+         "when": [["GetActorValue", 73, "==", 2], ["GetItemCount", "000812", ">=", 1]],
+         "values": {"place": ["near", "Oven", 120]}},
+        {"name": "SIPackBeg", "id": "C46", "template": "SitTarget", "start": 9, "hours": 10,
+         "when": [["GetActorValue", 73, ">=", 2]], "values": {"seat": ["the", "StopTwo"]}},
+        {"name": "SIPackCamp", "id": "C47", "template": "Sandbox", "values": {"place": ["near_start", 350]}}],
+    "people": [
+        {"name": "SIDigger", "id": "C03", "called": "Ivo", "face": "000820", "job": "000803", "outfit": "000804",
+         "crime": "000805", "factions": [],
+         "packages": ["SIPackAway", "SIPackSupper", "SIPackBed", "SIPackDig", "SIPackHunt", "SIPackSell", "SIPackBeg",
+                      "SIPackCamp"],
+         "placed": {"name": "Ivo", "id": "C83", "cell": "Hills", "at": [0, 0, 0], "heading": 0,
+                    "links": [["StopOne"], ["StopTwo", "000814"]]}}]}
+
+
+def with_crew(change=lambda plan: None):
+    """A change to a plan that adds the crew and then does something else."""
+    def both(plan):
+        for key, rows in json.loads(json.dumps(CREW)).items():
+            plan.setdefault(key, []).extend(rows)
+        change(plan)
+    return both
+
+
+class CrewTests(Village):
+    """Days that depend on what a script has told somebody and on what he carries."""
+
+    def refuse(self, name, reason, change):
+        with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
+            self.build(with_crew(change))
+
+    def test_meals_beds_and_seats_are_what_the_plan_says(self):
+        self.build(with_crew())
+        for number, flags, speed, base, places in (
+                (0xC41, 0x2000, 3, 0x019714, [(0, 0x01000C60, 300), (2, 15, 0), (2, 27, 0)]),
+                (0xC42, 0x200000, 2, 0x019717, [(3, 0, 500), (2, 26, 0)]),
+                (0xC44, 0x802000, 0, 0x017723, [(3, KEYWORD, 0)]), (0xC46, 0, 2, 0x0A9277, [(0, 0x01000C63, 0)])):
+            package = self.found[number]
+            self.assertEqual(struct.unpack_from("<IBBB", package.first(b"PKDT")), (flags, 18, 0, speed))
+            self.assertEqual(package.first(b"PKCU")[4:8], u32(base))
+            self.assertEqual([struct.unpack("<iIi", data) for tag, data in package.fields
+                              if tag in (b"PLDT", b"PTDA")], places)
+        self.build(with_crew(self.values("SIPackBed", beds=["the", "Oven"])))  # This bed and no other
+        self.assertEqual([data for tag, data in self.found[0xC42].fields if tag == b"PTDA"], [u32(0, 0x01000C60, 0)])
+
+    def test_a_thing_belongs_to_somebody_and_comes_and_goes_with_a_marker(self):
+        self.build(with_crew())
+        bed = self.found[0xC70]
+        self.assertEqual((bed.kind, bed.flags, dict(bed.groups)[esp.CELL]), (b"REFR", LASTING, OPEN))
+        self.assertEqual(bed.fields, [
+            (b"NAME", u32(STOOL)), (b"XOWN", u32(0x01000C03)), (b"XESP", u32(0x01000C62, 0)),
+            (b"DATA", pack("<6f", 7, 0, 1, 0, 0.1, 3))])
+        self.refuse("a bedroll without its mark", "Bedroll: nothing is called Stop", edit("Bedroll", follows="Stop"))
+        self.refuse("a mark that comes and goes", "has to be persistent", edit("Bedroll", follows="Crate"))
+        self.refuse("a bedroll of a room", "wrong sort of record", edit("Bedroll", owner="000832"))
+        self.refuse("a bedroll of nobody", "Bedroll: missing a required argument: 'owner'", edit("Bedroll", "owner"))
+
+    def test_every_hour_is_full_whatever_a_script_has_told_somebody(self):
+        def camp(*asks):
+            return edit("SIPackCamp", when=[list(ask) for ask in asks])
+
+        told = "no package at 5:00 while Variable06 is {} and Variable07 is {} and there are {} of 00000812"
+        for name, reason, change in (
+                ("nothing to do in the morning", told.format(0, 0, 0),
+                 lambda plan: find(plan, "SIDigger")["packages"].remove("SIPackCamp")),
+                ("nothing to do with an old gift", told.format(4, 0, 0), camp(("GetActorValue", 73, "<", 4))),
+                ("nothing to do before supper", told.format(0, 1, 0), camp(("GetActorValue", 74, "==", 0))),
+                ("nothing to do without a tool", told.format(0, 0, 0), camp(("GetItemCount", "000812", ">=", 1))),
+                ("nothing to do with a tool", told.format(0, 0, 1), camp(("GetItemCount", "000812", "<", 1))),
+                ("nothing to do with many tools", told.format(0, 0, 9), camp(("GetItemCount", "000812", "<", 9))),
+                ("what somebody else has", "no package at 5:00", camp(("GetItemCount", "000812", ">=", 0, "Player"))),
+                ("a value that no script of ours sets", "no package at 5:00", camp(("GetActorValue", 75, "==", 0)))):
+            self.refuse(name, reason, change)
+
+    def test_every_package_has_its_turn_in_one_of_these_states(self):
+        never = "SIDigger never comes to 01000C{}, because"
+        for name, reason, change in (
+                ("digs without wages", never.format("45"), edit("SIPackDig", when=[])),
+                ("never digs", never.format("43"), edit("SIPackDig", when=[["GetActorValue", 73, "==", 7]])),
+                ("away comes after the camp", never.format("40"),
+                 lambda plan: find(plan, "SIDigger")["packages"].sort(key=lambda name: name == "SIPackAway")),
+                ("never has supper", never.format("41"), edit("SIPackSupper", when=[["GetActorValue", 74, ">", 1]])),
+                ("a hunter without a round", never.format("44"), edit("Ivo", links=[["StopOne"]])),
+                ("a round without its keyword", never.format("44"), edit("Ivo", links=[["StopOne"], ["StopTwo"]]))):
+            self.refuse(name, reason, change)
+
+    @staticmethod
+    def values(package, *without, **changes):
+        """A change to what a package hands over to its template."""
+        def change(plan):
+            given = find(plan, package)["values"]
+            given.update(changes)
+            for key in without:
+                del given[key]
+        return change
+
+    def test_mistakes_in_a_day(self):
+        values, doors = self.values, "SIDigger would lock or unlock doors with 01000C{}"
+        for name, reason, change in (
+                ("a meal that unlocks doors", doors.format("41"), values("SIPackSupper", "unlock")),
+                ("a bed that locks them", doors.format("42"), values("SIPackBed", "lock")),
+                ("a value that the template lacks", "has no value called sleep", values("SIPackBeg", sleep=0)),
+                ("half a loaf", "pieces needs a whole number, not 0.5", values("SIPackSupper", pieces=0.5)),
+                ("a bed that is a word", "beds needs the number of a kind, or", values("SIPackBed", beds="soft")),
+                ("what the game finds", "bed needs nothing from us, not 3", values("SIPackBed", bed=3)),
+                ("a seat in the air", "seat needs one of the, the_link with", values("SIPackBeg", "seat")),
+                ("a package of 25 hours", "a package runs all day, or", edit("SIPackHunt", hours=25)),
+                ("a flag that nobody knows", "SIPackBed: there is no flag asleep", edit("SIPackBed", flags=["asleep"])),
+                ("somebody who starts on the moon", "SIDigger: Ivo: nothing is called moon", edit("Ivo", cell="moon")),
+                ("two things with one number", "is already used", edit("Bedroll", id="C62")),
+                ("food that is a weapon", "00BEEF is a WEAP in the installed game",
+                 lambda plan: plan.update(food=["000812", "00BEEF"]))):
+            self.refuse(name, reason, change)
+        self.build(with_crew(lambda plan: plan.update(food=["000812"], where={"SIPackCamp": ["berth", 700]})))
+
+    def test_whoever_works_in_the_bank_stays_near_a_mark_there(self):
+        """The bank will move into another house. The start of a person cannot follow it, and marks can."""
+        def by_the_oven(plan):
+            watch(plan)
+            find(plan, "SIPackWatch")["values"].update(place=["near", "Oven", 100])
+
+        reason = "{} works in the bank and stays near the start with {}. Name a mark there"
+        watch = edit("SIDreamer", packages=["SIPackWatch"])
+        self.refuse("one of ours", reason.format("SIDreamer", "01000C33"), watch)
+        near_start = {**GAME, SLEEP: (b"PACK", habit("Sleep", values=[(0, "Location", pack("<iIi", 3, 0, 5))]), 0)}
+        with self.assertRaisesRegex(ValueError, reason.format("SIDreamer", "00000850")):
+            self.build(stock=near_start)
+        with self.assertRaisesRegex(ValueError, reason.format("SIGuard", "00000850")):  # Somebody without a name
+            self.build(by_the_oven, near_start, self.guard(people.RESPAWNS, SLEEP, cell="SIWhiterunBranch"))
+        # Whom to watch from there and how far to follow him has nothing to do with it. Elsewhere anybody may do so
+        self.build(by_the_oven, near_start)
+        self.build(edit("SIBaker", packages=["SIPackWatch"]))
+
+    @staticmethod
+    def guard(flags, *packages, cell=None):
+        """Adds somebody who borrows everything but his days, and who can stand in a cell."""
+        def add(builder):
+            who = builder.plugin.add(b"NPC_", 0xC05, "SIGuard", needed(
+                b"NPC_", (b"ACBS", pack("<I20x", flags)), (b"TPLT", u32(CROWD)), (b"RNAM", u32(RACE)),
+                *((b"PKID", u32(package)) for package in packages), (b"CNAM", u32(CLASS))))
+            if cell:
+                builder.plugin.place(builder.raw(cell), 0xC06, who, (0, 0, 0), kind=b"ACHR", persistent=True)
+        return add
+
+    def test_the_game_rolls_the_face_of_somebody_without_a_name(self):
+        """He needs something to do like everybody else."""
+        all_day = {**GAME, SLEEP: (b"PACK", habit("Sleep"), 0)}
+        self.build(also=self.guard(people.RESPAWNS, SLEEP), stock=all_day)
+        for reason, also in (("SIGuard has to borrow the face", self.guard(0, SLEEP)),
+                             ("SIGuard has no package at 0:00", self.guard(people.RESPAWNS))):
+            with self.assertRaisesRegex(ValueError, reason):
+                self.build(also=also, stock=all_day)
+
+
+# What the people of the mod do: from this hour on, this. The last one goes on past midnight
+ALONE = {
+    "SIClerk": [(0, "Sleep"), (8, "Counter"), (20, "Evening")], "SISkarde": [(0, "01A733")],
+    "SISigga": [(8, "Bench"), (19, "Inn")],
+    "SIKetil": [(6, "Load"), (10, "Iron"), (12, "Smithy"), (18, "Coin"), (20, "Inn")]}
+# The working hours of the crew for each number from 0 to 4 that Variable06 can be. Whoever has left (3) has none
+WORK = {
+    "SIBrokk": [[(7, "Foreman")], *[[(7, "Wait"), (8, "Ask"), (11, "Foreman")]] * 4],
+    "SIAsgrim": [[(8, "Dig")], [(8, "Strike")], [(6, "Hunt")], None, []],
+    "SIFlavian": [[(8, "Dig")], [(8, "Strike")], [(7, "Field")], None, []],
+    "SIHallbera": [[(8, "Dig")], [(8, "Strike")], [(8, "Sell"), (12, "Beg")], None, [(9, "Beg")]]}
+
+
+def promised(who, does, supper, tool):
+    """What somebody has to do in each of the 24 hours."""
+    rows = ALONE.get(who)
+    if not rows:
+        work = [(9, "Beg")] if (who, does, tool) == ("SIHallbera", 2, 0) else WORK[who][does]
+        if work is None:
+            return ["Away"] * 24
+        late = not supper and any(what == "Beg" for _, what in work)  # Until seven, unless there is supper at six
+        rows = [(5, "Camp"), *work, (18 + late, "Supper" if supper else "Camp"), (23, "Bed")]
+    return [next((what for start, what in reversed(rows) if start <= hour), rows[-1][1]) for hour in range(24)]
+
+
+def planned(plan, who, does, supper, tool):
+    """What a plan gives him: the first package whose hours and conditions fit."""
+    rows = {row["name"]: row for row in plan["packages"]}
+    asked, packages = {73: does, 74: supper, "SICrewTools": tool}, find(plan["people"], who)["packages"]
+
+    def fits(hour, start=0, hours=24, when=(), **others):
+        return (hour - start) % 24 < hours and all(
+            esp.COMPARE[compare](asked[what], value) for _, what, compare, value in when)
+
+    return [next(name.removeprefix("SIPack") for name in packages if fits(hour, **rows.get(name, {})))
+            for hour in range(24)]
+
+
+class PlanOfTheModTests(unittest.TestCase):
+    """people.json as it is in the repository."""
+
+    def setUp(self):
+        self.plan = json.loads(Path(people.__file__).with_name("people.json").read_text(encoding="utf-8"))
+
+    def differences(self, plan):
+        """(who, Variable06, Variable07, has a pickaxe) for every state in which a plan does not keep its promise."""
+        return [(who, *state) for who in (*ALONE, *WORK) for state in product(range(5), range(2), range(2))
+                if planned(plan, who, *state) != promised(who, *state)]
+
+    def test_everybody_spends_the_day_as_promised_in_every_state(self):
+        self.assertEqual(self.differences(self.plan), [])
+        for name, change in {
+                "supper without coin": edit("SIPackSupper", when=[]),
+                "supper after having left": lambda plan: find(plan, "SIFlavian")["packages"].sort(
+                    key=lambda name: name == "SIPackAway"),
+                "the foreman leaves town": lambda plan: find(plan, "SIBrokk")["packages"].insert(0, "SIPackAway"),
+                "a pickaxe that was a gift is for sale": lambda plan: find(plan, "SIPackSell")["when"].pop(0),
+                "a clerk who comes late": edit("SIPackCounter", start=9)}.items():
+            plan = json.loads(json.dumps(self.plan))
+            change(plan)
+            self.assertTrue(self.differences(plan), name)
+
+
+@unittest.skipUnless(official_file(), "Skyrim SE is not installed")
+class FinishedMod(unittest.TestCase):
+    """Builds the whole mod with a mistake in one of its plans. What it needs of the installed game is read once."""
+
+    SKYRIM = official_file() and official_file().with_name("Skyrim.esm")
+    MORE = {}  # What only the mistakes need, in the manner of people.wanted()
+
+    @classmethod
+    def setUpClass(cls):
+        read, asked, kept = assembly.stock, dict(cls.MORE), {}
+
+        def stock(data, site, more=()):
+            if not dict(more).keys() <= asked.keys():
+                kept.update(read(data, site, {**asked, **dict(more)}))
+                asked.update(more)
+            return kept
+
+        patcher = patch.object(assembly, "stock", stock)
+        patcher.start()
+        cls.addClassCleanup(patcher.stop)
+        cls.build(people)
+
+    @classmethod
+    def build(cls, module, change=lambda plan: None):
+        """The finished plugin after a change to the plan of a module, which is people or talk."""
+        wanted = module.wanted
+
+        def changed(plan):  # The first thing that is asked about a plan, before anybody reads it
+            change(plan)
+            return wanted(plan)
+
+        with patch.object(module, "wanted", changed):
+            return assembly.assemble(cls.SKYRIM.parent).plugin.data()
+
+
+class FinishedPeopleTests(FinishedMod):
+    MORE = {face: (int(face, 16), b"NPC_") for face in ("10D4B6", "0F62EF", "10C456")}
+
+    def refuse(self, name, reason, change):
+        with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
+            people.check(self.build(people, change), self.SKYRIM)
+
+    def test_the_plan_of_the_mod_fits_the_installed_game(self):
+        people.check(self.build(people), self.SKYRIM)
+
+    def test_mistakes_that_only_the_installed_game_shows(self):
+        """crew.py looks first where the crew goes. So a wrong place is planted for somebody else."""
+        def sigga(**changes):
+            return edit("SISigga", **changes)
+
+        def bench(*place):
+            return lambda plan: find(plan, "SIPackBench")["values"].update(place=list(place))
+
+        wrong, doors = "{:08X} .*wrong sort", "SIClerk would lock or unlock doors with {:08X}"
+        for name, reason, change in (
+                ("a face that ends in a leveled list", "SISigga has a face that ends in", sigga(face="10D4B6")),
+                ("a face that is itself borrowed", "SISigga has to borrow the face", sigga(face="0F62EF")),
+                ("a face whose owner drops loot", "SISigga would leave the loot", sigga(face="10C456")),
+                ("clothes that are a faction", wrong.format(0x028172), sigga(outfit="028172")),
+                ("a job that is an outfit", wrong.format(0x07144A), sigga(job="07144A")),
+                ("a way to fight that is a job", wrong.format(0x01326B), edit("SISkarde", style="01326B")),
+                ("a package that is not there", "missing form 00ABCDEF", sigga(packages=["ABCDEF"])),
+                ("a package that is a faction", wrong.format(0x028172), sigga(packages=["028172"])),
+                ("a place around something that stands nowhere", wrong.format(0x34), bench("near", "000034", 200)),
+                ("a cell that is a person", wrong.format(0x013BA4), bench("in_cell", "013BA4")),
+                ("a chair that only its room knows", "000C8FC0 .*persistent", bench("near", "0C8FC0", 120)),
+                ("a bench that only its street knows", "0002056C .*persistent", edit("Skarde", links=[["02056C"]])),
+                ("a round without anything to walk to", "SISkarde has no package at 0:00", lambda plan: (
+                    edit("Skarde", links=[])(plan), edit("SISkarde", "fallback")(plan))),
+                ("a clerk who opens the bank again at night", doors.format(0x031730),
+                 edit("SIClerk", packages=["SIPackCounter", "0F9955", "031730"])),
+                ("a clerk who locks up by herself", doors.format(0x01B210),
+                 edit("SIClerk", packages=["SIPackCounter", "01B210", "SIPackEvening"])),
+                ("a clerk who sleeps where she has started", "SIClerk works in the bank and stays near the start",
+                 lambda plan: find(plan, "SIPackSleep")["values"].update(place=["near_start", 300]))):
+            self.refuse(name, reason, change)
+
+
 class StockTests(Village):
     """What the build reads in the installed game before it starts."""
 
@@ -698,12 +1012,28 @@ class ConditionPlanTests(unittest.TestCase):
                 self.builder.conditions([given])
 
 
+def top_group(path, kind):
+    """One group of a large file as a small file of its own, for esp.load(), which keeps the order of the fields."""
+    with path.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        def size():
+            return struct.unpack_from("<4xI", data, at)[0]
+
+        at = 0
+        at = first = 24 + size()  # The header is a record, whose size leaves out its own first bytes
+        while data[at + 8:at + 12] != kind:
+            at += size()
+        return data[:first] + data[at:at + size()]
+
+
 @unittest.skipUnless(official_file(), "Skyrim SE is not installed")
 class OfficialPackageTests(unittest.TestCase):
+    SKYRIM = official_file() and official_file().with_name("Skyrim.esm")
+    LACKING = {b"VMAD", b"QNAM", b"IDLA", b"SCHR"}  # Scripts, a quest and idle movements
+
     def test_templates_fit_the_installed_game(self):
         wanted = {f"Skyrim.esm:{base:08X}" for base, *_ in people.TEMPLATES.values()}
-        path = official_file().with_name("Skyrim.esm")
-        known = {int(row.key[-8:], 16): row.fields for row in iter_records([path], {b"PACK"}) if row.key in wanted}
+        known = {int(row.key[-8:], 16): row.fields for row in iter_records([self.SKYRIM], {b"PACK"})
+                 if row.key in wanted}
         for name, (_, _, _, inputs) in people.TEMPLATES.items():
             values = {key: ["near_start"] if sort == "Location" else ["the_link"] for _, key, sort, _ in inputs
                       if sort in people.PLACES}
@@ -713,43 +1043,63 @@ class OfficialPackageTests(unittest.TestCase):
             with self.subTest(name):
                 people._check_template(fields, known)
 
+    def rebuild(self, record, name):
+        """A stock package as people.py writes it, next to the original with its values in the same order. A
+        ValueError says that people.py lacks something that it uses."""
+        sorts = {number: (key, sort) for number, key, sort, _ in people.TEMPLATES[name][3]}
+        tags = [tag for tag, _ in record.fields]
+        first, last = tags.index(b"ANAM"), tags.index(b"UNAM")
+        order = [data[0] for tag, data in record.fields if tag == b"UNAM"]
+        given = {number: record.fields[first + 2 * i:first + 2 * i + 2] for i, number in enumerate(order)}
+        values = {}
+        for number, (key, sort) in sorts.items():
+            payload = given[number][1][1]
+            if sort in ("Bool", "Int", "Float"):
+                values[key], = struct.unpack({"Bool": "<B", "Int": "<i", "Float": "<f"}[sort], payload)
+            elif sort != "ObjectList":
+                how, form, radius = struct.unpack("<iIi", payload)
+                ways = people.PLACES["Location" if sort == "Location" else "SingleRef"][1]
+                way = {number: word for word, number in ways.items()}.get(how)
+                values[key] = form if (sort, how) == ("TargetSelector", people.KIND_OF) else [
+                    way, *([Form(form)] if form else []), *([radius] if radius else [])]
+        flags, _, _, speed = struct.unpack_from("<IBBB", record.first(b"PKDT"))
+        days, start, minute, minutes = struct.unpack("<3sbb3xi", record.first(b"PSDT"))
+        gestures = any(any(data) for tag, data in record.fields if tag == b"INAM")
+        if days != b"\xff\xff\0" or minute > 0 or minutes % 60 or gestures or b"CNAM" in tags[:tags.index(b"PKCU")]:
+            raise ValueError("runs on certain days or not in full hours, or has gestures or a way to fight")
+        made = people.package_fields(
+            name, values, None if start < 0 else start, minutes // 60,
+            [row for row in record.fields if row[0] in (b"CTDA", b"CIS2")],
+            {number: word for word, number in people.SPEEDS.items()}[speed] if flags & people.OWN_SPEED else None,
+            [flag for flag, bit in people.FLAGS.items() if flags & bit])
+        return made, [*record.fields[1:first], *(row for number in sorts for row in given[number]),
+                      *((b"UNAM", bytes([number])) for number in sorts), *record.fields[last + len(order):]]
+
     def test_stock_packages_come_out_the_same(self):
-        """Those that follow one of our templates and use nothing that people.py lacks."""
-        names, same = {base: name for name, (base, *_) in people.TEMPLATES.items()}, 0
-        for record in esp.load(official_file().read_bytes()).records:
-            if record.kind != b"PACK" or record.flags & DELETED:
+        """Every one that follows one of our templates and uses nothing that people.py lacks."""
+        names, same = {base: name for name, (base, *_) in people.TEMPLATES.items()}, dict.fromkeys(people.TEMPLATES, 0)
+        settled = set()  # Templates of which one also has the flags, the speed and the habits of ours
+
+        def plain(rows):
+            """Without a number that only the Creation Kit needs, and without scraps of text where nothing belongs."""
+            return [(tag, data[:4] + data[8:] if tag == b"PSDT" else data) for tag, data in rows
+                    if tag not in (b"PKDT", b"XNAM")]
+
+        for record in esp.load(top_group(self.SKYRIM, b"PACK")).records:
+            name = names.get(int.from_bytes((record.first(b"PKCU") or b"")[4:8], "little"))
+            if name is None or record.flags & DELETED or {tag for tag, _ in record.fields} & self.LACKING:
                 continue
-            name = names.get(struct.unpack("<III", record.first(b"PKCU"))[1])
-            extras = {tag for tag, _ in record.fields} & {b"VMAD", b"QNAM", b"IDLA"}
-            if name is None or extras:
-                continue
-            sorts = {number: (key, sort) for number, key, sort, _ in people.TEMPLATES[name][3]}
-            order = [payload[0] for tag, payload in record.fields if tag == b"UNAM"]
-            given, values = [payload for tag, payload in record.fields if tag in (b"PLDT", b"PTDA", b"CNAM")], {}
-            if order != list(sorts) or len(given) != len(order):
-                continue
-            for number, payload in zip(order, given):
-                key, sort = sorts[number]
-                if sort in people.PLACES:
-                    how, form, radius = struct.unpack("<iIi", payload)
-                    way = {way: word for word, way in people.PLACES[sort][1].items()}.get(how)
-                    values[key] = [way, *([Form(form)] if form else []), radius]
-                else:
-                    values[key], = struct.unpack("<f" if sort == "Float" else "<B", payload)
-            *_, start, minute, minutes = struct.unpack("<bbBbb3xi", record.first(b"PSDT"))
-            if minute > 0:
-                continue
-            conditions = [row for row in record.fields if row[0] in (b"CTDA", b"CIS2")]
             try:
-                made = people.package_fields(name, values, None if start < 0 else start, minutes // 60, conditions)
+                made, stock = self.rebuild(record, name)
             except ValueError:  # Around an alias, for example
                 continue
-            settings = b"PKDT", b"XNAM"  # Habits of a person, and a number that only the Creation Kit needs
             with self.subTest(str(record)):
-                self.assertEqual([row for row in made if row[0] not in settings],
-                                 [row for row in record.fields[1:] if row[0] not in settings])
-            same += 1
-        self.assertGreater(same, 5)
+                self.assertEqual(plain(made), plain(stock))
+            same[name] += 1
+            ours, theirs = (struct.unpack("<IBBBxHH", dict(rows)[b"PKDT"]) for rows in (made, stock))
+            settled |= {name} if ours == theirs else set()
+        self.assertGreater(min(same.values()), 30, same)
+        self.assertEqual(settled, set(people.TEMPLATES))
 
 
 if __name__ == "__main__":

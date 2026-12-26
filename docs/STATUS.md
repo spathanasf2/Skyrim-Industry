@@ -1,71 +1,194 @@
-# Current work | The first playable town
+# Current work | The second release: somebody took the wages
 
-**A robbed bank in Whiterun now leaves the guard short of swords a few days later.** The rules, the game scripts and the plugin agree, offline and in Skyrim itself. [The guide](BRANCH.md) shows what a player can do.
+**The second release is whole. It builds, passes every check and plays its story offline. Skyrim has run most of its parts, each by itself, but never all of them together.** [The guide](BRANCH.md) says what a player can do and how the town works.
 
-**Skyrim can test itself.** One command starts the game, plays a list of checks, saves, lets the player die, goes on in the save that Skyrim then loads, and judges the result. Nobody has to open the game, take one action and close it again. [How it works](../integration/README.md#let-skyrim-test-itself).
+This page keeps three kinds of evidence apart: what was [simulated](#simulated), what was [read in the installed files](#read-in-the-installed-files) and what was [seen in the running game](#seen-in-the-running-game). What the game has not shown yet has [its own list](#not-seen-in-the-game-yet).
 
 ## Next action
 
-1. Somebody plays. Rob the strongbox before a payday, wait a week and look at the smithy. [How to try it](BRANCH.md#try-it). The first attempt ended before it began: on a rainy evening the bank could not be found, because its door is almost black and hidden inside the arch. The door needs light and a sign that can be seen from the market.
+The next step needs Skyrim, but nobody at the keyboard. Run one session at a time, in this order.
 
-2. After every change to a script, a record or a place, let Skyrim repeat its three tests. They take two to six minutes each. The PC has to be free, and Steam signed in to the account that owns Skyrim. Ask before the first run of a day, because the game window opens and takes the keyboard for a moment. The commands refuse to start if another game is running or the account is a different one. An installed copy of the mod may stay. After the next run, `python -B -m integration.install --status` has to find it whole.
+| Session | Minutes | What it shows | If it fails |
+| --- | ---: | --- | --- |
+| `battery` | 4 | Ten towns of figures live twelve days, through a death and a loaded save. No figure differs from branch.py. | No release without it. Start with the first line that differs. |
+| `takeover` | 4 | A save of the first release goes on in the middle of a strike: account, coin, nine days and a second save. The new people and the letter appear, the old gate and sign are gone. | No release without it. |
+| `days` | 15 | [The calendar](BRANCH.md#after-a-full-robbery) in the finished mod: who is where, what the pockets hold and what the real shop windows ask, with 20 pictures. | A wrong price: [shops.py](../integration/shops.py) says how to leave the prices alone. A wrong place: correct the plan. |
+| `tour` | 6 | Every object is in its place, both doors work, and the compass shows bank and mine. One can travel to both. 30 pictures by day, in rain and at night. | Move it. Without marks on the compass the letter and the signs still lead to the bank. |
+| `heist` | 7 | Doors at eight, the guard's round, a theft seen and unseen, fine, jail, the coin that comes back, a dead guard, and the death of the man who takes his place. | The guard stands at two posts instead, as the game has already shown. |
+| `errand` | 8 | Courier, letter and journal. The wages in full, in half and not at all, chosen in a real conversation. A hungry miner who is fed. | The same pages can open without a conversation. |
+| `removed` | 2 | The game goes on without the mod after a dear week. It begins with the last save of `takeover`. | The guide has to say so. |
 
-   ```powershell
-   python -B -m integration.live probe
-   python -B -m integration.live battery
-   python -B -m integration.live tour
-   ```
+The first two take less than ten minutes and protect every save. After them somebody can [install the update](BRANCH.md#update) and play. The other five can follow at any time.
 
-## Evidence for the branch
+```powershell
+python -B -m integration.live battery
+python -B -m integration.live takeover
+python -B -m integration.live days
+python -B -m integration.live tour
+python -B -m integration.live heist
+python -B -m integration.live errand
+python -B -m integration.live removed
+```
 
-| Claim | Kind | Evidence |
+The PC has to be free, and Steam signed in to the account that owns Skyrim. Ask before the first run of a day, because the game window opens and takes the keyboard for a moment. The commands refuse to start if another game is running or the account is a different one. An installed copy of the mod may stay. After each run, `python -B -m integration.install --status` has to find it whole. `takeover` needs the package and the save of the first release that lie in the ignored `.local/releases/town-1`.
+
+Then the question is a person's. The first player did not find the bank, because its door was almost black. Does he find it now? Does he notice anything a week later, and does he wonder?
+
+## Simulated
+
+No game was running for any of this. The rules run in Python, the compiled scripts in [the simulated game](../integration/README.md#rehearse-without-skyrim). That one knows only what we have learned about the engine.
+
+**The rules**
+
+| Claim | Evidence |
+| --- | --- |
+| The figures in the guide are right | All rows of [its three tables](BRANCH.md#after-a-full-robbery) come out of [branch.py](../branch.py), and [the tests](../tests/test_branch.py) repeat them. |
+| Every town comes back | 2,400 years with random robbers, murderers, helpers and traders, each followed by 200 days alone. The poorest town still had 629 of its 10,200 coins. 1,536 more towns lived through every pattern of honest trade in iron and arms after a robbery. |
+| Coin and iron add up | Checked after every act and every hour of all these years. |
+
+**The compiled scripts**
+
+| Claim | Evidence |
+| --- | --- |
+| They follow the rules | 170 random visitors and 45 careless ones, hour by hour. The careless ones alone made 3,386 days. The journals of 80 more, 1,495 pages of 57 figures, repeated by [journal.py](../integration/journal.py). No figure differed. |
+| Saves of the first release go on | 448 saves with the people of the mine and 49 with the whole mod, from quiet days and from strikes. No figure differed later. |
+| Nothing is lost when scripts interrupt each other | A disturbance or a save at every switching point of every kind of business. Coin and iron always add up. |
+| The whole story can be played | A full robbery, hour by hour, with the finished plugin: people where they belong, shops, pockets and books as in the rules. |
+| Whoever asks around finds the cause | A visitor asked everybody at noon of every day. On each day on which a sword cost at least 115 percent somebody named the cause: 46 days after a robbery, 14 after kept wages, 18 after a visit that did no harm, and 135 after a robbed cash box, pit, porter, pocket or crate. By the rules alone, 3,888 more towns were robbed of a box or of the porter's load, at every hour between two paydays and on one to six days. As long as a sword was dear, the books still knew what was missing. |
+| No conversation gets stuck | About 50 visitors who say everything to everybody, some 900 sentences. |
+| The shops keep honest books | 420 customers in two simulated barter windows, 12,243 trades and nine special scenes. No copy stayed behind, and no coin was lost. 23 deliberate mistakes in the script are each noticed by [a test](../tests/test_integration_shops.py). |
+| A thief neither loses nor makes a coin | 500 random robbers in the finished mod, 25 deeds each: thefts seen and unseen, coin put back, fines, jail, pardons, killings, loaded saves and waits. Purse, bounty and boxes were right after every deed, and in the end the books equaled the rules. [The tests](../tests/test_integration_law.py) notice seven broken forms of the law. |
+| The bank keeps its hours | Two days minute by minute: the doors open at 7:54 and close at 20:12, Brokk comes in, Ketil goes out, and nobody without a key stands before a locked door. A save of the first release lost its old gate and sign and got the new hours. |
+| A game goes on without the mod | It was taken out in a week in which a sword cost 449 percent. Six stock weapons stayed hidden, and the console commands of [the guide](BRANCH.md#remove) brought all of them back. |
+| An update and a removal touch nothing else | The new package was put over the first release in a pretended game and taken out again. Every other byte stayed, and going back to the first release was refused. |
+| The live tests leave the PC as they found it | Rehearsed with a stand-in program. The runner was killed at every step of its journal and at hundreds of random moments. Every byte came back. |
+| Tests and an installed copy of the mod can share one Skyrim | Rehearsed with a stand-in program. On 188 invented PCs, sessions, installations and removals were killed 1,100 times at random and more than 1,400 times at chosen steps. Every byte came back, and ordinary saves stayed out of reach while the mod was away. |
+| The simulated game resembles Skyrim | Eight experiments that had run in Skyrim were repeated with their own plugins. 175 of 183 verdicts are the same, provided that people whom nobody sees stand still or arrive at once where they did so in Skyrim. Four others come from plans that have changed since. The last four are a script's order to walk, which nobody ever carried out in Skyrim (twice), a box that the simulated player closes after a second, and one way that takes longer here. |
+
+The large runs were made once, on 25 December 2026, with tools outside this repository. The tests repeat each of them in a smaller form.
+
+## Read in the installed files
+
+| Claim | Evidence |
+| --- | --- |
+| The plugin is well formed | [assembly.py](../integration/assembly.py) reads the finished file again and refuses a missing or wrong link, an hour in which somebody has nothing to do, a line that a voice has not recorded, and a mesh or a picture that nobody has. The same writer reads 79 of the 80 official files back unchanged. |
+| Nothing of the first release is lost | [releases.py](../integration/releases.py) finds every number, script and variable that a save knows, but for one variable that is thrown away on purpose. |
+| People, places and conversations are written as in the stock game | Of 3,793 stock packages with the first five templates 3,775 come out the same, and so do 41,123 stock answers, topics and branches. Of the 984 packages in Skyrim.esm for a meal, a bed or a seat, 809 use only what people.py has, and all of these come out the same. All 20,224 walk maps come back byte for byte. |
+| Everything stands on something and can be reached | Measured and drawn offline from the installed models. The opening hours at the bank's door, the third sheet, the barred door and the crate at the mine were drawn by day, in a storm and at night, and [the tests](../tests/test_integration_places.py) measure them. The pictures show game assets, so they stay in the ignored `.local` folder. |
+
+## Seen in the running game
+
+All of this is from 25 December 2026 and version 1.7.104. Nobody was at the keyboard, except where a player is named. Logs and pictures lie in the ignored `.local/sessions`, in folders that end in the names below.
+
+**The first release has run as a whole.** Its rules were simpler. The runner and the plugin writer are the same.
+
+| What Skyrim showed | Session |
+| --- | --- |
+| Boxes in rooms that nobody has visited can be counted and filled. They kept their coin for 35 days away, through a save and through a death. All 49 checks held. | probe |
+| Eight towns lived twelve days each, before and after a death and a loaded save. No figure differed from the rules. | battery |
+| Both doors of the bank worked, and all 23 checked objects stood in their places. One of 28 stops failed, because the test's own townsman stood on it. | tour |
+| The mod joined a game in progress, also a copy of a level 20 save. The branch opened with its full stock, and no hour of the next five days came late. | joined, visit |
+| A player did not find the bank within a few minutes of a rainy evening. In a copy of his save the door was in its place, visible and unlocked, but almost black. | visit |
+
+**Of the second release only parts have run, each by itself.** Most were prototypes, and their scripts have been corrected since.
+
+| Part | What Skyrim showed | Session |
 | --- | --- | --- |
-| The rules survive robbery, trade and neglect | Simulated | 2,800 random players over 120 days each. Every town came back unless more than 7,000 of its 10,200 coins were gone. Five quiet years stay steady. With its `PAYDAY` rules the same model still matches [the original month](../payday.py) day by day. |
-| The compiled scripts follow the rules | Simulated, stock compiler | Eight branches for twelve days each, before and after loading a save, in several script orders. More than 1,500 random customers who press buttons, steal and wait. No figure differed. |
-| Nothing is lost when scripts interrupt each other | Simulated | Thirteen disturbances at every switching point of nine kinds of business, and a save at each of them. Coin and iron always add up. |
-| The plugin is well formed | Locally extracted | The build refuses missing or wrong links. The same writer reproduces the earlier plugins byte for byte and reads 79 of 80 official files back unchanged. |
-| The bank and the smithy fit into Whiterun | Measured and drawn offline from the installed models | Everything added rests on something and can be reached with the crosshair. A visitor can walk from the street door to the counter, the gate and the strongbox. The pictures show game assets, so they stay in the ignored `.local` folder. |
-| The live tests leave the PC as they found it | Rehearsed with a stand-in program | The runner was killed at every step of its journal and at hundreds of random moments. Every byte came back. |
-| Tests and an installed copy of the mod can share one Skyrim | Rehearsed with a stand-in program | A test takes the installed mod out and puts it back. On 188 invented PCs, sessions, installations and removals were killed 1,100 times at random and more than 1,400 times at chosen steps. Every byte came back, and ordinary saves stayed out of reach while the mod was away. An earlier state of this code played in the real Skyrim on 25 December 2026 and left the installed files whole. The final state has not been there yet. |
-| The engine behaves as assumed | In game, unattended | All 49 checks of the probe held on 25 December 2026. Boxes in rooms that nobody has visited can be counted and filled. They kept their coin for 35 days away, through a save and through a death. |
-| The real scripts follow the rules in Skyrim | In game, unattended | The battery played eight branches for twelve days each on the same morning, before and after a death and a loaded save. No figure differed from the reference. |
-| Everything stands where it was planned | In game, unattended, and seen in pictures | The tour used both doors, found all 23 checked objects in their places and took 29 pictures. One of 28 stops failed, because the test’s own townsman stood on it. That stop is gone, and the next tour has to confirm it. |
-| The mod joins a game in progress | In game, unattended | A save made without the mod went on with it. The branch opened by itself with its full stock, the street door, a deposit and a withdrawal worked, and no hour of the next five days came late. The tools for this test are not in the repository yet. |
-| The project can write people and conversations | Locally extracted | [How it works](../integration/README.md#people-and-conversations). From the plan of the people who ran in Skyrim on 25 December 2026, `people.py` made the same file byte for byte. Since then it marks opened cells as partial, and the guard has the level that comes with his borrowed skills. Nothing else in that file differs. Of 3,793 stock packages with its five templates, 3,775 come out the same, and so do all 41,123 stock answers, topics and branches that use nothing else. Of 936,743 links in 320,761 official records all but 37 lead where the new tables say. Those are broken or of an older layout, and 72 of the 79 smaller official files pass the whole check. Of 94 slips that somebody in a hurry could make in a plan, 58 stop the build. Most of the others are harmless or occur in official files too. Skyrim has not yet shown conversations from `talk.py` or a partial copy of the open land. The mod has no plan for people yet. |
-| People and conversations can be rehearsed | Simulated, and compared with logs from Skyrim | [How it works](../integration/README.md#with-people-and-conversations). A porter was robbed, killed, left alone and forgotten for a month at every fifth minute of his way, each time from a save. Coin always added up, and a deliberately careless porter was caught. Eight experiments that had run in Skyrim on 25 December 2026 were repeated with their own plugins, using tools outside this repository. 175 of 183 verdicts are the same, provided that people whom nobody sees stand still or arrive at once where they did so in Skyrim. Four of the others come from plans that have changed since. The last four are a script's order to walk, which nobody ever carried out in Skyrim (twice), a box that the simulated player closes after a second, and one way that takes longer here. Fifteen rehearsals of the present mod write the same logs as before, byte for byte. |
-| A player finds and understands it | Failed at the first step | On 25 December 2026 the first player did not find the bank within a few minutes. In a copy of that saved game the door was in its place, visible and unlocked, but almost black. |
+| The miners' days | Paid, they dig at the new mine and pay for their supper at the Bannered Mare with real coin. Unpaid, they wait before the smithy, hunt, work in the field, sell a pickaxe, beg and leave. Paid again, all are back. Pockets and states equaled the reference at every stop. | miners, miners-2, people-inn |
+| Prices in the ordinary window | A copy with four times the value costs 547 instead of 137, as computed, and turns into the ordinary sword 0.08 seconds after the purchase. | prices |
+| Whole shops in a shortage | An earlier form of the rules lived 52 days at four real merchants. An iron sword cost 76, then 268 with two left, then 76 again. 2,601 figures equaled their reference. | shops-auto |
+| Conversations | Recorded lines, a figure in the player's sentence, and a page that opens over the conversation. | talk |
+| First contact | The courier ran up after 4 seconds and had handed over the letter after 11. Reading it put a line into the journal and a mark on the compass. | first-contact |
+| The law | A theft of 770 cost 385 if the guard saw it, and nothing if not. After a fine or jail the coin was back. Doors, staff and a dead watchman's successor came and went on time. | crime |
+| The bank's walk map | One person walked in from the street, through every room and out again. | navmesh |
+| The mine and the road | The new mine looks right, all three digging places were in use, and a porter walked from the smithy through the city gate with his load. | walk |
+| The way to the bank | Signs, torch and lantern can be read by day, in a storm and at night. | look |
+| A new version over an old save | A changed script goes on with the old figures. New quests start by themselves, and new objects appear. | update-rules-1, update-rules-2 |
+| Whiterun keeps its name and settings | A copy of the city that is marked as partial adds only our objects. | city-partial |
+| Removal | A game that was saved inside the bank goes on without the mod. The player wakes in Riverwood's inn with his purse untouched. | update-removed |
 
-The runs with 2,800 random players, with 1,500 random customers, with all 80 official files and with hundreds of random interruptions were made once, on 24 December 2026, with tools outside this repository. The tests repeat each of them in a smaller form. Repeat what needs no game with these commands. The second one needs the Creation Kit, the first one skips those parts without it.
+**What failed there.** A customer who stayed after closing time was a trespasser to the engine, but nobody warned him. The bank had no walk map then. People whom nobody saw were still on the road when the clock had jumped, so a script now puts them where they belong. One miner said a supper line at work. One claim about the last visit to the shops failed, because its judge was too strict.
+
+## Not seen in the game yet
+
+The release stays good with every remedy in this list.
+
+| New | If it does not work |
+| --- | --- |
+| All parts in one build, and the rules in their final form | [Some parts can be left out](../integration/README.md#the-finished-mod): the dear prices, the marks on the compass, the guards' sentence. The guard can stand instead of walking. |
+| The guard's round, Solveig's way to bed, Brokk and Ketil on their own through the bank's door | They stand, or are put there while nobody looks. |
+| A menu for giving food that opens from an answer | Leave that subject out. Bread money does the same, and food can be put into a pocket. |
+| A merchant does not sell what he wears, and takes Hallbera's pickaxe off when a talk begins | He also sells it by word of mouth. |
+| The corrected shop script, also for a player with the perk Merchant | The first form ran. Its faults concern that perk and people who sell a great deal. |
+| Other iron goods leave a shop by way of the clerk's desk, and a wall weapon that the player has bought never vanishes | Empty `HARDWARE` and `ARROWS` in [shops.py](../integration/shops.py), or take the call of `Hang()` out of `NewDay()` in SIShops.psc. |
+| Ketil carries the ingots in his bag | The load becomes a figure again. |
+| The newest form of the test runner, which also switches help boxes and questions off | An earlier form has taken an installed mod out and put it back whole. `python -B -m integration.session recover` repairs the PC. |
+| The guards complain while swords are late | Leave that quest out. |
+| A list as a new property in an old save | The script reads the four people from the file. |
+| Opening hours at the door, the third sheet and the shaft door at the mine, the crate at the pit | Move them. |
+| People sit down on the bench at the mine, although they walk around the box that surrounds it | Delete the row MineCutBench in mine.json. |
+| Marks on the compass, and travel to the bank and the mine | Leave them out. |
+| The two console commands of [the guide](BRANCH.md#remove), and the question about the load order | Correct the guide. |
+| Somebody who chooses a sentence with a key | One minute with a person. |
+
+## Repeat the checks
+
+None of these starts the game. All but the first and the last need the installed game and its Creation Kit. The tests skip what they need it for.
 
 ```powershell
 python -B -m unittest discover -s tests -q
 if ($LASTEXITCODE) { throw 'Tests failed' }
+python -B -m integration.assembly
+if ($LASTEXITCODE) { throw 'The mod does not build' }
 python -B -m integration.rehearse battery
 if ($LASTEXITCODE) { throw 'The compiled scripts differ from the reference' }
-python -B branch.py --days 12
+python -B -m integration.rehearse tour
+if ($LASTEXITCODE) { throw 'Something is missing in the finished mod' }
+python -B branch.py 1370 --days 30
 ```
+
+<!-- For the integrator: put the number of tests, and of skipped ones, into the next sentence. -->
+On a PC with the game, the Creation Kit and the package of the first release all tests pass. Those of the older test counter are skipped until [its package is built](../integration/README.md#local-preparation).
+
+Every live session can be rehearsed in the same way, for example with `python -B -m integration.rehearse days`. `python -B -m integration.live days --build` compiles and builds it without starting the game.
 
 ## What Skyrim itself has shown
 
-All of this comes from version 1.7.104 on 25 December 2026. The logs and pictures stay in the ignored `.local/sessions` folder.
+What the sessions taught about the engine. Later work should not have to find it out again.
+
+**Tests**
 
 - **Skyrim froze when a test session began from a save.** The setting `bActivateFromSave` left one of the game's own threads waiting for ever. A test now saves, lets the player die, and Skyrim loads that save by itself. This needs one start instead of two.
-- **A townsman stands still behind the counter.** The bank has no walk map, so he cannot walk, but he stays where he is put and offers to talk. A clerk is possible.
-- **Nobody walks from the smithy to the bank on a script's order alone.** Another townsman had not come closer after two minutes. A courier needs a different technique.
-- **Each call that waits for the engine costs one frame**, about 16 milliseconds, just as the rehearsals assume. A script that sleeps goes on one frame late, so a wait of 0.1 seconds takes 0.13. Only then do 195 moments in two logs agree with the rehearsals. The five seconds for which a visitor waits at a busy branch are therefore more than six.
-- **Whiterun can keep its own name and settings.** If a copy of a world or a cell is marked as partial, the game takes only our objects from it. So the mod no longer renames the city in other languages or undoes what other mods change there. A test plugin has shown that our objects appear and that a room keeps its owner. The rest was read in SkyrimSE.exe. The mod itself has not run with it yet.
-- **The paper of the notices looks bluish in the bank.** The model reflects light in a way that the offline pictures do not show.
-- **The view swings around the player after two quiet minutes.** Test sessions now switch that off.
+- **Each call that waits for the engine costs one frame**, about 16 milliseconds, just as the rehearsals assume. A script that sleeps goes on one frame late, so a wait of 0.1 seconds takes 0.13. Only then do 195 moments in two logs agree with the rehearsals. The five seconds for which a visitor waits at a busy bank are therefore more than six.
+- **No key reaches the game while the PC is locked.** Unattended sessions therefore open windows, talk and trade by script.
+- **The view swings around the player after two quiet minutes.** Test sessions switch that off. No script can tilt the view up or down.
+- **Skyrim keeps one spelling for each word.** Compare its logs without regard to capitals.
+
+**People**
+
+- **Travel packages take people anywhere, a script's order does not.** `PathToReference` stopped after a few hundred units and never came back, also toward a mark on the walk map.
+- **A room needs a walk map.** Without one nobody enters it by himself or takes a step in it. With one a person finds every room, also up a ladder.
+- **People whom nobody sees walk in game time and can be late.** After a night's sleep of the player they are still on the road.
+- **The body of somebody in a quest alias stays and keeps its coin**, for a month in one session. So a script has to put it away.
+- **An answer needs a recorded line.** Words without one stay for nine seconds, and with subtitles off nobody sees them.
+
+**Shops and saves**
+
+- **The ordinary window asks `floor(value x max(3.3 - 1.3 x speech / 100, 1.05) + 0.5)`** and never pays more than the value. Every amount in the sessions came out like this. A perk makes everything in a shop dear, so a dear sword has to be a thing of its own.
+- **After a refill a count by record or list goes on saying 1 for a kind that a script has taken out**, until it is taken once more. By what SkyrimSE.exe does, an improved sword that the player then sells would turn plain. So the shops take swords out twice.
+- **A new quest starts by itself in an old save.** A script that is new on an old object hears `OnInit`. Old variables keep their values, and a fixed object can never be moved again.
+- **A copy of a world or a cell that is marked as partial adds only our objects.** So the mod does not rename Whiterun in other languages or undo what other mods change there. That it keeps the name was read in SkyrimSE.exe.
 
 ## What reading the game's own files changed
 
 - **Riverwood is explained without another wait.** Opening the barter menu runs the engine's restock of the merchant chest. [The mechanism](../integration/RIVERWOOD.md#what-the-game-does-when-barter-opens) fits all recorded saves, so the remaining replays are optional.
-- **Game-time timers count in thousandths of a day.** A timer set for noon can ring almost three minutes early. The branch now sets it a little later. The probe checks this in the game.
-- **Most calls to the engine wait for the next frame.** At 60 frames a second the battery's customers would have run out of time, and it would have reported faults that do not exist. It now waits for them, and rehearsals repeat it with slow calls.
-- **Message boxes put all buttons in one row and shrink long texts.** Eight long labels would have run off the screen. A test now keeps every page within the limits.
+- **Game-time timers count in thousandths of a day.** A timer set for noon can ring almost three minutes early. The bank now sets it a little later. The probe checks this in the game.
+- **Message boxes put all buttons in one row and shrink long texts.** Eight long labels would have run off the screen. A test keeps every page within the limits.
 - **Only one message box is on the screen at a time.** The next one appears when somebody answers. The tour therefore photographs a single open page.
 - **Survival Mode asks a question as soon as a new player stands outdoors.** An unattended test would have waited for an answer for ever. The test plugins mark the question as asked.
-- **`RemoveItem` with a list takes that many of every kind on it**, not that many in all. A script that wants one meal out of a pocket has to pick one kind of food first. The simulated game does the same. Nobody has watched it in Skyrim yet.
+- **`RemoveItem` with a list takes that many of every kind on it**, not that many in all. A script that wants one meal out of a pocket has to pick one kind of food first. The simulated game does the same. It was seen in Skyrim with the chest of a merchant, but not yet with a person's pocket.
+- **A theft from a box costs one septim of bounty, however much was in it**, and stolen coin is never marked as stolen. The engine looks for a witness only if the owner is a faction with somebody unique in it. So the law adds the rest of the bounty and brings the coin back itself.
+- **The stock compiler can spoil an assignment to an array** when there is a calculation between the brackets on its left side. It stores the index in place of the value and says nothing. Work the index out in a line of its own. The build refuses a script with this fault.
 
 ## Older parts
 
@@ -310,7 +433,7 @@ $report | Select-Object templates,placements,road_templates,road_pieces,named_ma
 $report.candidates | Group-Object { $_.nearest_named_marker.editor_id } | Select-Object Name,Count
 ```
 
-Keep individual references and local output private. Check a candidate's context in a later vanilla session before considering any loot edits. The [Riverwood replay](#next-action) remains the next live step.
+Keep individual references and local output private. Check a candidate's context in a later vanilla session before considering any loot edits. The [Riverwood replay](#riverwood-respawn-test) was the next live step then.
 
 ## Counter menu checks
 
@@ -380,7 +503,7 @@ The [read-only comparison](../integration/SAVES.md) checks three explicit manual
 
 ## Earlier standalone comparisons
 
-The local [M0 package](#m0-test-build) is ready for a separate disposable-profile test. It has never been activated here. The live [Riverwood replay](#next-action) comes first. The other milestones have offline experiments through 0.6. Their results are model behavior, with no claim of in-game coverage.
+The local [M0 package](#m0-test-build) is ready for a separate disposable-profile test. It has never been activated here. The live [Riverwood replay](#riverwood-respawn-test) came first. The other milestones have offline experiments through 0.6. Their results are model behavior, with no claim of in-game coverage.
 
 **For feedback**, open the generated `build/Industry.html`. Try a 110-coin loan, then a 111-coin loan. In Timber & war, switch mine construction on with eight logs, then add military demand. Look for a clear explanation of who could still buy supplies and who went without. Each tab uses an independent comparison.
 

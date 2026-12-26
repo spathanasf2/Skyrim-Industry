@@ -1,11 +1,16 @@
-"""Build SkyrimIndustry.esp: the Whiterun branch with its boxes, books and notices.
+"""Build SkyrimIndustry.esp: the bank with its boxes, books and doors, the smithy, and the signs in the streets.
 
 Every form has a fixed number, because saves refer to forms by number. Give a new form a
 new number and never use an old one again. The building is copied from the installed game
 at build time by the numbers in site.json, so the project itself holds no game data.
+
+assembly.py adds the mine, the people and everything else, and checks the finished mod. build() makes only what is in
+this file. Tests use it for a small town that needs no installed game.
 """
 
 import argparse
+from dataclasses import replace
+from functools import lru_cache
 from inspect import signature
 import json
 from pathlib import Path
@@ -16,29 +21,31 @@ import zipfile
 from integration import navmesh, signpaint, texts
 from integration.build_counter import installed_game
 from integration.compile import SOURCES, build_scripts
-from integration.esp import (BEGIN, CHANGE, COMPARE, END, PERSISTENT_FLAG, PLAYER, Alias, AliasOf, Attachment, Form,
-                             Fragments, Plugin, Script, bounds, check, condition, lock, model, numbers, owner, portal,
-                             read_scripts, teleport, text, write_scripts)
+from integration.esp import (BEGIN, CHANGE, COMPARE, END, MAP_MARKER, PERSISTENT_FLAG, PLAYER, Alias, AliasOf,
+                             Attachment, Form, Fragments, Plugin, Script, bounds, check, condition, lamp, lock, model,
+                             numbers, on_compass, owner, pictures, portal, read_scripts, teleport, text, write_scripts)
 from records import DELETED, iter_records
 
 
 NAME, MASTER = "SkyrimIndustry.esp", "Skyrim.esm"
 HEAVY_COIN, COIN_WEIGHT = "SIHeavyCoin.esp", 0.01  # An optional plugin that nothing else needs
 SITE = Path(__file__).with_name("site.json")
-WALK = Path(__file__).with_name("bank_map.json")
+# The walk map of the stock game before the street door, and its triangle where people arrive. Both change with the door
 STREET_MAP, STREET_TRIANGLE = 0x0664BF, 412
-SCRIPTS = ("SIBranch", "SIPlayer", "SITeller", "SINotice", "SIForgeBook", "SIShelf", "SIGate", "SISheet", "SICrew", "SIPlace",
-           "SIStory", "SILetter", "SITalk", "SIAnswer", "SISpeaker", "SIWatch", "SIOwned", "SIPurse", "SIShops", "SIShopkeeper")
+SCRIPTS = (  # Of the finished mod
+    "SIBranch", "SIPlayer", "SITeller", "SINotice", "SIForgeBook", "SIShelf", "SIGate", "SISheet",
+    "SICrew", "SIPlace", "SIStory", "SILetter", "SITalk", "SIAnswer", "SISpeaker",
+    "SIWatch", "SIOwned", "SIPurse", "SIShops", "SIShopkeeper")
+TEXTS = {name: (body, buttons) for name, (_, body, buttons) in texts.PAGES.items()}
 
 IDS = {
     "SIBranchQuest": 0x800, "SIBankers": 0x801,
     # Objects
     "SIStrongbox": 0x810, "SISmithStock": 0x811, "SIDesk": 0x812, "SIAccountBook": 0x813, "SIOrderBook": 0x814,
-    "SINoticeSheet": 0x815, "SICashBox": 0x816, "SINoticeBoard": 0x817,
+    "SINoticeSheet": 0x815, "SICashBox": 0x816, "SINoticeBoard": 0x817, "SIHoursSheet": 0x886,
     # Texts
-    "SICounterText": 0x820, "SIReportText": 0x821, "SILedgerText": 0x822, "SIOrdersText": 0x823,
-    "SIOpeningText": 0x824, "SIWorkingText": 0x825, "SIAfterText": 0x826, "SIVaultShortText": 0x827,
-    # Cells, and the one reference that is not in site.json
+    **{name: number for name, (number, *_) in texts.PAGES.items()},
+    # Cells, the one reference that is not in site.json, and where people can walk in the bank
     "SIWhiterunBranch": 0x830, "SIBackOffice": 0x831, "Desk": 0x832, "WalkMap": 0x833}
 COPIED = 0xA00000  # A copied reference keeps its own number, moved up by this. Numbers in site.json stay below
 
@@ -55,7 +62,7 @@ CAN_OWN = 0x8000  # As in every faction that owns something in the stock game
 INTERIOR, PUBLIC, SHOWS_SKY = 0x01, 0x20, 0x80  # As in Breezehome. Nobody is a trespasser here
 # Copied from the stock building: light, water level, music, colours, weather and echo
 CELL_FIELDS = (b"XCLL", b"LTMP", b"XCLW", b"XCMO", b"XCIM", b"XCCM", b"XCAS")
-LIGHT_FIELDS = (b"XRDS", b"XLIG", b"XEMI")
+LIGHT_FIELDS = {b"XRDS": 4, b"XLIG": 20, b"XEMI": 4}  # With their size. Older records leave out four empty bytes
 
 # What a script property of each plain type holds. The game drops any other value, even a whole number for a Float
 VALUES = {"int": int, "float": float, "bool": bool, "string": str}
@@ -76,9 +83,13 @@ CRATE = r"Clutter\Common\CrateSmall01.nif", (-26, -38, -25), (26, 40, 25)
 LEDGER = r"Clutter\Quest\TGRBusinessLedger.nif", (-31, -20, -3), (31, 20, 3)
 PLANKS = r"Dungeons\Mines\Clutter\MineWoodplanks03.nif", (-4, -62, -37), (4, 67, 36)
 BOARD = r"Furniture\Noble\NobleChestBack.nif", (-56, 6, 63), (56, 15, 156)
-
-TEXTS = {name: (body, buttons) for name, (_, body, buttons) in texts.PAGES.items()}
-IDS.update({name: number for name, (number, *_) in texts.PAGES.items()}, SIHoursSheet=0x886)
+LAMP = (-38, -40, -74), (38, 40, 48)
+# The last field of what site.json calls a model: a thing that stands still, a door, or one that can swing
+ENDS = {b"STAT": (b"DNAM", numbers("fII", 90, 0, 0)), b"DOOR": (b"FNAM", bytes(1)), b"MSTT": (b"DATA", bytes(1))}
+# What a row can say about a model, by its kind, and about something that it puts somewhere
+MADE = {"TXST": "name id kind colour relief rim back", "LIGH": "name id kind radius colour fade"}
+THING = "name id kind title mesh low high picture pictures opens closes"
+PUT = "name id form at turn scale persistent disabled follows owner lock key leads_to arrive daylight marker"
 
 
 def borrowed(plugin, name):
@@ -89,12 +100,13 @@ class Builder:
     """Puts the mod together from site.json and the records that stock() has read, looked up by name.
 
     A name means an own form, a borrowed form, or a model or reference of site.json. All have
-    fixed numbers, so anything can point at anything, whatever is built first. people.py and
-    talk.py bring further plans, whose names join these.
+    fixed numbers, so anything can point at anything, whatever is built first. The other modules
+    bring further plans, whose names join these. Nothing in here may need one of them.
     """
 
     def __init__(self, site, stock):
-        self.site, self.stock, self.plan, self.portals = site, stock, {}, {}
+        self.site, self.stock, self.plan = site, stock, {}
+        self.portals = {}  # Door: the walk map before it and the triangle there
         self.learn([*site["models"], *site["inside"], *site["outside"]])
         for name, row in self.plan.items():
             if "leads_to" in row and self.plan.get(row["leads_to"], {}).get("leads_to") != name:
@@ -137,7 +149,7 @@ class Builder:
             return self.raw(item) if isinstance(item, str) else item
         return Script(script, {key: value(item) for key, item in properties.items()})
 
-    # What the plans of people.py and talk.py have in common
+    # What the plans of the other modules have in common
 
     def each(self, rows, make, **more):
         """Call make for every row of a plan, with the row's keys as arguments. An unknown key is refused."""
@@ -213,33 +225,30 @@ class Builder:
             (b"RNAM", text("Read")), (b"FNAM", bytes(2))], [script])
 
     def made(self, row):
-        """Something of our own around a stock mesh: a thing to look at, a door, or a picture to put on one."""
-        kind = row["kind"].encode()
+        """Something of our own around a stock mesh, a lamp, or a picture that a mesh can have in place of its own.
+
+        pictures gives parts of the mesh a picture each, as [part, its place in the file, name], and picture does the
+        same for a single part. Papers and other thin things need rim and back. The game would light empty ones blue.
+        """
+        kind, number, name = row["kind"].encode(), int(row["id"], 16), row["name"]
+        only_known(name, row, MADE.get(row["kind"], THING))
         if kind == b"TXST":
-            fields = [(b"OBND", bytes(12)), (b"TX00", text(row["colour"])), (b"TX01", text(row["relief"])),
-                      *((tag, text(row[key])) for tag, key in ((b"TX03", "rim"), (b"TX07", "back")) if key in row),
-                      (b"DNAM", bytes(2))]
+            more = (b"TX03", "rim"), (b"TX07", "back")
+            self.plugin.add(kind, number, name, [
+                (b"OBND", bytes(12)), (b"TX00", text(row["colour"])), (b"TX01", text(row["relief"])),
+                *((tag, text(row[key])) for tag, key in more if key in row), (b"DNAM", bytes(2))])
         elif kind == b"LIGH":
-            fields = [bounds((-38, -40, -74), (38, 40, 48)),
-                      (b"DATA", numbers("iI4BI6fIf", -1, row["radius"], *row["colour"], 0, 0x0009, 1.0, 90.0, 1.0,
-                                        0.3333, 0.2, 8.0, 0, 0.0)), (b"FNAM", numbers("f", row["fade"]))]
-        elif "pictures" in row:
-            swaps = b"".join(numbers("I", len(part)) + part.encode("ascii") + numbers("Ii", self.raw(name), place)
-                             for part, place, name in row["pictures"])
-            fields = [bounds(row["low"], row["high"]), model(row["mesh"]),
-                      (b"MODS", numbers("I", len(row["pictures"])) + swaps),
-                      (b"DATA", bytes(1)) if kind == b"MSTT" else (b"DNAM", numbers("fII", 90, 0, 0))]
+            self.plugin.add(kind, number, name, [bounds(*LAMP), *lamp(row["radius"], row["colour"], row["fade"])])
+        elif kind in ENDS:
+            shown = [(part, place, self.raw(picture)) for part, place, picture in (
+                [row["picture"]] if "picture" in row else row.get("pictures", ()))]
+            sounds = (b"SNAM", "opens"), (b"ANAM", "closes")
+            self.plugin.add(kind, number, name, [
+                bounds(row["low"], row["high"]), *([(b"FULL", text(row["title"]))] if "title" in row else []),
+                model(row["mesh"]), *([pictures(shown)] if shown else []),
+                *(self.link(tag, row[key]) for tag, key in sounds if key in row), ENDS[kind]])
         else:
-            fields = [bounds(row["low"], row["high"]), *([(b"FULL", text(row["title"]))] if "title" in row else ()),
-                      model(row["mesh"])]
-            if "picture" in row:
-                part, place, name = row["picture"]
-                fields.append((b"MODS", numbers("II", 1, len(part)) + part.encode("ascii")
-                               + numbers("Ii", self.raw(name), place)))
-            fields += [(tag, numbers("I", self.plugin.ref(f"{MASTER}:00{row[key]}")))
-                       for tag, key in ((b"SNAM", "opens"), (b"ANAM", "closes")) if key in row]
-            fields.append({b"STAT": (b"DNAM", numbers("fII", 90, 0, 0)), b"DOOR": (b"FNAM", bytes(1))}[kind])
-        self.plugin.add(kind, int(row["id"], 16), row["name"], fields)
+            raise ValueError(f"{name} cannot be of the kind {row['kind']}")
 
     def objects(self):
         for row in self.site["models"]:
@@ -275,18 +284,20 @@ class Builder:
 
     def put(self, cell, row):
         """Place one thing as site.json describes it."""
-        extra, scripts, base = [], [], row["form"]
-        if "marker" in row:  # A place on the map and on the compass, as Dragonsreach, 000C44AD. Hidden until it is found
+        extra, scripts, base = [], [], self.raw(row["form"])
+        only_known(row["name"], row, PUT)
+        if "marker" in row:
+            if base != self.plugin.ref(MAP_MARKER):
+                raise ValueError(f"{row['name']} can only be on the map as {MAP_MARKER[-6:]}")
             mark = row["marker"]
-            extra += [(b"XMRK", b""), (b"FNAM", bytes(1)), (b"FULL", text(mark["title"])),
-                      (b"TNAM", numbers("H", mark["type"])), (b"XRDS", numbers("f", mark["radius"])),
-                      (b"XLKR", numbers("II", 0, self.raw(mark["arrive"])))]  # Whoever travels there arrives here
+            only_known(row["name"], mark, "title type arrive radius")
+            extra += on_compass(mark["title"], mark["type"], self.raw(mark["arrive"]), mark["radius"])
         if "leads_to" in row:
             at, turn = self.plan[row["leads_to"]]["arrive"]
             extra.append(teleport(self.raw(row["leads_to"]), at, turn))
             extra += [portal(*self.portals[row["name"]])] if row["name"] in self.portals else []
         if "daylight" in row:  # The window glows with the light of this region
-            extra.append((b"XEMI", numbers("I", self.plugin.ref(f"{MASTER}:00{row['daylight']}"))))
+            extra.append(self.link(b"XEMI", row["daylight"]))
         if "follows" in row:  # Appears and disappears together with that one, so it needs no flag of its own
             extra.append((b"XESP", numbers("II", self.raw(row["follows"]), 0)))
         if "lock" in row:
@@ -296,7 +307,7 @@ class Builder:
         if "owner" in row:
             extra.append(owner(self.raw(row["owner"])))
         flags = NO_RESPAWN * ("owner" in row) | STARTS_DISABLED * row.get("disabled", False)
-        self.plugin.place(cell, int(row["id"], 16), self.raw(base), row["at"], row["turn"], scale=row.get("scale"),
+        self.plugin.place(cell, int(row["id"], 16), base, row["at"], row["turn"], scale=row.get("scale"),
                           persistent=row.get("persistent", False), scripts=scripts, extra=extra, flags=flags)
 
     def inside(self):
@@ -305,38 +316,46 @@ class Builder:
         cell = self.plugin.interior(IDS["SIWhiterunBranch"], "SIWhiterunBranch", "Gildergate Bank", [
             (b"DATA", numbers("H", INTERIOR | PUBLIC | SHOWS_SKY)),
             *((tag, source[tag][0]) for tag in CELL_FIELDS if tag in source), self.link(b"XEZN", "NeverResets")])
-        walk = self.walk_map(cell) if "walk" in self.stock else None
         for key in self.site["shell"]["keep"]:
             fields = self.stock["shell"][key].fields
             base, place = int.from_bytes(fields[b"NAME"][0], "little"), struct.unpack("<6f", fields[b"DATA"][0])
             scale = struct.unpack("<f", fields[b"XSCL"][0])[0] if b"XSCL" in fields else None
-            self.plugin.place(cell, COPIED + int(key, 16), base, place[:3], place[3:], scale=scale,
-                              extra=[(tag, fields[tag][0]) for tag in LIGHT_FIELDS if tag in fields])
+            light = [(tag, fields[tag][0].ljust(size, b"\0")) for tag, size in LIGHT_FIELDS.items() if tag in fields]
+            self.plugin.place(cell, COPIED + int(key, 16), base, place[:3], place[3:], scale=scale, extra=light)
         for row in self.site["inside"]:
             self.put(cell, row)
-        if walk:
-            raw, stock = self.plugin.walk_map(cell, IDS["WalkMap"], navmesh.encode(walk)), self.stock["maps"]
-            street = navmesh.decode_info(next(row for row in stock.fields[b"NVMI"]
-                                              if int.from_bytes(row[:4], "little") == STREET_MAP))
-            street.doors.append(self.raw("StreetDoor"))
-            self.plugin.override(stock, fields=navmesh.listing([navmesh.info(walk, raw), street],
-                                                               stock.fields[b"NVPP"][0]))
 
-    def walk_map(self, cell):
-        """Where people can walk. A door belongs to the triangle on which its user arrives."""
-        doors = [(*row["arrive"][0], self.raw(row["name"])) for row in self.site["inside"] if "leads_to" in row]
-        walk = navmesh.geometry(self.stock["walk"]["corners"], self.stock["walk"]["triangles"], cell, doors)
-        names = {self.raw(row["name"]): row["name"] for row in self.site["inside"]}
-        self.portals.update({names[door]: (self.raw("WalkMap"), triangle) for triangle, door in walk.doors})
+    # Where people can walk
+
+    def walk_map(self):
+        """The walk map of the bank. Finds out for put() which triangle lies before each door.
+
+        A door belongs to the triangle on which its user arrives.
+        """
+        plan, doors = self.stock["walk"], [row for row in self.site["inside"] if "leads_to" in row]
+        walk = navmesh.geometry(plan["corners"], plan["triangles"], self.raw("SIWhiterunBranch"),
+                                [(*row["arrive"][0], self.raw(row["name"])) for row in doors])
+        faults = navmesh.faults(walk) or ["a room that nobody can reach"] * (len(navmesh.pieces(walk)) > 1)
+        if faults:
+            raise ValueError(f"the walk map of the bank has {', '.join(faults)}")
+        names = {self.raw(row["name"]): row["name"] for row in doors}
+        self.portals = {names[door]: (self.raw("WalkMap"), triangle) for triangle, door in walk.doors}
+        self.portals["StreetDoor"] = self.plugin.ref(f"{MASTER}:{STREET_MAP:08X}"), STREET_TRIANGLE
         return walk
 
-    def extend(self, name, script, **properties):
-        """Give a script that is attached already more properties. For the assembly, when every name is known."""
-        record = self.plugin.records[self.raw(name)]
-        at = next(i for i, (tag, _) in enumerate(record.fields) if tag == b"VMAD")
-        found = read_scripts(record.kind, record.fields[at][1])
-        next(row for row in found.scripts if row.name == script).properties.update(self.script(script, **properties).properties)
-        record.fields[at] = b"VMAD", write_scripts(record.kind, found)
+    def join(self, walk):
+        """Put the walk map into the bank, and tell the list of all walk maps which doors lead from one to the other.
+
+        The street itself stays as it is. Only its entry in that list is replaced, so a mod that has added doors to the
+        same entry and loads earlier loses those.
+        """
+        raw = self.plugin.walk_map(self.raw("SIWhiterunBranch"), IDS["WalkMap"], navmesh.encode(walk))
+        listed = self.stock["maps"]
+        street = navmesh.decode_info(next(entry for entry in listed.fields[b"NVMI"]
+                                          if int.from_bytes(entry[:4], "little") == STREET_MAP))
+        street.doors.append(self.raw("StreetDoor"))
+        self.plugin.override(listed, fields=navmesh.listing([navmesh.info(walk, raw), street],
+                                                            listed.fields[b"NVPP"][0]))
 
     def outside(self):
         streets = self.plugin.open(self.stock["Streets"], self.stock["Whiterun"])
@@ -344,15 +363,32 @@ class Builder:
             self.put(streets, dict(row, persistent=True))
 
     def build(self):
-        if "walk" in self.stock:
-            self.portals["StreetDoor"] = self.plugin.ref(f"{MASTER}:{STREET_MAP:08X}"), STREET_TRIANGLE
+        walk = self.walk_map() if "walk" in self.stock else None
         self.objects()
         self.outside()
         self.inside()
+        if walk:
+            self.join(walk)
         # Nobody ever goes there. Coin rests here only between leaving one place and being counted
         office = self.plugin.interior(IDS["SIBackOffice"], "SIBackOffice")
         self.plugin.place(office, IDS["Desk"], self.raw("SIDesk"), (0, 0, 0), persistent=True, flags=NO_RESPAWN)
         return self.plugin
+
+    def extend(self, name, script, **properties):
+        """Give a script of a finished record more properties, when the names of all plans are known."""
+        record = self.plugin.records[self.raw(name)]
+        at = [tag for tag, _ in record.fields].index(b"VMAD")
+        attached = read_scripts(record.kind, record.fields[at][1])
+        (found,) = [row for row in attached.scripts if row.name == script]
+        found.properties.update(self.script(script, **properties).properties)
+        record.fields[at] = b"VMAD", write_scripts(record.kind, attached)
+
+
+def only_known(name, row, keys):
+    """Refuse a key that nothing reads, such as a misspelt scale. _ is a remark."""
+    unknown = row.keys() - {*keys.split(), "_"}
+    if unknown:
+        raise ValueError(f"nothing reads what {name} says as {', '.join(sorted(unknown))}")
 
 
 def looks(title, path, low, high):
@@ -365,6 +401,15 @@ def named(plan, start):
     return sorted(names, key=lambda name: int(name[len(start):]))
 
 
+@lru_cache(maxsize=2)
+def _read(path, state, kinds, numbers):
+    """The records of a master with these numbers. Reading takes seconds, so the last answers are kept.
+
+    state is the time and the size of the file. After a change both are read again.
+    """
+    return [record for record in iter_records([path], kinds) if int(record.key[-6:], 16) in numbers]
+
+
 def stock(data, site, more=()):
     """Read what the build copies or borrows from the installed Skyrim.esm, and check its kinds.
 
@@ -374,11 +419,12 @@ def stock(data, site, more=()):
     cell, keep = site["shell"]["cell"], set(site["shell"]["keep"])
     found, shell, unwanted = {}, {}, DELETED | STARTS_DISABLED | PERSISTENT_FLAG
     kinds = {kind for _, kind in names.values()} | {b"CELL", b"REFR", b"NAVI"}
-    wanted = {}
+    wanted = {navmesh.NAVI: [], **{int(key, 16): [] for key in (cell, *keep)}}
     for name, (number, kind) in names.items():
         wanted.setdefault(number, []).append((name, kind))
-    for record in iter_records([data / MASTER], kinds):
-        key = record.key[-6:]
+    master, file = data / MASTER, (data / MASTER).stat()
+    for record in _read(master, (file.st_mtime_ns, file.st_size), frozenset(kinds), frozenset(wanted)):
+        record, key = replace(record, fields=dict(record.fields)), record.key[-6:]  # Its user may change it
         for name, kind in wanted.get(int(key, 16), ()):
             if record.kind != kind:
                 raise ValueError(f"{name} is a {record.kind.decode()} in the installed game")
@@ -389,11 +435,13 @@ def stock(data, site, more=()):
             found["cell"] = record
         elif key in keep and record.kind == b"REFR" and not record.flags & unwanted:
             shell[key] = record
-    missing = sorted(({"cell"} | ({"maps"} if "walk" in site else set()) | names.keys()) - found.keys()) + sorted(keep - shell.keys())
+    needed = {"cell", *names, *({"maps"} if "walk" in site else ())}
+    missing = sorted(needed - found.keys()) + sorted(keep - shell.keys())
     if missing:
         raise ValueError(f"the installed game lacks {', '.join(missing[:8])}")
-    walk = {"walk": json.loads(SITE.with_name(site["walk"]).read_text(encoding="utf-8"))} if "walk" in site else {}
-    return dict(found, shell=shell, **walk)
+    if "walk" in site:  # Not from the game, but beside the plan
+        found["walk"] = json.loads(SITE.with_name(site["walk"]).read_text(encoding="utf-8"))
+    return dict(found, shell=shell)
 
 
 def check_scripts(data, scripts, kinds, master=None):
@@ -466,7 +514,8 @@ def check_scripts(data, scripts, kinds, master=None):
                 for entry in value if many else [value]:
                     if type(entry) is not sort and not (sort is Form and isinstance(entry, AliasOf)):
                         raise ValueError(f"{where} does not take {entry!r}, because its type is {declared.type}")
-                    if sort is Form and not (many and not entry or fits(kind, entry)):  # Zero is an empty place in a list
+                    empty = many and entry == 0  # Zero stands for an empty place in a list
+                    if sort is Form and not empty and not fits(kind, entry):
                         raise ValueError(f"{where} needs a {declared.type}, not {entry}")
             if given:
                 raise ValueError(f"{item.name} on {row} has no property {', '.join(given)}")
@@ -500,14 +549,16 @@ def heavy_coin(gold, weight=COIN_WEIGHT):
 
 
 def package(game, output, weight):
-    """Compile, build and check the finished mod. Returns the files in each of the two zips it writes."""
+    """Compile, build and check the finished mod. Returns the files in each of the two zips it writes.
+
+    The second zip is the weight of coin. install.py never takes it, because a player has to want it.
+    """
     from integration import assembly  # Imports this module, so not at the top
 
-    site = json.loads(SITE.read_text(encoding="utf-8"))
-    output, found = Path(output), stock(Path(game) / "Data", site)
+    data, output = Path(game) / "Data", Path(output)
+    found = stock(data, json.loads(SITE.read_text(encoding="utf-8")))
     compiled = build_scripts(SCRIPTS, output / "scripts", game=game)
-    files = assembly.build(Path(game) / "Data", compiled, pictures=True)
-    check(files[NAME], Path(game) / "Data" / MASTER)  # Once more, with every link into the installed game
+    files = assembly.build(data, compiled, pictures=True)
     files |= {f"Scripts/{name}.pex": (output / "scripts" / f"{name}.pex").read_bytes() for name in SCRIPTS}
     files |= {f"Source/Scripts/{name}.psc": (SOURCES / f"{name}.psc").read_bytes() for name in SCRIPTS}
     zips = {output / "SkyrimIndustry.zip": files, output / "SIHeavyCoin.zip": heavy_coin(found["Gold"], weight)}

@@ -23,6 +23,10 @@ NAMES = tuple(name for name, _ in OPCODES)
 ARITY = {name: int(count) for name, count in OPCODES}
 CALLS = {"callmethod", "callparent", "callstatic"}
 JUMPS = {"jmp", "jmpt", "jmpf"}
+# The instructions that put their result somewhere else than into their first operand, and those without a result
+RESULT = {"propget": 2, "callmethod": 2, "callstatic": 2, "callparent": 1, "array_findelement": 1,
+          "array_rfindelement": 1}
+NO_RESULT = JUMPS | {"nop", "return", "propset", "array_setelement"}
 
 
 class Name(str):
@@ -85,6 +89,22 @@ class Script:
         """The function a call reaches in this state, falling back to the empty state."""
         name, state = name.lower(), state.lower()
         return self.states.get(state, {}).get(name) or self.states.get("", {}).get(name)
+
+
+def spoiled(script):
+    """Yields the function and the array of each assignment that the stock compiler has spoiled.
+
+    For days[(a * 2 - b * 3) % 8] = price it copies the price, works out the place and stores the copy. If that takes
+    more than one temporary, it also uses the one with the copy, and then stores a part of the place without a word. So
+    whatever is stored has to have been filled by a copy at last.
+    """
+    for function in (function for functions in script.states.values() for function in functions.values()):
+        wrote = {}  # Temporary: the instruction that has filled it last
+        for name, operands in function.code:
+            if name == "array_setelement" and wrote.get(operands[2], "assign") != "assign":
+                yield function.name, operands[0]
+            if name not in NO_RESULT:
+                wrote[operands[RESULT.get(name, 0)]] = name
 
 
 class _Reader:

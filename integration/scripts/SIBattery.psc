@@ -49,7 +49,7 @@ Event OnUpdate()
     player.AddItem(Iron, 60, True)
     player.AddItem(Sword, 12, True)
     CatchUp()
-    Say("begin", player.GetItemCount(Gold) + "," + player.GetItemCount(Iron) + "," + player.GetItemCount(Sword) + "," + GameHour.GetValue())
+    Say("begin", Goods(player) + "," + GameHour.GetValue())
     Opening(player)
     ; Hour by hour for five days, then whole days at a time
     While clock < 128
@@ -78,7 +78,7 @@ Event OnUpdate()
         Forward(24)
     EndWhile
     Boxes()
-    Say("done", player.GetItemCount(Gold) + "," + player.GetItemCount(Iron) + "," + player.GetItemCount(Sword) + "," + late + "," + slowest)
+    Say("done", Goods(player) + "," + late + "," + slowest)
     If !second
         Debug.CloseUserLog("SkyrimIndustry")
         SIAlone.Die()
@@ -92,6 +92,11 @@ EndEvent
 
 Function Say(String name, String value)
     Debug.TraceUser("SkyrimIndustry", "battery," + name + "," + value)
+EndFunction
+
+; What the customer carries: coin, iron and swords.
+String Function Goods(Actor player)
+    Return player.GetItemCount(Gold) + "," + player.GetItemCount(Iron) + "," + player.GetItemCount(Sword)
 EndFunction
 
 ; Something this script saw happen, in the words of the branch's own journal.
@@ -209,9 +214,10 @@ Function Crowd(Actor player)
     EndIf
     Int paidIn = Callers[0].PaidIn + Callers[1].PaidIn + Callers[2].PaidIn
     Int takenOut = Callers[0].TakenOut + Callers[1].TakenOut + Callers[2].TakenOut
+    Int refused = Callers[0].Refused + Callers[1].Refused + Callers[2].Refused
     Did(7, "deposit", paidIn)
     Did(7, "withdraw", takenOut)
-    Say("crowd", before + "," + player.GetItemCount(Gold) + "," + paidIn + "," + takenOut + "," + (Callers[0].Refused + Callers[1].Refused + Callers[2].Refused))
+    Say("crowd", before + "," + player.GetItemCount(Gold) + "," + paidIn + "," + takenOut + "," + refused)
     While clock % 24 != 8
         Forward(1)
     EndWhile
@@ -226,9 +232,15 @@ Function Boxes()
     Int i = 0
     While i < Branches.Length
         SIBranch one = Branches[i]
-        Bool ready = one.Refresh()
-        ObjectReference box = one.ForgeBox
-        Say("boxes", one.Tag + "," + (ready as Int) + "," + one.VaultBox.GetItemCount(Gold) + "," + one.VaultCoin + "," + one.MineBox.GetItemCount(Gold) + "," + one.MineCoin + "," + box.GetItemCount(Iron) + "," + one.IronStock + "," + box.GetItemCount(Sword) + "," + one.SwordStock + "," + one.Desk.GetItemCount(Gold))
+        String row = one.Tag + "," + (one.Refresh() as Int)
+        row += Both(one.VaultBox, Gold, one.VaultCoin) + Both(one.MineBox, Gold, one.MineCoin)
+        row += Both(one.ForgeBox, Iron, one.IronStock) + Both(one.ForgeBox, Sword, one.SwordStock)
+        Say("boxes", row + "," + one.Desk.GetItemCount(Gold))
         i += 1
     EndWhile
+EndFunction
+
+; What lies in a box, and what the books say about it.
+String Function Both(ObjectReference box, Form item, Int booked)
+    Return "," + box.GetItemCount(item) + "," + booked
 EndFunction

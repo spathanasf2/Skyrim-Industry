@@ -1,0 +1,212 @@
+"""The finished mod, as it goes into the game. Most of these tests need an installed Skyrim with its Creation Kit."""
+
+import contextlib
+import io
+import json
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import branch
+from integration import assembly, branch_plugin, esp, install, navmesh, pex, releases, session
+from integration.branch_plugin import COIN_WEIGHT, COPIED, NAME, SCRIPTS, TEXTS
+from integration.build_counter import installed_game
+from integration.compile import SOURCES
+from integration.rehearse import compiled
+from records import iter_records
+from tests.test_integration_branch_plugin import shown
+from tests.test_integration_compile import creation_kit
+from tests.test_integration_esp import replace
+from tests.test_integration_install import LIST, tree
+from tests.test_integration_test_plugins import Contents
+
+
+# Numbers that wait for later releases: a second market, makers, the pawn trade, the bank's own house, a broker and
+# other trades, a bank that belongs to the player, a stash and a loading screen
+PROMISED = ((0x1200, 0x1288), (0x1400, 0x18FF), (0xE60, 0xE9F), (0xF00, 0xF09), (0xF2D, 0xF2D))
+
+
+class OrderTests(unittest.TestCase):
+    def test_crew_stands_in_the_order_of_the_rules(self):
+        self.assertEqual([assembly.TOWN["People"][who] for who in (branch.BROKK, *branch.STAYING)],
+                         ["Brokk", "Hallbera", "Asgrim", "Flavian"])
+
+
+def data():
+    """The Data folder of the installed game."""
+    return installed_game() / "Data"
+
+
+def setUpModule():
+    """Makes the package once, with scripts that were compiled before if nothing has changed in them."""
+    global FOLDER, BUILDER, ZIPS
+    ZIPS = {}
+    if not creation_kit():
+        return
+    FOLDER = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(FOLDER.cleanup)
+    BUILDER = assembly.assemble(data())
+
+    def from_cache(names, output, *, game):
+        scripts = compiled(names)
+        output.mkdir(parents=True)
+        for name, script in scripts.items():
+            (output / f"{name}.pex").write_bytes(pex.write(script))
+        return scripts
+
+    with patch.object(assembly, "assemble", return_value=BUILDER), patch.object(
+            branch_plugin, "build_scripts", from_cache):
+        ZIPS = branch_plugin.package(installed_game(), Path(FOLDER.name), COIN_WEIGHT)
+
+
+def kept():
+    """The packages of all earlier releases. They lie outside the repository."""
+    found = sorted(releases.KEPT.glob("*/SkyrimIndustry.zip"))
+    if not found:
+        raise unittest.SkipTest("no earlier release is kept in .local/releases")
+    return found
+
+
+@unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
+class FinishedTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.files, cls.coin = ZIPS.values()
+        cls.found = Contents(cls.files)
+
+    def test_every_number_goes_on_meaning_the_same_thing(self):
+        """Saves refer to everything by number, so nobody may take one that something else has had. When a release goes
+        out, python -m integration.releases --record adds what is new to released.json."""
+        released, now = json.loads(releases.NUMBERS.read_text(encoding="utf-8")), releases.numbers(BUILDER)
+        self.assertEqual({number: now.get(number) for number in released}, released)
+        own = [raw & 0xFFFFFF for raw in self.found.rows if raw >> 24]
+        self.assertEqual({f"{number:X}" for number in own if number < COPIED} - now.keys(), set())  # All have names
+        self.assertEqual([f"{number:X}" for number in own for first, last in PROMISED if first <= number <= last], [])
+
+    def test_of_the_game_only_two_worlds_and_the_list_of_walk_maps_are_touched(self):
+        """Whatever a plugin replaces, other mods can no longer change. Both worlds are here to hold what is ours."""
+        touched = {f"{raw:06X}": row for raw, row in self.found.rows.items() if not raw >> 24}
+        self.assertEqual({number: row.kind for number, row in touched.items()}, {
+            "012FB4": b"NAVI", "01A26F": b"WRLD", "01A270": b"CELL", "00003C": b"WRLD", "000D74": b"CELL"})
+        self.assertTrue(all(touched[number].flags & esp.PARTIAL for number in ("01A26F", "01A270")))
+
+    def test_nothing_is_lost_from_the_saves_of_earlier_releases(self):
+        for package in kept():
+            found = releases.compare(releases.Release(install.contents(package)), releases.Release(self.files))
+            with self.subTest(package.parent.name):
+                self.assertEqual(releases.refused(found), [])
+                self.assertEqual({what for verdict, what, _ in found if verdict != releases.NOTE},
+                                 set(releases.GIVEN_UP) if package.parent.name == "town-1" else set())
+
+    def test_nothing_ties_a_save_to_the_present_place_of_the_bank(self):
+        """The bank will move into a house of its own. A save keeps the place of whatever a script or an alias names."""
+        remembered = releases.Release(self.files).remembered() | {
+            int.from_bytes(form, "little") & 0xFFFFFF for row in self.found.rows.values() if row.kind == b"QUST"
+            for form in releases.entries(row, b"ALST", b"ALFR").values()}
+        free = "StreetDoor", "BankPlace", "BankMark", "MinePlace", "MineArrival"
+        self.assertEqual([name for name in free if BUILDER.raw(name) & 0xFFFFFF in remembered], [])
+        self.assertIn(BUILDER.raw("VaultBox") & 0xFFFFFF, remembered)
+
+    def test_a_forgotten_property_of_the_town_is_refused(self):
+        script = compiled(["SIBranch"])["SIBranch"]
+        for name in assembly.TOWN:
+            contents = esp.load(self.files[NAME])
+            quest = next(row for row in contents.records if row.name == "SIBranchQuest")
+            attached = esp.read_scripts(quest.kind, quest.first(b"VMAD"))
+            del attached.scripts[0].properties[name]
+            quest.fields = [(tag, esp.write_scripts(quest.kind, attached) if tag == b"VMAD" else payload)
+                            for tag, payload in quest.fields]
+            with self.subTest(name), self.assertRaisesRegex(ValueError, f"nobody tells SIBranch about {name}$"):
+                assembly.check_town(contents, script)
+
+    def test_no_script_of_this_project_stores_a_wrong_value(self):
+        """compile.py refuses such a script. This also asks those that were compiled earlier and kept."""
+        scripts = compiled([path.stem for path in SOURCES.glob("*.psc")])
+        self.assertEqual({name: list(pex.spoiled(script)) for name, script in scripts.items()},
+                         {name: [] for name in scripts})
+
+    def test_every_page_is_shown_and_gets_the_figures_it_needs(self):
+        self.assertEqual(shown(self.found), {name: {body.count("%.0f")} for name, (body, _) in TEXTS.items()})
+
+    def test_people_find_the_street_door(self):
+        """The builder says on which triangle of the stock walk map they arrive. That changes with the door."""
+        site = json.loads(branch_plugin.SITE.read_text(encoding="utf-8"))
+        door = next(row for row in site["outside"] if row["name"] == "StreetDoor")
+        street = next(row for row in iter_records([data() / "Skyrim.esm"], {b"WRLD", b"NAVM"})
+                      if row.kind == b"NAVM" and row.key.endswith(f"{branch_plugin.STREET_MAP:08X}"))
+        self.assertEqual(navmesh.under(navmesh.decode(street.fields[b"NVNM"][0]), *door["arrive"][0]),
+                         branch_plugin.STREET_TRIANGLE)
+
+    def test_package_holds_the_mod_and_nothing_of_this_pc(self):
+        self.assertEqual(set(self.files), {
+            NAME, f"SEQ/{NAME[:-4]}.seq", *(f"Scripts/{name}.pex" for name in SCRIPTS),
+            *(f"Source/Scripts/{name}.psc" for name in SCRIPTS),
+            *(f"Textures/SkyrimIndustry/{name}.dds" for name in ("SignBank", "SignBankStairs", "SignBankBack"))})
+        for home in (str(Path.home()), Path.home().as_posix()):
+            self.assertEqual([name for name, content in self.files.items() if home.encode() in content], [])
+
+    def test_a_mesh_or_a_picture_that_nobody_has_is_refused(self):
+        """In the game it would be invisible, or purple."""
+        for name, tag, path in (("SIIronBar", b"MODL", "Clutter\\Ingot.nif"), ("SIHandwriting", b"TX03", "Rim.dds"),
+                                ("SIBankBoard", b"TX00", "SkyrimIndustry\\Sign.dds")):
+            contents = esp.load(self.files[NAME])
+            row = next(row for row in contents.records if row.name == name)
+            replace(row, tag, esp.text(path))
+            with self.subTest(name), self.assertRaisesRegex(ValueError, f"{name} shows .*, which neither"):
+                assembly.check_looks(contents, self.files, data())
+        few = {NAME: self.files[NAME]}  # As in a quick build without the pictures on the signs
+        assembly.check_looks(esp.load(self.files[NAME]), few, data())
+
+    def test_weight_of_coin_is_a_plugin_of_its_own(self):
+        coin, = esp.load(self.coin[branch_plugin.HEAVY_COIN]).records
+        self.assertEqual((coin.id, coin.first(b"DATA")), (0xF, struct.pack("<If", 1, 0.01)))
+        with self.assertRaisesRegex(ValueError, "is not a package of the mod"):
+            install.contents(list(ZIPS)[1])  # So nobody installs it by mistake
+
+    def test_installation_over_the_first_release_and_removal(self):
+        """Byte for byte, with the commands themselves, in a pretended game."""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            places = session.Places(*(root / name for name in ("game", "profile", "lists", "local/sessions")))
+            folders = places.game / "Data" / "Scripts", places.profile / "Saves", places.lists
+            for path in folders:
+                path.mkdir(parents=True)
+            (places.game / "Data" / "Skyrim.esm").write_bytes(b"stock")
+            (places.game / "Data" / "Scripts" / "Other.pex").write_bytes(b"another mod")
+            (places.profile / "Saves" / "Save1.ess").write_bytes(b"save")
+            (places.lists / "Plugins.txt").write_bytes(LIST)
+            before = tree(root)
+
+            def run(*arguments):
+                """What the command tells, also if it refuses."""
+                told = io.StringIO()
+                with (patch("sys.argv", ["install", *arguments]), patch.object(session, "_running", return_value=[]),
+                      patch.object(session, "installed", return_value=places), contextlib.redirect_stdout(told),
+                      contextlib.redirect_stderr(told), contextlib.suppress(SystemExit)):
+                    install.main()
+                return told.getvalue()
+
+            newest = next(iter(ZIPS))
+            for package in kept():
+                old, new = install.contents(package), install.contents(newest)
+                self.assertIn("switched on", run("--package", str(package)))
+                first = tree(root)
+                self.assertEqual({name: first[f"game/Data/{name}"] for name in old}, old)
+                self.assertIn("switched on", run("--package", str(newest)))
+                after = tree(root)
+                self.assertEqual({name: after[f"game/Data/{name}"] for name in new}, new)
+                added = {name for name, content in after.items() if name.startswith("game") and content is not None}
+                self.assertEqual(added - before.keys(), {f"game/Data/{name}" for name in new})
+                self.assertEqual({name for name in before if after[name] != before[name]}, {"lists/Plugins.txt"})
+                self.assertEqual(after["lists/Plugins.txt"], LIST + b"*SkyrimIndustry.esp\r\n")
+                self.assertIn("would suffer, so nothing was changed", run("--package", str(package)))  # Back again
+                self.assertEqual(tree(root), after)
+                self.assertIn("out of the game", run("--remove"))
+                left = {name: content for name, content in tree(root).items() if not name.startswith("local")}
+                self.assertEqual(left, before)
+
+
+if __name__ == "__main__":
+    unittest.main()

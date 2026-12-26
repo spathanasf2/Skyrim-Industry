@@ -1,5 +1,6 @@
 """Walk maps, tried on invented rooms. No game data."""
 
+import copy
 import dataclasses
 import json
 import math
@@ -128,10 +129,11 @@ class PluginTests(unittest.TestCase):
         cls.street = navmesh.Info(branch_plugin.STREET_MAP, at=(1.0, 2.0, 3.0), merged=[7], doors=[8, 9],
                                   world=0x01A26F)
         entries = [navmesh.encode_info(entry) for entry in (navmesh.Info(5, cell=6), cls.street)]
-        found = invented() | {"walk": {"corners": corners, "triangles": [[0, 1, 2], [0, 2, 3]]},
-                              "maps": record(navmesh.NAVI, b"NAVI", {b"NVER": [b"\x0c\0\0\0"], b"NVMI": entries,
-                                                                     b"NVPP": [b"roads"]})}
-        cls.found = Contents(branch_plugin.build(SITE, found, COMPILED))
+        cls.stock = invented() | {
+            "walk": {"corners": corners, "triangles": [[0, 1, 2], [0, 2, 3]]}, "maps": record(navmesh.NAVI, b"NAVI", {
+                b"NVER": [b"\x0c\0\0\0"], b"NVMI": entries, b"NVPP": [b"roads"]})}
+        cls.files = branch_plugin.build(SITE, cls.stock, COMPILED)
+        cls.found = Contents(cls.files)
 
     def test_map_door_and_list_name_each_other(self):
         record = self.found.rows[0x01000833]
@@ -157,21 +159,56 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(dataclasses.replace(rows[1], doors=[8, 9]), self.street)
         self.assertNotIn(branch_plugin.STREET_MAP, self.found.rows)
 
+    def test_a_map_on_which_people_would_be_stuck_is_refused(self):
+        def upside_down(walk):
+            for triangle in walk["triangles"]:
+                triangle.reverse()
+
+        def apart(walk):  # A second room without a way to it
+            walk["corners"] += [(500, 0, 0), (600, 0, 0), (500, 90, 0)]
+            walk["triangles"].append([4, 5, 6])
+
+        def too_small(walk):  # Nothing is left where the door leads
+            walk["triangles"].pop(0)
+            walk["corners"].pop(1)
+            walk["triangles"][0] = [0, 1, 2]
+
+        for change, reason in ((upside_down, "runs clockwise"), (apart, "nobody can reach"),
+                               (too_small, "nobody can walk at")):
+            stock = dict(self.stock, walk=copy.deepcopy(self.stock["walk"]))
+            change(stock["walk"])
+            with self.subTest(reason), self.assertRaisesRegex(ValueError, reason):
+                branch_plugin.build(SITE, stock, COMPILED)
+
+    def test_a_list_that_names_a_missing_map_or_door_is_refused(self):
+        """Then people outside could not plan a way in, and nobody would hear of it."""
+        for change in (dict(mesh=0x010008FF), dict(doors=[0x010008FF]), dict(cell=0x010008FF)):
+            contents = esp.load(self.files[branch_plugin.NAME])
+            listing = next(row for row in contents.records if row.kind == b"NAVI")
+            entry = navmesh.decode_info(listing.fields[1][1])
+            listing.fields[1] = b"NVMI", navmesh.encode_info(dataclasses.replace(entry, **change))
+            with self.subTest(change), self.assertRaisesRegex(ValueError, "missing form 010008FF in b'NVMI'"):
+                esp.check(esp.dump(contents))
+
 
 class BankTests(unittest.TestCase):
     """The map that the mod ships with."""
 
     def test_bank_is_one_sound_piece_that_reaches_every_place(self):
-        site, walk = (json.loads(path.read_text(encoding="utf-8")) for path in (branch_plugin.SITE, branch_plugin.WALK))
+        """Every place of the camera, every mark of the staff and everybody's first place in there lies on it."""
+        site, folk = (json.loads(branch_plugin.SITE.with_name(name).read_text(encoding="utf-8"))
+                      for name in ("site.json", "people.json"))
+        walk = json.loads(branch_plugin.SITE.with_name(site["walk"]).read_text(encoding="utf-8"))
         door = next(row for row in site["inside"] if row["name"] == "ExitDoor")
         bank = geometry(walk["corners"], walk["triangles"], ROOM, [(*door["arrive"][0], DOOR)])
         self.assertEqual(faults(decode(encode(bank))), [])
         self.assertEqual(len(navmesh.pieces(bank)), 1)
         inside = {row["name"] for row in site["inside"]}
         places = {stop["title"]: stop["at"] for stop in site["stops"] if stop["near"] in inside}
-        places["the clerk's place"] = site["clerk"]["at"]
-        lost = [title for title, at in places.items() if navmesh.under(bank, *at) is None]
-        self.assertEqual(lost, [])
+        places.update((row["name"], row["at"]) for row in (*folk["markers"], *(row["placed"] for row in folk["people"]))
+                      if row["cell"] == "SIWhiterunBranch")
+        self.assertGreater(len(places), 20)
+        self.assertEqual([title for title, at in places.items() if navmesh.under(bank, *at) is None], [])
 
 
 if __name__ == "__main__":

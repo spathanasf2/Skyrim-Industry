@@ -142,6 +142,35 @@ def with_code(*code):
     return Script("Example", states={"": {"go": Function("Go", code=list(code))}})
 
 
+def with_names(*steps):
+    """The same with less to write. Every word in it is a name."""
+    return with_code(*((name, [Name(item) if isinstance(item, str) else item for item in operands])
+                       for name, *operands in steps))
+
+
+# What the stock compiler has made of these lines. In the first two it stores a part of the index in place of the value
+SPOILED = (
+    # Int c = a * b - a * 2
+    # days[(last + 16) % 16] = price
+    [("imul", "::temp6", "a", "b"), ("imul", "::temp7", "a", 2), ("isub", "::temp6", "::temp6", "::temp7"),
+     ("assign", "c", "::temp6"), ("assign", "::temp7", "price"), ("iadd", "::temp7", "last", 16),
+     ("imod", "::temp6", "::temp7", 16), ("array_setelement", "days", "::temp6", "::temp7")],
+    # days[(Twice(a) - Twice(b)) % 8] = price
+    [("assign", "::temp3", "price"), ("callmethod", "Twice", "self", "::temp3", "a"),
+     ("callmethod", "Twice", "self", "::temp4", "b"), ("isub", "::temp3", "::temp3", "::temp4"),
+     ("imod", "::temp4", "::temp3", 8), ("array_setelement", "days", "::temp4", "::temp3")])
+SOUND = (
+    # days[(last + 16) % 16] = price * a - b * 2
+    [("imul", "::temp0", "price", "a"), ("imul", "::temp2", "b", 2), ("isub", "::temp0", "::temp0", "::temp2"),
+     ("assign", "::temp1", "::temp0"), ("iadd", "::temp0", "last", 16), ("imod", "::temp0", "::temp0", 16),
+     ("array_setelement", "days", "::temp0", "::temp1")],
+    # Int at = (last + 16) % 16
+    # days[at] = price
+    [("iadd", "::temp14", "last", 16), ("imod", "::temp14", "::temp14", 16), ("assign", "at", "::temp14"),
+     ("assign", "::temp14", "price"), ("array_setelement", "days", "at", "::temp14")],
+    [("array_setelement", "days", 0, 5)], [("array_setelement", "days", 0, None)])
+
+
 class PexCase(unittest.TestCase):
     def assertSame(self, first, second):
         """Plain equality would accept 1 for True, and a name for text with the same letters."""
@@ -399,6 +428,14 @@ class LookupTests(PexCase):
         self.assertIs(script.function("Audit", "Busy"), script.states[""]["audit"])
         self.assertIs(script.function("Pay", "Unknown"), script.states[""]["pay"])
         self.assertIsNone(script.function("Missing", "Busy"))
+
+
+class CodeTests(PexCase):
+    def test_an_assignment_that_the_compiler_has_spoiled_is_found(self):
+        for steps in SPOILED:
+            self.assertEqual(list(pex.spoiled(with_names(*steps))), [("Go", "days")])
+        for steps in SOUND:
+            self.assertEqual(list(pex.spoiled(with_names(*steps))), [])
 
 
 if __name__ == "__main__":

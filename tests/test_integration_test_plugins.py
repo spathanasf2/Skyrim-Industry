@@ -1,4 +1,4 @@
-"""The two plugins with which Skyrim tests itself, and the check of every script attachment."""
+"""The plugins with which Skyrim tests itself, and the check of every script attachment."""
 
 from pathlib import Path
 import re
@@ -178,6 +178,25 @@ class AttachmentTests(unittest.TestCase):
             for i, change in enumerate(rows):
                 with self.subTest(expected, number=i), self.assertRaisesRegex(ValueError, expected):
                     self.check(change)
+
+    def test_a_plugin_beside_the_mod_knows_its_forms(self):
+        """Such a plugin names the mod as a master. The check needs its contents to know what a link leads to."""
+        mod = Workshop("SIMod.esp", "")
+        branch = mod.quest("SIBranchQuest", esp.Script("SIBranch"))
+        compiled = {"SIBranch": pex.Script("SIBranch", "quest"), "SIBeside": pex.Script(
+            "SIBeside", "quest", properties={"branch": pex.Property("Branch", "sibranch", "::Branch_var")})}
+
+        def finish(**more):
+            shop = Workshop("SITest.esp", "", ("Skyrim.esm", "SIMod.esp"))
+            there = esp.Form(shop.plugin.ref(f"SIMod.esp:{branch & 0xFFFFFF:08X}"))
+            shop.quest("SITestQuest", esp.Script("SIBeside", {"Branch": there}))
+            return shop.finish(compiled, **more)
+
+        with self.assertRaisesRegex(ValueError, "SIBeside.Branch on .* needs a sibranch"):
+            finish()
+        files = finish(master=esp.load(mod.plugin.data()))
+        self.assertEqual(esp.load(files["SITest.esp"]).masters, ("Skyrim.esm", "SIMod.esp"))
+        self.assertEqual(files["SEQ/SITest.seq"], struct.pack("<I", 0x02000800))
 
     def test_unknown_script_is_refused(self):
         with self.assertRaisesRegex(ValueError, "not part of this build"):

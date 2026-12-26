@@ -1,7 +1,7 @@
 Scriptname SIOwned extends ObjectReference
 {On every box of the town. Tells the watch what the player takes out of it or puts back.
 
-The branch moves its own coin and goods through the clerk's desk, so its transfers never look like that.}
+The town script moves its own coin and goods through the clerk's desk, so its transfers never look like that.}
 
 SIWatch Property Watch Auto
 Int Property Slot = 0 Auto
@@ -20,7 +20,7 @@ Event OnItemAdded(Form item, Int count, ObjectReference ref, ObjectReference sou
     EndIf
 EndEvent
 
-; Nobody comes or goes before the player's eyes, so the watch catches up when he has left.
+; Nobody comes or goes before the player's eyes, so the watch looks again when he has left.
 Event OnCellDetach()
     Watch.Round(False)
 EndEvent

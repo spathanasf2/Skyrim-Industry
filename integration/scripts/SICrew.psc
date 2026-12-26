@@ -2,20 +2,23 @@ Scriptname SICrew extends Quest
 {Tells the four people of the mine what the books know about them, and puts them where they belong when nobody
 can see it. Their packages in the plugin do the rest.
 
-Variable06 of a person says what he does by day: 0 works, 1 waits, 2 looks for food, 3 has left town.
-Variable07 is 1 while he goes to the inn tonight. People choose a package again at every full hour, and every
-fifteen seconds while they are near the player. EvaluatePackage only saves these seconds.}
+Variable06 of a person says what he does by day: 0 works, 1 waits, 2 looks for food, 3 has left town, 4 begs and
+keeps the pickaxe that somebody gave her. Variable07 is 1 while he goes to the inn tonight. People choose a package
+again at every full hour, and every fifteen seconds while they are near the player. EvaluatePackage only saves these
+seconds.}
 
 SIBranch Property Branch Auto
 Actor[] Property People Auto
-{The foreman, the hunter, the one who looks for work in the field, and the one who sells her pickaxe. These four are
-told what to do. Behind them the porter, the clerk, the runner and the guard, who only need to be put in place or buried.}
+{The foreman, the hunter, the one who looks for work in the field, and the one who sells her pickaxe. SIBranch has these
+four in the same order, and they are told what to do. Behind them come the porter, who is only put in his place, and the
+clerk, the runner and the guard, who find theirs alone.}
 ObjectReference[] Property Berths Auto
 {A mark beside each bedroll, in the same order. The bedroll is there as long as its mark is.}
 Weapon Property Bow Auto
 {Belongs to the hunter. He wears it only while he hunts.}
 Int[] Property Owners Auto
-{Where a package leads: whose it is, by his place in People, the package, a mark there, and how far from it is still there.}
+{Where a package leads: whose it is, by his place in People, the package, a mark there, and how far from it is still
+there.}
 Package[] Property Plans Auto
 ObjectReference[] Property Places Auto
 Float[] Property Reaches Auto
@@ -50,20 +53,21 @@ Function Look()
         Return
     EndIf
     Bool jumped = now - lookedAt > 1.5
+    Bool told = False
     lookedAt = now
     Int i = 0
     While i < People.Length
         If People[i].IsDead()
             Bury(i)
-        ElseIf i < 4
-            Tell(i, Branch.DayOf(i), Branch.HasSupper(i) as Int)
+        ElseIf i < 4 && Tell(i, Branch.DayOf(i), Branch.HasSupper(i) as Int)
+            told = True
         EndIf
         If jumped ; Hours went by at once, and he may still have the business of the hour before
             People[i].EvaluatePackage()
         EndIf
         i += 1
     EndWhile
-    If jumped
+    If jumped || told ; They choose a moment later. Settle would still find the old business and give them another hour
         Utility.Wait(1.0)
     EndIf
     i = 0
@@ -76,11 +80,12 @@ Function Look()
     EndWhile
 EndFunction
 
-Function Tell(Int who, Int does, Int evening)
+; True if that was new to him.
+Bool Function Tell(Int who, Int does, Int evening)
     Actor person = People[who]
     Int before = person.GetActorValue("Variable06") as Int
     If (before == does && person.GetActorValue("Variable07") as Int == evening)
-        Return
+        Return False
     EndIf
     person.SetActorValue("Variable06", does)
     person.SetActorValue("Variable07", evening)
@@ -92,9 +97,11 @@ Function Tell(Int who, Int does, Int evening)
         EndIf
     EndIf
     person.EvaluatePackage()
+    Return True
 EndFunction
 
-; His bedroll is there unless he has left town or is buried. It goes and comes while nobody looks, or after a wait.
+; His bedroll is there unless he has left town or is dead. The books say so of all but the foreman, whose bedroll goes
+; with his body. It goes and comes while nobody looks, or after a wait.
 Function MakeBed(Int who, Bool jumped)
     ObjectReference berth = Berths[who]
     Bool away = Branch.DayOf(who) == 3 || People[who].IsDisabled()
@@ -108,7 +115,7 @@ Function MakeBed(Int who, Bool jumped)
 EndFunction
 
 ; The game never removes the body of somebody who is in an alias, and all eight are. So it lies there for a day and goes
-; when nobody looks. What a miner had in his pocket has left it at the first count after his death.
+; when nobody looks. A miner's coin has left his pocket at the first count after his death.
 Function Bury(Int who)
     Actor person = People[who]
     Float now = Utility.GetCurrentGameTime()

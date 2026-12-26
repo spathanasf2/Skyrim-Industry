@@ -1,36 +1,77 @@
-"""The mine, written as section 10 of the specification asks: names in __init__, records in add()."""
-import math
+"""The mine below the gate: its rock and its camp, the crate with the day's iron, and the door that stays shut.
+
+mine.json says where everything stands, in the manner of site.json. The people and their marks are in people.json.
+
+    mine = Mine(builder, plan, data)  # Learns the names, so that every other plan can use them
+    builder.build()
+    mine.add()
+"""
+
+from integration.branch_plugin import CRATE, SOUNDS, looks
+from integration.esp import numbers, text
 from records import iter_records
-from integration.esp import bounds, model, numbers, text
-WANTED = {"PickaxeWallOfTheGame": (0x0E2BC7, b"FURN"), "ShaftDoorOfTheGame": (0x037CFE, b"DOOR"), "00003C": (0x00003C, b"WRLD"), "000D74": (0x000D74, b"CELL")}
+
+
+# What branch_plugin.stock() reads for it. The land has no name here but its number
+WANTED = {"PickaxeWallOfTheGame": (0x0E2BC7, b"FURN"), "ShaftDoorOfTheGame": (0x037CFE, b"DOOR"),
+          "00003C": (0x00003C, b"WRLD"), "000D74": (0x000D74, b"CELL")}
 SCRIPTS = ("SISheet",)
-CUT = 0x21
+IDS = {"SIPickaxeWall": "E50", "SIPitStore": "E51", "SIShaftDoor": "892"}
+BOX, NOT_THROUGH = "000021", 49  # An invisible shape, and the layer of those that people walk around
+
+
 class Mine:
     def __init__(self, builder, plan, data):
-        self.data = data
-        self.builder, self.plugin, self.raw, self.plan = builder, builder.plugin, builder.raw, plan
-        builder.learn([*plan["cells"], *plan["scenery"], *plan["cuts"], {"name": "SIPickaxeWall", "id": "E50"}, {"name": "SIPitStore", "id": "E51"},
-                       {"name": "SIShaftDoor", "id": "892"}])
+        """data is the Data folder of the installed game."""
+        self.builder, self.plugin, self.plan, self.data = builder, builder.plugin, plan, data
+        builder.learn([*plan["cells"], *plan["scenery"], *plan["cuts"],
+                       *({"name": name, "id": number} for name, number in IDS.items())])
+
     def add(self):
-        b, p = self.builder, self.plugin
-        record = b.stock["PickaxeWallOfTheGame"]
-        fields = [(tag, value) for tag, values in record.fields.items() for value in values if tag not in (b"EDID", b"VMAD", b"FULL")]
-        p.add(b"FURN", 0xE50, "SIPickaxeWall", fields)
-        p.add(b"CONT", 0xE51, "SIPitStore", [bounds((-26, -38, -25), (26, 40, 25)), (b"FULL", text("Stillhammer's Iron")),
-              model(r"Clutter\Common\CrateSmall01.nif"), (b"DATA", numbers("Bf", 1, 0)), b.link(b"SNAM", "BoxOpens"), b.link(b"QNAM", "BoxCloses")])
-        door = b.stock["ShaftDoorOfTheGame"].fields  # The same door, but whoever tries it can read what is scratched into it
-        p.add(b"ACTI", 0x892, "SIShaftDoor", [(b"OBND", door[b"OBND"][0]), (b"FULL", text("Barred Door")), (b"MODL", door[b"MODL"][0]),
-              (b"PNAM", bytes(4)), (b"RNAM", text("Look at")), (b"FNAM", bytes(2))], [b.script("SISheet", Page="SIShaftText")])
-        world = b.stock["00003C"]
-        if b"MHDT" not in world.fields:
-            later = next(r for r in iter_records([self.data / "Skyrim.esm", self.data / "Update.esm"], {b"WRLD"}) if r.key == "Skyrim.esm:0000003C" and r.source.lower() == "update.esm")
-            first, *rest = world.fields.items(); world.fields = dict([first, (b"MHDT", later.fields[b"MHDT"]), *rest])
-        # Full copies, because these have run in Skyrim. Whiterun's own records carry the partial flag, which has run there
-        p.override(world, {b"FULL": [text("Skyrim")]})
-        p.override(b.stock["000D74"])
-        ground = self.raw("wilds")
+        self.objects()
+        self.builder.each(self.plan["cells"], self.open)
         for row in self.plan["scenery"]:
-            b.put(ground, dict(row, turn=[a % math.tau for a in row["turn"]], persistent=True))
-        for row in self.plan["cuts"]:
-            shape = [(b"XPRM", numbers("3f3ffI", *row["half"], 1, 1, 0, 0.15, 1)), (b"XTRI", numbers("I", 49))]
-            p.place(ground, int(row["id"], 16), p.ref(f"Skyrim.esm:{CUT:08X}"), row["at"], (0, 0, row["turn"]), persistent=True, extra=shape)
+            self.builder.put(self.builder.raw("wilds"), dict(row, persistent=True))
+        self.builder.each(self.plan["cuts"], self.cut)
+
+    def objects(self):
+        """A place to dig, the crate and the door, each around a mesh of the stock game."""
+        def make(kind, name, fields, scripts=()):
+            self.plugin.add(kind, int(IDS[name], 16), name, fields, scripts)
+
+        # The stock one has a name, by which the player can use it, and a script that hands him ore out of nothing
+        dig = self.builder.stock["PickaxeWallOfTheGame"].fields
+        make(b"FURN", "SIPickaxeWall", [(tag, payload) for tag, payloads in dig.items() for payload in payloads
+                                        if tag not in (b"EDID", b"VMAD", b"FULL")])
+        # SIBranch counts what is in here. Without a list of contents nothing ever refills it
+        make(b"CONT", "SIPitStore", [
+            *looks("Stillhammer's Iron", *CRATE), (b"DATA", numbers("Bf", SOUNDS, 0)),
+            self.builder.link(b"SNAM", "BoxOpens"), self.builder.link(b"QNAM", "BoxCloses")])
+        # Leads nowhere. Whoever tries it can read what is scratched into the wood
+        door = self.builder.stock["ShaftDoorOfTheGame"].fields
+        make(b"ACTI", "SIShaftDoor", [
+            (b"OBND", door[b"OBND"][0]), (b"FULL", text("Barred Door")), (b"MODL", door[b"MODL"][0]),
+            (b"PNAM", bytes(4)), (b"RNAM", text("Look at")), (b"FNAM", bytes(2))],
+            [self.builder.script("SISheet", Page="SIShaftText")])
+
+    def open(self, name, cell, world, called):
+        """Open the cell that keeps the lasting things of a world, together with that world.
+
+        These are whole copies, as in every session that has shown the mine. Nobody has tried a partial one, like those
+        of the city, on open land yet. So they have to hold what later official files have added.
+        """
+        land = self.builder.stock[world]
+        if b"MHDT" not in land.fields:  # The greatest height of each square, which came with Update.esm
+            files = [self.data / file for file in ("Skyrim.esm", "Update.esm")]
+            later = next(record for record in iter_records(files, {b"WRLD"})
+                         if record.key.endswith(world) and record.source.lower() == "update.esm")
+            editor_id, *rest = land.fields.items()
+            land.fields = dict([editor_id, (b"MHDT", later.fields[b"MHDT"]), *rest])
+        self.plugin.override(land, {b"FULL": [text(called)]})
+        self.plugin.override(self.builder.stock[cell])
+
+    def cut(self, name, id, at, half, turn):
+        """A box around what stands in the way. half is from its middle to its sides. The player does not notice it."""
+        shape = (b"XPRM", numbers("3f3ffI", *half, 1, 1, 0, 0.15, 1)), (b"XTRI", numbers("I", NOT_THROUGH))
+        self.plugin.place(self.builder.raw("wilds"), int(id, 16), self.builder.raw(BOX), at, (0, 0, turn),
+                          persistent=True, extra=shape)

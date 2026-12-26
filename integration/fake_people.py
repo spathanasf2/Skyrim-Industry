@@ -25,7 +25,7 @@ import math
 
 from . import fake_forms, fake_game
 from .esp import BEGIN, CHANGE, END
-from .fake_forms import Form, Item, MiscObject, ReferenceAlias
+from .fake_forms import Form, Item, MiscObject, ReferenceAlias, Weapon
 from .fake_talk import Talk, Topic, TopicInfo, fitting, holds, run
 from .vm import Pause, native
 
@@ -192,7 +192,7 @@ class Actor(fake_forms.Actor):
 
     dead = gone_from_sight = still = arrived = told = seen = follower = False
     watches = True
-    home = current = seat = hour = lived = died = None  # hour is that of his last choice
+    home = current = seat = hour = lived = died = left = None  # hour is that of his last choice
     looks = 0  # The moment of play at which he looks again if the player is near
 
     def __init__(self, name, base=None, cell=None, values=(), level=1):
@@ -229,12 +229,13 @@ class Actor(fake_forms.Actor):
         All of them lie ahead, so that time goes on."""
         if self._busy(game):
             return
-        now, soon = game.clocks["game"], game.clocks["play"] + FRAME
-        yield "game", math.floor(now) + 1
-        if self.told or self.hour != math.floor(now):  # The clock has jumped, or he has never looked
-            yield "play", soon
+        now = game.clocks["game"]
+        hour = math.floor(now)
+        yield "game", hour + 1
+        if self.told or self.hour != hour:  # The clock has jumped, or he has never looked
+            yield "play", game.clocks["play"] + FRAME
         if game.near(self):
-            yield "play", max(self.looks, soon)
+            yield "play", max(self.looks, game.clocks["play"] + FRAME)
         scale, pace = Fraction(game.time_scale.value), self._pace(game) if self.way else 0
         if pace and scale > 0:
             cell, end = self.way[0]
@@ -455,11 +456,20 @@ class Actor(fake_forms.Actor):
 
     @native
     def UnequipItem(self, game, item: "Form", locked: "Bool" = False, silent: "Bool" = False):
+        """Out of both hands. Read in SkyrimSE.exe."""
         self.worn = [thing for thing in self.worn if thing is not item]
+        self.left = None if self.left is item else self.left
 
     @native
     def IsEquipped(self, game, item: "Form") -> "Bool":
+        """Of a weapon this tells only whether it is in the right hand. Read in SkyrimSE.exe."""
         return item in self.worn and self.items.get(item, 0) > 0
+
+    @native
+    def GetEquippedWeapon(self, game, left: "Bool" = False) -> "Weapon":
+        """A test puts a weapon into the left hand by setting left."""
+        held = [self.left] if left else [item for item in self.worn if isinstance(item, Weapon)]
+        return next((item for item in held if self.items.get(item, 0) > 0), None)
 
     @native
     def HasPerk(self, game, perk: "Perk") -> "Bool":
@@ -468,6 +478,10 @@ class Actor(fake_forms.Actor):
     @native
     def AddPerk(self, game, perk: "Perk"):
         self.perks.add(perk)
+
+    @native
+    def RemovePerk(self, game, perk: "Perk"):
+        self.perks.discard(perk)
 
     @native
     def ShowGiftMenu(self, game, giving: "Bool", kinds: "FormList" = None, stolen: "Bool" = False,

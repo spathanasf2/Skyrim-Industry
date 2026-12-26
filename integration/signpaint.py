@@ -1,34 +1,35 @@
-"""Paint the bank's sign: a weathered board with the bank's name and three coins, as DDS textures.
+"""Paint the signs of the bank: a weathered board with a name and three coins, as pictures for the game.
 
-Everything in the pictures is drawn here, so they hold nothing of the game. They only follow the layout of a stock mesh,
+Everything on them is drawn here, so they hold nothing of the game. They only follow the layout of a stock mesh,
 Clutter\\Signage\\Whiterun\\SignWRBanneredMare01.nif. Its front, part SignBanneredMare:8, shows the board in the left 85
 percent of the picture, the iron ring in the upper right corner and the edges of the frame in the strip below the ring.
 Its back, part SignBanneredMare:2, is a plain board of its own. Seen from behind it shows the picture mirrored and
 repeats it at both sides, so back() draws a mirrored picture whose outer parts are bare wood.
 
-    python -m integration.signpaint folder        writes SignBank.dds, SignBankStairs.dds and SignBankBack.dds
+    python -B -m integration.signpaint <folder>    writes SignBank.dds, SignBankStairs.dds and SignBankBack.dds
 
-Needs only the standard library. Takes a few seconds for each. The same input always gives the same bytes.
+Takes about two seconds for each. The same words always give the same bytes.
 """
 
+from functools import cache
 import math
 import random
 import struct
 import sys
 
+
 SIZE = 512
 BOARD = (54, 84, 382, 430)  # The picture inside the frame: left, top, right, bottom
 ARCH = (139, 292, 29)  # From, to, height of the bows above and below it
 
-# Strokes of the capitals in a box one unit high: width of the letter, then (thickness, points)
-S = 0.045  # Half a serif is this much wider than the stem
-
 
 def _bow(cx, cy, rx, ry, start, end, steps=14):
+    """Points on a part of an ellipse. The angles run clockwise from the top."""
     return [(cx + rx * math.sin(a), cy - ry * math.cos(a))
             for a in (start + (end - start) * i / steps for i in range(steps + 1))]
 
 
+# Capitals in a box one unit high: the width of the letter, then each stroke as (thickness, points)
 LETTERS = {
     "A": (0.74, [(0.075, [(0.06, 1), (0.36, 0)]), (0.15, [(0.36, 0), (0.67, 1)]),
                  (0.07, [(0.17, 0.64), (0.55, 0.64)]),
@@ -80,14 +81,15 @@ LETTERS = {
 
 
 class Canvas:
-    """window = (x, y, dx, dy): the drawing's point under the upper left pixel, and the step to the next pixel."""
+    """A square picture. window tells which part of the drawing it shows, as (x, y, dx, dy): the point under the upper
+    left pixel, and the step from one pixel to the next."""
 
     def __init__(self, seed=7, window=(0.0, 0.0, 1.0, 1.0)):
         self.random, self.window = random.Random(seed), window
         self.pixels = [(0.0, 0.0, 0.0)] * (SIZE * SIZE)
 
     def streaks(self, along, across):
-        """Smooth noise from 0 to 1 that is stretched: along pixels long, across pixels wide."""
+        """A function of a pixel: soft noise from 0 to 1 in streaks, along pixels long and across pixels wide."""
         wide, high = int(SIZE / across) + 3, int(SIZE / along) + 3
         knots = [[self.random.random() for _ in range(wide)] for _ in range(high)]
 
@@ -125,6 +127,7 @@ class Canvas:
         self.each((xs[0] - 2, ys[0] - 2, xs[1] + 3, ys[1] + 3), change)
 
     def stroke(self, points, width, colour, worn=None):
+        """A line through some points, with round ends."""
         pairs, half = list(zip(points, points[1:])), width / 2
 
         def distance(x, y):
@@ -138,6 +141,7 @@ class Canvas:
         self.paint((min(xs) - half, min(ys) - half, max(xs) + half, max(ys) + half), distance, colour, worn)
 
     def disc(self, x0, y0, radius, colour, worn=None, hole=0.0):
+        """A round spot, or a ring if there is a hole."""
         self.paint((x0 - radius, y0 - radius, x0 + radius, y0 + radius),
                    lambda x, y: max(math.hypot(x - x0, y - y0) - radius, hole - math.hypot(x - x0, y - y0)),
                    colour, worn)
@@ -153,14 +157,14 @@ class Canvas:
             x += (LETTERS[c][0] + gap) * wide
 
 
-def inside(x, y, spread=0.0):
-    """How far a point lies outside the picture's outline, about. Negative inside."""
+def beyond(x, y):
+    """About how far a point lies outside the board. Less than zero on it."""
     left, top, right, bottom = BOARD
     a, b, rise = ARCH
     if a < x < b:
         bow = rise * min(1.0, 1.15 * math.sin(math.pi * (x - a) / (b - a)))
         top, bottom = top - bow, bottom + bow
-    return max(left - x, x - right, top - y, y - bottom) - spread
+    return max(left - x, x - right, top - y, y - bottom)
 
 
 RED, BLACK, GOLD, DARK = (112, 30, 20), (24, 17, 12), (222, 172, 58), (128, 88, 26)
@@ -186,6 +190,7 @@ def emblem(c, words, small, worn):
 
 
 def front(words="BANK", small="GILDERGATE"):
+    """The board in its frame, with small words above the large one. Returns the colours of all pixels, row by row."""
     c = Canvas()
     long, fine, wide, blot = c.streaks(150, 5), c.streaks(45, 1.8), c.streaks(90, 40), c.streaks(26, 26)
     cross, crossfine, chips = c.streaks(5, 140), c.streaks(1.8, 40), c.streaks(9, 4)
@@ -199,7 +204,7 @@ def front(words="BANK", small="GILDERGATE"):
     c.each((0, 0, SIZE, SIZE), frame)
 
     def wood(x, y, old):
-        d = inside(x + 0.5, y + 0.5)
+        d = beyond(x + 0.5, y + 0.5)
         if d > 0.5:
             return old
         g = 0.70 + 0.34 * long(x, y) + 0.24 * fine(x, y) + 0.20 * (wide(x, y) - 0.5) + 0.12 * (blot(x, y) - 0.5)
@@ -216,7 +221,7 @@ def front(words="BANK", small="GILDERGATE"):
     for x, y in ((38, 70), (396, 66), (38, 446), (396, 446)):  # Nails
         c.disc(x, y, 8, (38, 34, 32))
         c.disc(x - 1.5, y - 1.5, 4.5, (92, 86, 80))
-    c.each((438, 0, SIZE, 74), lambda x, y, old: tuple(v * 0.55 for v in old))
+    c.each((438, 0, SIZE, 74), lambda x, y, old: tuple(v * 0.55 for v in old))  # The iron ring in its shadow
     c.disc(475.5, 36, 34, (40, 37, 35))
     c.disc(475.5, 36, 29, (96, 92, 88), hole=23)
     c.disc(475.5, 36, 19, (70, 58, 50))
@@ -255,8 +260,10 @@ def smaller(pixels, size):
 
 def blocks(pixels, size):
     """BC1, the oldest compressed format of the game: two colours and sixteen two-bit steps for every 4 x 4 pixels."""
+    def pack(p):
+        return int(p[0] / 255 * 31 + 0.5) << 11 | int(p[1] / 255 * 63 + 0.5) << 5 | int(p[2] / 255 * 31 + 0.5)
+
     out = bytearray()
-    pack = lambda p: (int(p[0] / 255 * 31 + 0.5) << 11) | (int(p[1] / 255 * 63 + 0.5) << 5) | int(p[2] / 255 * 31 + 0.5)
     for y in range(0, max(4, size), 4):
         for x in range(0, max(4, size), 4):
             four = [pixels[min(y + j, size - 1) * size + min(x + i, size - 1)] for j in range(4) for i in range(4)]
@@ -280,20 +287,20 @@ def blocks(pixels, size):
 
 
 def dds(pixels):
-    levels, size, count = [], SIZE, 0
-    while True:
-        levels.append(blocks(pixels, size))
-        count += 1
-        if size == 1:
-            break
+    """The file: a head, then the picture and all smaller ones down to a single pixel."""
+    levels, size = [blocks(pixels, SIZE)], SIZE
+    while size > 1:
         pixels, size = smaller(pixels, size), size // 2
-    head = struct.pack("<4s7I44x", b"DDS ", 124, 0xA1007, SIZE, SIZE, len(levels[0]), 0, count)
+        levels.append(blocks(pixels, size))
+    # The numbers in hexadecimal say what the head tells: height, width, format, size and smaller pictures
+    head = struct.pack("<4s7I44x", b"DDS ", 124, 0xA1007, SIZE, SIZE, len(levels[0]), 0, len(levels))
     head += struct.pack("<2I4s5I", 32, 4, b"DXT1", 0, 0, 0, 0, 0) + struct.pack("<5I", 0x401008, 0, 0, 0, 0)
     return head + b"".join(levels)
 
 
+@cache
 def pictures():
-    """File name below Data\\textures\\SkyrimIndustry -> its bytes."""
+    """{file name below Data\\Textures\\SkyrimIndustry: its bytes}, painted once for each run of Python."""
     return {"SignBank.dds": dds(front()), "SignBankStairs.dds": dds(front(small="UP THE STAIRS")),
             "SignBankBack.dds": dds(back())}
 

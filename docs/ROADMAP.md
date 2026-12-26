@@ -2,7 +2,7 @@
 
 ## Start with the census
 
-The current task is in [STATUS.md](STATUS.md). The first release plan below follows the census. The time estimates cover the pilot only and remain provisional until we measure local iteration time.
+The current task is in [STATUS.md](STATUS.md). What comes next is under [after the second release](#after-the-second-release). The first release plan below follows the census. Its time estimates cover the pilot only.
 
 | Stage | Deliverable | Evidence for completion |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ The current task is in [STATUS.md](STATUS.md). The first release plan below foll
 
 ## First playable release · Payday in Whiterun
 
-[The Whiterun branch](BRANCH.md) is the first build that a player could walk into. It runs in Skyrim and gives the same figures as the reference. [Where the milestones stand](#where-the-milestones-stand) lists what it covers. The [offline trial](PILOT.md) explores the same rules over a month. The live C2 baseline remains open.
+[The Gildergate Bank](BRANCH.md) is the playable part. The first release was a bank, a smithy and a notice between them. The second one adds the mine and its people, the ordinary shops, a letter, an errand and the law, and its effects arrive late and elsewhere. [Where the milestones stand](#where-the-milestones-stand) lists what it covers. The [offline trial](PILOT.md) explores an earlier form of the rules over a month. The live C2 baseline remains open.
 
 **The bet** — A theft in one building can change the price and availability of swords across town. A player who understands the connection can avert the shortage, exploit it, or earn a living fixing it.
 
@@ -25,7 +25,7 @@ The current task is in [STATUS.md](STATUS.md). The first release plan below foll
 
 The mine foreman comes to the bank to collect a cash payroll. The clerk opens the vault and finds it short. The foreman posts a rush job to bring in coin. If nobody takes it, the smith spends two days working through stored iron. The smith starts bidding more for iron as stocks fall. A guard captain who ordered swords eventually gets an incomplete delivery.
 
-No board explains any of this. The effects travel. A few days later the shops ask several times the usual price for a sword and have hardly any. The inn is quiet on the evening after a payday, because the miners are out on the plain looking for food. The player should run into these things first and wonder. A player who then asks around, and who never visited the bank, should be able to trace the shortage back to it. A player who planned the theft should be able to anticipate the effects.
+No board explains any of this. The effects travel. A few days later the shops ask several times the usual price for a sword and have hardly any. The inn is quiet on the evening after a payday, because the miners are out on the plain looking for food. The player should run into these things first and wonder. A player who then asks around, and who never visited the bank, should be able to trace the shortage back to it. A player who planned the theft should be able to anticipate the effects. [The calendar](BRANCH.md#after-a-full-robbery) shows how the second release does this.
 
 ## Six milestones
 
@@ -42,16 +42,16 @@ Budget roughly 11–18 weeks for this pilot at 10–15 focused hours a week. Tre
 
 ### Where the milestones stand
 
-25 December 2026. "Works" means in the reference, in the compiled scripts, in the simulated game and in Skyrim.
+25 December 2026. This is about the second release, which is whole and proven offline. Skyrim has run most of its parts, but not all of them together. [STATUS.md](STATUS.md) keeps the two apart.
 
-| Stage | Works | Missing |
+| Stage | There | Missing |
 | --- | --- | --- |
-| M0 | Deposit, save, load and withdraw exactly once. The battery repeats it in the game by itself. | Nothing |
-| M1 | One branch, buying from the account, and an optional plugin that gives coin a weight | A stash. A decision on the weight. |
-| M2 | One mine, one smith, one funded buyer, a bid that rises as iron runs low, overdue orders, a daily delivery at noon, and recovery without a reset | A player's verdict |
-| M3 | Payroll in coin from the strongbox. A player can cover a shortfall or bring iron. The three runs differ for the right reasons, and a legal withdrawal has the same effects as a theft. | A shipment that travels. For now the mine's takings wait in a box until evening. |
-| M4 | Theft moves the same coin that withdrawals pay out. Two boxes can be robbed. | Guards, a wagon and cargo on the road |
-| M5 | A quiet year stays stable, robbed towns recover, a ledger page adds up, and one long wait equals many short ones | Other mods in the same game |
+| M0 | Deposit, save, load and withdraw exactly once. Skyrim repeats it by itself. | Nothing |
+| M1 | One bank, an account that pays for a sword, and an optional plugin that gives coin a weight | A stash. A decision on the weight. |
+| M2 | A mine with four people, a porter who brings the iron at noon, a smith, a captain with a purse, and prices in the ordinary shops that rise as iron and swords run low. Everything recovers without a reset. | A player's verdict |
+| M3 | Wages in coin from the strongbox. A player can carry them, keep them, make up what is lacking or bring iron. A legal withdrawal has the same effects as a theft. | The mine's takings still go up to the bank by themselves. |
+| M4 | A guard, opening hours, locks and keys, a bounty that fits the loot, and coin that comes back after a fine. Four boxes, the porter's bag and every pocket can be robbed. | A wagon and cargo on the road |
+| M5 | A quiet year stays quiet, robbed towns recover, and one long wait equals many short ones. Saves of the first release go on. | Other mods in the same game |
 
 **If time slips**, keep the consequences and cut presentation first. Use a hired wagon parked at loading points before tackling drivable carts. A temporary vault behind a plain door is enough to test a robbery. Save excavation, custom interiors and voice acting for proven gameplay.
 
@@ -84,6 +84,21 @@ The rescue deposit creates a new 200-septim claim on the bank. It restores liqui
 - Test overflow from quest rewards and sales. Define explicit rules for followers, horses, fast travel and temporary strength effects. Never silently delete excess money or strand a mandatory quest.
 - Make every economic change observable through an ordinary interaction. Keep detailed event logs available for debugging.
 
+## After the second release
+
+The second release leaves these things out on purpose. The next four releases take them up, in this order.
+
+| Release | Left to it | Ready for it |
+| --- | --- | --- |
+| **Severio's house** | The bank leaves the arch and moves into Severio Pelagia's house above the market, with its strongbox and in a game that is already running. The house has room for a second counter and an office. | The bank's staff and its visitor have marks of their own, so they move with these marks. No script and no quest names the bank's place on the compass, or a save would keep the old one. Besides the signs, only the third paragraph of the letter names the arch. |
+| **Hard times** | A stranger from Riften, whose stall stands on the market only while people are desperate. The more of them wait before it, the less he pays and the more he asks. Pledges and warm clothes. | A pickaxe is a real thing with an owner. Its buyer pays with coin of his own and keeps it in his own pocket. Nobody digs without one, and a gift is remembered. A place on the market, [a range of numbers](../integration/README.md#numbers) and one value of each person stay free. |
+| **A second market** | Riverwood with a rival mine, a wagon, a guard who fetches swords there, a caravan and taxes. A sign on the road to the mine. Other weapons than swords at a price of their own. A stash, a house bought through the account, a carter and later letters. | A price belongs to a merchant and a day. Smith, captain, inn and Belethor have purses of their own. The new rules go into the same script, which takes over older saves step by step. |
+| **Owning the bank** | Buy the bank, set its rates, lend, pay guard and clerk, keep the trust of the customers, or lose it. | Loans, deposits and the bank's own money are separate figures. Whoever belongs to the owners of the bank may already take what he likes. A prototype has run in Skyrim for 21 game days. |
+
+**Later** come an inside for the mine, faces for new miners and a new porter, coin that weighs something by default, and a loading screen that names the bank. During the battle for Whiterun everybody goes on working for now. Fine goods, makers and a broker in the bank follow [below](#expansion-order-after-the-pilot).
+
+**These doors stay open for all of them.** A good has a holder and a place. A price belongs to a merchant and a day. Nothing that a player has improved is taken from him unasked. No rule asks why something is scarce.
+
 ## Expansion order after the pilot
 
 The [markets](MARKETS.md), [banking](BANKING.md) and [freight and timber](CORRIDOR.md) experiments test the economic choices below with synthetic holdings. The [joint month](TOWN.md) lets the player's bank fund the same mine that supplies the forge. The earlier benchmarks remain available independently. Region names, world locations, balance and release scope still need playtesting.
@@ -102,7 +117,7 @@ The [markets](MARKETS.md), [banking](BANKING.md) and [freight and timber](CORRID
 | The broker's desk | An office in the bank with a book of prices by town and good. News travels by courier, so a distant price is some days old. Buy and sell for later delivery. | A player who knows more than the book earns on it. Every contract ends in real goods or real coin. |
 | Shares and ventures | Buy parts of trading houses. A company sends out ships or caravans with real cargo. Read the portfolio at home. Protect a company, or sabotage its rival. | A share is worth what the company owns, earns and is expected to earn. An expedition returns or does not because of cargo, route, guards, pirates and weather. What the player does to a warehouse shows in the price. Nothing is scripted. |
 
-The pawn trade can come first, because it needs only the people of Whiterun and their purses. It is the other side of lending, so an own bank later competes with it. Riften's Pawned Prawn is a natural home for goods that nobody in Whiterun can afford.
+Hard times comes before the second market, because it needs only the people of Whiterun and their purses. It is the other side of lending, so an own bank later competes with it. Riften's Pawned Prawn is a natural home for goods that nobody in Whiterun can afford.
 
 The last four build on several towns and an own bank. They are meant for the months after the pilot. A study of the installed game found a way to each of them without SKSE. A single famous piece cannot have a price of its own in every region, and rare gear and the captain's own masterwork can come early. The stock game already has the houses for them: the East Empire Company in Solitude, Shatter-Shield in Windhelm, Black-Briar in Riften, Silver-Blood in Markarth and Honningbrew at Whiterun.
 

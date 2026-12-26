@@ -14,11 +14,11 @@ import unittest
 
 import counter_plugin
 from counter_plugin import _field as field, _record as record, _z as z
-from integration import esp
+from integration import esp, navmesh
 from integration.build_counter import installed_game
 from integration.esp import (Alias, AliasOf, Attachment, Form, Fragments, Group, Plugin, Script, bounds, condition,
-                             lock, model, numbers, owner, read_condition, read_scripts, room, teleport, text,
-                             write_scripts)
+                             lamp, lock, model, numbers, on_compass, owner, pictures, portal, read_condition,
+                             read_pictures, read_scripts, room, teleport, text, write_scripts)
 from records import COMPRESSED, DELETED, iter_records
 import riverwood_plugin
 from tests.test_map_sources import group, plugin as master_file, record as master_record
@@ -79,7 +79,7 @@ def sample():
 def needed(kind, *fields):
     """These fields after all others that such a record cannot go without. Those hold zeros."""
     given = {tag for tag, _ in fields}
-    rows = [(tag, b"\0" if tag in (b"DESC", b"CNAM") and kind in (b"MESG", b"BOOK", b"PERK")
+    rows = [(tag, b"\0" if tag in (b"DESC", b"CNAM") and kind in (b"MESG", b"BOOK", b"PERK", b"WEAP")
              else bytes(esp.SIZES.get((kind, tag), 12 if tag == b"OBND" else 4)))
             for tag in esp.NEEDED.get(kind, ()) if tag not in given]
     return [*rows, *fields]
@@ -223,7 +223,9 @@ class PayloadTests(unittest.TestCase):
             lambda: bounds((0, 0, 0), (40000, 1, 1)), lambda: model(r"meshes\Clutter\Box.nif"),
             lambda: model(r"Data\Clutter\Box.nif"),
             lambda: model("Clutter/Box.nif"), lambda: model(r"C:\Box.nif"), lambda: model(r"\Box.nif"),
-            lambda: model(r"Clutter\Box.dds")]
+            lambda: model(r"Clutter\Box.dds"), lambda: lamp(-1, (0, 0, 0), 1), lambda: lamp(9, (256, 0, 0), 1),
+            lambda: lamp(9, (0, 0, 0), nan), lambda: pictures([("Schild:\u00fc", 0, 1)]), lambda: portal(1, 0x10000),
+            lambda: on_compass("Caf\u00e9", 3, 1, 9), lambda: on_compass("Inn", 3, 1, endless)]
         for number, attempt in enumerate(attempts):
             with self.subTest(number), self.assertRaises(ValueError):
                 attempt()
@@ -234,6 +236,25 @@ class PayloadTests(unittest.TestCase):
                          [(b"XLOC", u32(level) + bytes(16)) for level in (1, 25, 50, 75, 100, 255)])
         self.assertEqual(lock(50, 0x801), (b"XLOC", u32(50, 0x801) + bytes(12)))
         self.assertEqual(bounds((-1, 0, 0), (1, 0, 9)), (b"OBND", pack("<6h", -1, 0, 0, 1, 0, 9)))
+
+    def test_signs_lamps_and_places_have_the_official_layout(self):
+        self.assertEqual(lamp(360, (250, 197, 118), 1.5), [
+            (b"DATA", pack("<iI4BI6fIf", -1, 360, 250, 197, 118, 0, 9, 1, 90, 1, .3333, .2, 8, 0, 0)),
+            (b"FNAM", pack("<f", 1.5))])
+        self.assertEqual(on_compass("Inn", 3, 0x801, 500), [  # Hidden until somebody comes near
+            (b"XMRK", b""), (b"FNAM", b"\0"), (b"FULL", b"Inn\0"), (b"TNAM", b"\3\0"), (b"XRDS", pack("<f", 500)),
+            (b"XLKR", u32(0, 0x801))])
+        self.assertEqual(portal(0x802, 7), (b"XNDP", pack("<IHH", 0x802, 7, 0)))
+
+    def test_pictures_for_parts_of_a_mesh_come_back(self):
+        rows = [("Sign:8", 1, Form(0x01000801)), ("Back", 0, Form(0x01000802))]
+        tag, payload = pictures(rows)
+        self.assertEqual((tag, payload), (b"MODS", b"".join((
+            u32(2, 6), b"Sign:8", u32(0x01000801, 1), u32(4), b"Back", u32(0x01000802, 0)))))
+        self.assertEqual(read_pictures(payload), rows)
+        for damaged in (*(payload[:end] for end in range(len(payload))), payload + b"\0"):
+            with self.subTest(len(damaged)), self.assertRaises(ValueError):
+                read_pictures(damaged)
 
     def test_room_takes_its_light_from_a_template_or_glows_grey(self):
         """Fog from 0 to 0 is no fog. The Shrine of Mehrunes Dagon has the same values."""
@@ -821,6 +842,86 @@ class RoomTests(unittest.TestCase):
         self.assertEqual(len(esp.load(plugin.data()).records), 1)
 
 
+class StreetTests(unittest.TestCase):
+    """What leads people to a door, and the door itself. In the game a mistake here shows nothing and tells nobody."""
+
+    BOX = bounds((-1, -1, -1), (1, 1, 1))
+
+    def street(self, change=lambda plugin, street: None):
+        """A sign with two pictures, a lamp, a place on the compass, and a locked door that people can walk to."""
+        plugin = Plugin("Street.esp")
+        street = plugin.interior(0x800, "Street")
+        shown = [plugin.add(b"TXST", number, name, [
+            (b"OBND", bytes(12)), (b"TX00", text("Board.dds")), (b"TX01", text("Board_n.dds")), *more,
+            (b"DNAM", bytes(2))]) for number, name, more in (
+                (0x801, "Front", ()), (0x802, "Paper", [(b"TX03", text("Black.dds")), (b"TX07", text("Black.dds"))]))]
+        sign = plugin.add(b"MSTT", 0x803, "Sign", [
+            self.BOX, model("Sign.nif"), pictures([("Sign:8", 1, shown[0]), ("Sign:2", 0, shown[1])]),
+            (b"DATA", b"\0")])
+        light = plugin.add(b"LIGH", 0x804, "Light", [self.BOX, *lamp(360, (250, 197, 118), 1.5)])
+        key = plugin.add(b"KEYM", 0x805, "Key", [self.BOX, (b"DATA", bytes(8))])
+        door = plugin.add(b"DOOR", 0x806, "Door", [self.BOX, (b"FNAM", b"\0")])
+        guild = plugin.add(b"FACT", 0x807, "Guild", needed(b"FACT"))
+        plugin.place(street, 0x810, sign, (0, 0, 200), scale=17)
+        plugin.place(street, 0x811, light, (0, 0, 100), scale=20)
+        arrival = plugin.place(street, 0x812, plugin.ref(MARKER), (0, 100, 0), persistent=True)
+        plugin.place(street, 0x813, plugin.ref(esp.MAP_MARKER), (0, 0, 0), persistent=True,
+                     extra=on_compass("The Bank", 3, arrival, 500))
+        walk_map = plugin.walk_map(street, 0x814, navmesh.encode(navmesh.geometry(
+            [(0, 0, 0), (99, 0, 0), (0, 99, 0)], [(0, 1, 2)], street, [(9, 9, 0, plugin.own(0x815))])))
+        for number, other in ((0x815, 0x816), (0x816, 0x815)):
+            plugin.place(street, number, door, (0, 0, 0), persistent=True, extra=[
+                teleport(plugin.own(other), (9, 9, 0)), *([portal(walk_map, 0)] if number == 0x815 else []),
+                lock(50, key), owner(guild)])
+        change(plugin, {row.id & 0xFFFFFF: row for row in plugin.records.values()})
+        return plugin.data()
+
+    def test_all_of_it_is_sound(self):
+        found = {row.id & 0xFFFFFF: row for row in esp.load(self.street()).records}
+        self.assertEqual([tag for tag, _ in found[0x815].fields], [
+            b"NAME", b"XTEL", b"XNDP", b"XLOC", b"XOWN", b"DATA"])
+        self.assertEqual([tag for tag, _ in found[0x813].fields], [
+            b"NAME", b"XMRK", b"FNAM", b"FULL", b"TNAM", b"XRDS", b"XLKR", b"DATA"])
+        self.assertEqual([found[number].first(b"XSCL") for number in (0x810, 0x811)], [pack("<f", 17), pack("<f", 20)])
+
+    def test_each_kind_with_one_mistake_is_refused(self):
+        nowhere, tool = 0x010008FF, 0x01000805
+
+        def without(number, tag):
+            return lambda plugin, rows: replace(rows[number], tag, None)
+
+        def with_(number, tag, payload):
+            return lambda plugin, rows: replace(rows[number], tag, payload)
+
+        def walk(doors, room=0x01000800):
+            return with_(0x814, b"NVNM", navmesh.encode(navmesh.geometry(
+                [(0, 0, 0), (99, 0, 0), (0, 99, 0)], [(0, 1, 2)], room, [(9, 9, 0, door) for door in doors])))
+
+        def comes_and_goes(plugin, rows):
+            rows[0x812].flags = 0
+
+        for name, reason, change in (
+                ("a lamp without strength", "lacks", without(0x804, b"FNAM")),
+                ("a lamp of an older layout", "44 bytes in", with_(0x804, b"DATA", bytes(44))),
+                ("a sign that may not swing", "lacks", without(0x803, b"DATA")),
+                ("a sign without a mesh", "lacks", without(0x803, b"MODL")),
+                ("a picture without relief", "lacks", without(0x802, b"TX01")),
+                ("a picture that is no picture", "wrong sort .* Expected TXST", with_(
+                    0x803, *pictures([("Sign:8", 1, tool)]))),
+                ("one of two pictures that is missing", "missing form 010008FF", with_(
+                    0x803, *pictures([("Sign:8", 1, 0x01000801), ("Sign:2", 0, nowhere)]))),
+                ("a place without an arrival", "missing form 010008FF", with_(0x813, b"XLKR", u32(0, nowhere))),
+                ("an arrival that comes and goes", "has to be persistent", comes_and_goes),
+                ("a place of an unknown sort", "1 bytes in", with_(0x813, b"TNAM", b"\3")),
+                ("a key that is no key", "wrong sort .* Expected KEYM", with_(0x815, *lock(50, 0x01000807))),
+                ("an owner that owns nothing", "wrong sort .* Expected FACT, NPC_", with_(0x815, *owner(tool))),
+                ("a door before no walk map", "missing form 010008FF", with_(0x815, *portal(nowhere, 0))),
+                ("a walk map with a door that is missing", "missing form 010008FF in b'NVNM'", walk([nowhere])),
+                ("a walk map for a room that is missing", "missing form 010008FF in b'NVNM'", walk([], nowhere))):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
+                self.street(change)
+
+
 class WorldTests(unittest.TestCase):
     """References for the streets of a city go into one cell that its worldspace keeps for them."""
 
@@ -1148,7 +1249,10 @@ class CheckTests(unittest.TestCase):
         b"ACTI": "SNAM:4:0:SNDR VNAM:4:0:SNDR KNAM:4:0:KYWD WNAM:4:0:WATR", b"CONT": "SNAM:4:0:SNDR QNAM:4:0:SNDR",
         b"DOOR": "SNAM:4:0:SNDR ANAM:4:0:SNDR", b"MISC": "YNAM:4:0:SNDR ZNAM:4:0:SNDR", b"OTFT": "INAM:4:0:ARMO",
         b"KEYM": "YNAM:4:0:SNDR ZNAM:4:0:SNDR", b"BOOK": "YNAM:4:0:SNDR INAM:4:0:STAT", b"LIGH": "SNAM:4:0:SNDR",
-        b"PERK": "NNAM:4:0:PERK"}
+        b"PERK": "NNAM:4:0:PERK", b"FURN": "KNAM:4:0:KYWD", b"STAT": "DNAM:12:4:MATO", b"MSTT": "SNAM:4:0:SNDR",
+        b"LCTN": "PNAM:4:0:LCTN FNAM:4:0:FACT NAM1:4:0:MUSC",
+        b"WEAP": "ETYP:4:0:EQUP EITM:4:0:ENCH BIDS:4:0:IPDS BAMT:4:0:MATT INAM:4:0:IPDS WNAM:4:0:STAT CNAM:4:0:WEAP "
+                 "SNAM:4:0:SNDR XNAM:4:0:SNDR TNAM:4:0:SNDR UNAM:4:0:SNDR NAM9:4:0:SNDR NAM8:4:0:SNDR"}
 
     def link(self, target, kind, tag, size, place, more=0):
         """A record of this kind with a field that leads to a new record of the target's kind, or to nothing."""
@@ -1170,13 +1274,17 @@ class CheckTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, reason):
                             self.link(wrong, *field, more)
 
-    def test_people_and_talk_need_their_fields_once_and_in_their_size(self):
+    def test_records_of_this_project_need_their_fields_once_and_in_their_size(self):
         """Each field with its size. A star marks those that can come again."""
         for kind, row in {
                 b"NPC_": "ACBS:24 AIDT:20 DATA:0 DNAM:52 NAM5:2 NAM6:4 NAM7:4 NAM8:4 QNAM:12 RNAM:4 CNAM:4 OBND:12",
                 b"PACK": "PKDT:12 PSDT:12 PKCU:12 XNAM:1 POBA:0 POEA:0 POCA:0", b"DLBR": "QNAM:4 TNAM:4 DNAM:4 SNAM:4",
                 b"DIAL": "PNAM:4 DATA:4 SNAM:4 TIFC:4", b"INFO": "ENAM:4 CNAM:1", b"GLOB": "FNAM:1 FLTV:4",
                 b"BOOK": "OBND:12 DATA:16", b"KEYM": "OBND:12 DATA:8", b"LIGH": "OBND:12 DATA:48 FNAM:4",
+                b"TXST": "OBND:12 DNAM:2", b"STAT": "OBND:12 DNAM:12", b"MSTT": "OBND:12 DATA:1",
+                b"DOOR": "OBND:12 FNAM:1", b"ACTI": "OBND:12 PNAM:4 FNAM:2",
+                b"FURN": "OBND:12 PNAM:4 FNAM:2 MNAM:4 WBDT:2",
+                b"WEAP": "OBND:12 DATA:10 DNAM:100 CRDT:24 VNAM:4",
                 b"FACT": "DATA:4 CRVA:20 VENV:12", b"PERK": "DATA:5*", b"ACHR": "NAME:4 DATA:24"}.items():
             for tag, size in (word.split(":") for word in row.split()):
                 tag, many, size = tag.encode(), "*" in size, int(size.strip("*"))

@@ -8,8 +8,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from branch import OPENING, Branch
-from integration.journal import BOOKS, BOXES, FIGURES, LOSSES, MISSING, join, lives, main, outside, replay, rows
+from branch import FLAVIAN, HALLBERA, OPENING, Branch
+from integration.journal import (BOOKS, BOXES, FIGURES, LOSSES, MISSING, join, lives, main, outside, repeat, replay,
+                                 rows)
 
 STAMP = "[12/24/2026 - 01:02:03PM] "
 
@@ -48,8 +49,13 @@ class Game:
             for hour in range(branch.hour + 1, branch.hour + hours + 1):
                 branch.advance_to(hour)
                 if hour % 24 == 0:
-                    for loss in set(MISSING.values()):
+                    for loss in LOSSES:
                         self.missing[name, loss] = max(0, self.missing[name, loss])
+                if hour % 24 == 7 and branch.sword_at == 100 and not branch.out:
+                    self.missing[name, "missing_goods"] = self.missing[name, "missing_pit"] = 0
+                if hour % 24 == 8 and branch.sword_at == 100 and branch.paid_day == branch.hour // 24 + 1:
+                    if not branch.rescue:
+                        self.missing[name, "missing_takings"] = 0
                 if hour % 24 == 20:
                     page = [int(branch._row[key] if key in branch._row else getattr(branch, key)) for key in FIGURES]
                     page += [getattr(branch, key) for key in OPENING] + [self.missing[name, loss] for loss in LOSSES]
@@ -122,10 +128,51 @@ class JournalTests(unittest.TestCase):
         game.forward(20)
         text = "\n".join(game.lines)
         self.assertEqual(replay(rows(text)), {"town": []})
-        self.assertEqual([line.split(",")[-len(LOSSES)] for line in game.lines if ",books," in line], ["-200", "0", "70"])
+        found = [line.split(",")[-len(LOSSES)] for line in game.lines if ",books," in line]
+        self.assertEqual(found, ["-200", "0", "70"])
         # The real script marks what happened before the first midnight
         early = text.replace("town,0,", "town,-1,").replace(",-200,0,0,0", ",0,0,0,0")
         self.assertEqual(replay(rows(early)), {"town": []})
+
+    def test_a_theft_that_has_done_no_harm_is_forgotten(self):
+        """An ingot from the pit with the first morning on which a sword costs what it should, a few coins from the cash
+        box with the payday that goes well in spite of it, and what is missing from the strongbox never."""
+        game = Game("town")
+        game.forward(33)
+        game.do("town", "mine", -5)
+        game.do("town", "mine_iron", -1)
+        game.do("town", "vault", -20)
+        game.forward(24 * 4)
+        self.assertEqual(replay(rows("\n".join(game.lines))), {"town": []})
+        found = [line.split(",")[-len(LOSSES):] for line in game.lines if ",books," in line]
+        self.assertEqual(found[1:], [["20", "5", "0", "1"]] * 2 + [["20", "5", "0", "0"], ["20", "0", "0", "0"]])
+
+    def test_a_theft_is_remembered_as_long_as_swords_are_dear(self):
+        """At whatever hour between two paydays somebody robs a box, once or on four days. Else nobody could tell him
+        who asks at noon why a sword costs so much."""
+        for box, clocks in (("mine_iron", range(24)), ("forge_iron", range(24)), ("forge_sword", range(24)),
+                            ("mine", range(12, 19, 2)), ("pack", (10, 11))):
+            for first in range(8, 12):
+                for clock in clocks:
+                    for times in (1, 4):
+                        self.rob(box, first, clock, times)
+
+    def rob(self, box, first, clock, times):
+        game, dear = Game("town"), 0
+        branch = game.branches["town"] = Branch()
+        for day in range(first, first + 30):
+            for hour in sorted((24 * day + clock, 24 * day + 11)):
+                game.forward(hour - game.hours)
+                if hour % 24 == clock and day < first + times and getattr(branch, box) > 0:
+                    if box == "pack":
+                        branch.take(branch.pack, box)
+                    else:
+                        game.do("town", box, -getattr(branch, box))
+                if hour % 24 == 11 and branch.sword_at > 100:
+                    dear += 1
+                    known = branch.load_gone if box == "pack" else game.missing["town", MISSING[box]]
+                    self.assertGreater(known, 0, (box, first, clock, times, day))
+        self.assertTrue(dear or box == "mine", (box, first, clock, times))  # The strongbox has some coin to spare
 
     def test_letter_case_does_not_matter(self):
         self.assertFalse(any(replay(rows(FIRST.upper())).values()))
@@ -185,6 +232,87 @@ class JournalTests(unittest.TestCase):
         self.assertFalse(any(replay(join(rows(astray), rows(SECOND))).values()))
         with self.assertRaises(ValueError):
             join(rows(SECOND), rows(SECOND))
+
+
+class PeopleTests(unittest.TestCase):
+    """Every word that the script has for people, for wages and for the shop's window, with the model as the script."""
+
+    def life(self):
+        """Six weeks of a town, and its branch at the end."""
+        game = Game("town")
+        branch = game.branches["town"] = Branch()
+
+        def tell(*words):
+            """The script writes the last hour that has run, and -1 before the first midnight."""
+            game.lines.extend(f"town,{branch.hour or -1},{word}" for word in words)
+
+        def at(day, clock):
+            game.forward(24 * (day - 1) + clock - branch.hour)
+
+        tell("people,1", "picks1,1", "picks2,1", "picks3,1", "trader,1")
+        tell(f"first_visit,{branch.first_visit()}", f"entrust,{branch.entrust()}",
+             f"hand_over,{branch.hand_over(300)}")
+        at(1, 21)
+        branch.outside("crew", -90), branch.outside("meals", 6), branch.outside("town", -20)
+        tell("pocket1,-60", "pocket3,-30", "meals,6", "till,-20")
+        at(2, 11)
+        branch.outside("pack", -4), branch.outside("pouch", 7)
+        tell("pack,-4", "pocket0,7")
+        game.do("town", "vault", -branch.vault)
+        at(9, 11)
+        self.assertEqual((branch.shelf, branch.out), (1, True))
+        branch.buy_tool(), branch.tool(HALLBERA, 1)
+        tell("shelf,-1", "picks3,1", "gift,1")
+        branch.trader = False
+        tell("trader,-1")
+        at(10, 21)
+        branch.kill(FLAVIAN)
+        tell("dies,3")
+        branch.buy_sword(155), branch.buy_sword(155)
+        tell("window_swords,2", "window_coin,310")
+        at(25, 11)
+        branch.kill_porter()
+        tell("porter_dies,1")
+        at(42, 21)
+        return game.lines, branch
+
+    def test_every_word_is_repeated(self):
+        lines, branch = self.life()
+        branches, problems = repeat(rows("\n".join(lines)))
+        self.assertEqual(problems, {"town": []})
+        for key in (*OPENING, "tools", "dead", "gift", "trader", "heard", "porter_back", "out", "inn"):
+            self.assertEqual(getattr(branches["town"], key), getattr(branch, key), key)
+        self.assertEqual((branch.dead, branch.gift, branch.hired), ([False, False, True, False], True, 1))
+
+    def test_every_lost_or_wrong_word_is_noticed(self):
+        lines, _ = self.life()
+        for i, line in enumerate(lines):
+            if ",books," in line or line.startswith("battery"):
+                continue
+            if line.split(",")[2] not in ("trader", "gift"):  # In this story they come too late to change anything
+                with self.subTest("lost", line=line):
+                    self.assertTrue(replay(rows("\n".join(lines[:i] + lines[i + 1:])))["town"])
+        for word, wrong in (("first_visit,250", "first_visit,249"), ("entrust,600", "entrust,500"),
+                            ("dies,3", "dies,5"), ("window_coin,310", "window_coin,311"), ("picks3,1", "picks4,1"),
+                            ("till,", "tell,")):
+            with self.subTest(wrong):
+                text = "\n".join(lines)
+                self.assertIn(word, text)
+                self.assertTrue(replay(rows(text.replace(word, wrong)))["town"])
+
+    def test_a_town_that_was_under_way_goes_on(self):
+        """What had happened on that day before, and what was missing from the boxes, the model cannot know."""
+        lines, end = self.life()
+        for day, clock in ((3, 12), (3, 20), (3, 21), (4, 0)):
+            hour, branch = 24 * (day - 1) + clock, Branch(people=False)
+            begun = [line for line in lines if not line.startswith("battery") and int(line.split(",")[1]) <= hour]
+            branch = repeat(rows("\n".join(begun)))[0]["town"]
+            branch.advance_to(hour)
+            branch._row = {}
+            rest = [line for line in lines if not line.startswith("battery") and int(line.split(",")[1]) > hour]
+            self.assertEqual(repeat(rows("\n".join(rest)), {"town": branch})[1], {"town": []}, (day, clock))
+            for key in OPENING:
+                self.assertEqual(getattr(branch, key), getattr(end, key), key)
 
 
 class OutsideTests(unittest.TestCase):

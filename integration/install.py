@@ -5,11 +5,12 @@
     python -m integration.install --remove    take all of that out again
     python -m integration.install --status    say what is installed
 
-Only the plugin, its start list and the compiled scripts go into the Data folder. The optional
-weight of coin stays out. A record with the checksum of every added file lies in
+Only the plugin, its start list, the pictures on its signs and the compiled scripts go into the Data
+folder. The optional weight of coin stays out. A record with the checksum of every added file lies in
 .local/installed.json. A file of the same name but with other bytes, which the record does not know,
 belongs to somebody else, and then the command stops before it changes anything. A plugin that is on
-already keeps its place in the list. Saves are never touched.
+already keeps its place in the list. Saves are never touched, and a version that would take something
+out of the saves of the installed one is refused.
 A test session takes the mod out for as long as it lasts and puts it back.
 """
 
@@ -59,6 +60,20 @@ def _states(places, known):
     """{path: "missing", "changed", "half updated" or "ours"} for every file in a record."""
     return {name: session._state(session._content(places.game / "Data" / name), sums)
             for name, sums in known["files"].items()}
+
+
+def check_saves(files, places):
+    """Raise ValueError if the saves of the installed version would lose something with these files."""
+    from integration import releases  # Imports this module, so not at the top
+
+    states = _states(places, session.record(places) or {"files": {}})
+    there = {name: session._content(places.game / "Data" / name) for name, state in states.items()
+             if state in ("ours", "half updated")}
+    if branch_plugin.NAME in there:
+        lost = releases.refused(releases.compare(releases.Release(there), releases.Release(files)))
+        if lost:
+            raise ValueError("saves made with the installed version would suffer, so nothing was changed. To go back to"
+                             " an older version on purpose, use --remove first\n  " + "\n  ".join(map(" ".join, lost)))
 
 
 def install(files, places):
@@ -168,7 +183,9 @@ def main():
             if package is None:
                 output = Path(__file__).resolve().parents[1] / "build" / "branch"
                 package = next(iter(branch_plugin.package(installed_game(), output, branch_plugin.COIN_WEIGHT)))
-            install(contents(package), places)
+            files = contents(package)
+            check_saves(files, places)
+            install(files, places)
         print("\n".join(status(places)))
     except OSError as error:
         parser.error(f"{error}. If that stopped the work halfway, repeat the command before anybody plays")

@@ -14,7 +14,8 @@ from integration.esp import Form, condition
 from records import DELETED
 from tests.test_integration_branch_plugin import SITE
 from tests.test_integration_esp import official_file, replace, u32
-from tests.test_integration_people import FACE, GAME, LASTING, PLAN as CREW, VOICE, Village, archive, donor, edit, game
+from tests.test_integration_people import (FACE, GAME, LASTING, PLAN as CREW, VOICE, FinishedMod, Village, archive,
+                                           donor, edit, game)
 
 
 AGREES, REGRETS, THANKS, PROMISES = 0x860, 0x861, 0x862, 0x863
@@ -424,6 +425,21 @@ class MistakeTests(Tavern):
 
     def test_the_first_topic_may_be_any_of_the_branch(self):
         self.build(edit("B54", then=["SIAskBread"]), damage=lambda rows: replace(rows[0xB40], b"SNAM", u32(0x01000B32)))
+
+
+class FinishedTalkTests(FinishedMod):
+    """talk.json in the finished mod, compared with the recordings of the installed game."""
+
+    def test_the_plan_of_the_mod_fits_the_installed_game(self):
+        talk.check(self.build(talk), self.SKYRIM)
+
+    def test_mistakes_that_only_the_installed_game_shows(self):
+        for name, reason, line in (
+                ("a line that is not there", "missing form 00FFFFF0", "FFFFF0"),
+                ("a coin", "0000000F .*wrong sort", "00000F"),
+                ("what a miner has recorded", "INFO 01000B93 needs 00066257 from the voice femaleeven", "066257")):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, reason):
+                talk.check(self.build(talk, edit("B93", line=line)), self.SKYRIM)  # The clerk's greeting
 
 
 @unittest.skipUnless(official_file(), "Skyrim SE is not installed")

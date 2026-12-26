@@ -6,12 +6,10 @@ from io import StringIO
 import unittest
 from unittest.mock import patch
 
-from integration import journal, live, probe, rehearse, test_plugins, tour
-from integration.branch_plugin import NAME, build, heavy_coin
+from integration import journal, live, probe, rehearse, test_plugins
 from integration.fake_game import Actor, FakeGame
 from integration.vm import native
 from tests.small_town import setUpModule
-from tests.test_integration_branch_plugin import GOLD, SITE, invented
 
 
 class SelfTests(unittest.TestCase):
@@ -77,17 +75,6 @@ class SelfTests(unittest.TestCase):
         self.assertEqual(len(game.saves), 1)
         (_, lines), = game.closed_logs
         self.assertEqual({line.split(":")[0] for line in journal.outside(journal.rows("\n".join(lines)))}, {"quiet"})
-
-    def test_tour_finds_everything_that_the_plan_names(self):
-        scripts, stock = rehearse.compiled(live.TESTS["tour"].scripts), invented()
-        mod = build(SITE, stock, scripts)
-        files = {**mod, **heavy_coin(GOLD), **test_plugins.tour(scripts, SITE, mod[NAME])}
-        game = rehearse.world(files, scripts).game
-        game.choices.extend(rehearse.ANSWERS["tour"])
-        lines = rehearse.finish(game, 1000)["sitour"]
-        self.assertEqual([title for title, held, _ in tour.met(SITE, "\n".join(lines)) if not held], [])
-        self.assertEqual([row.message.name for row in game.shown], ["SICounterText"])
-        self.assertEqual(game.find("Survival_PlayerHasBeenPrompted").value, 1)
 
 
 if __name__ == "__main__":

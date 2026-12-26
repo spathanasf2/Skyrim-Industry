@@ -1,5 +1,5 @@
 {
- "_": "Who lives and works for the bank and the mine. Six digits belong to Skyrim.esm, other names to the plans of this mod. Headings are degrees clockwise from north, turns are radians.",
+ "_": "Who lives and works for the bank and the mine. Six digits belong to Skyrim.esm, other names to the plans of this mod. Headings are degrees clockwise from north, turns are radians. The values 73 and 74 of a person are Variable06, what he does by day, and Variable07, whether he goes to the inn: SICrew tells what the numbers mean. crew.py reads food and where.",
  "outfits": [
   {"name": "SIGuardClothes", "id": "C10", "items": ["02150D", "0A6D7F"]}],
  "markers": [
@@ -48,7 +48,7 @@
   {"name": "BedFlavian", "id": "1132", "form": "036ED3", "cell": "wilds", "at": [12590, -6255, -4700.31], "turn": [6.2043, 6.1668, 6.1087], "owner": "SIFlavian", "follows": "BerthFlavian"},
   {"name": "BedHallbera", "id": "1133", "form": "036ED3", "cell": "wilds", "at": [12735, -6250, -4717.12], "turn": [6.1727, 6.1597, 5.6723], "owner": "SIHallbera", "follows": "BerthHallbera"}],
  "packages": [
-  {"name": "SIPackCounter", "id": "C30", "template": "SandboxAndKeepEyeOn", "start": 8, "hours": 12, "values": {"place": ["near", "ClerkSpot", 170], "watch": ["the", "Player"], "watched": ["in_cell", "SIWhiterunBranch"], "pursuit": ["near_start", 0], "eat": 0, "sleep": 0, "sit": 0}},
+  {"name": "SIPackCounter", "id": "C30", "template": "SandboxAndKeepEyeOn", "start": 8, "hours": 12, "values": {"place": ["near", "ClerkSpot", 170], "watch": ["the", "Player"], "watched": ["in_cell", "SIWhiterunBranch"], "pursuit": ["near", "ClerkSpot", 0], "eat": 0, "sleep": 0, "sit": 0}},
   {"name": "SIPackEvening", "id": "C38", "template": "Sandbox", "values": {"place": ["near", "ClerkSpot", 600], "sleep": 0, "wander": 1}},
   {"name": "SIPackSleep", "id": "C39", "template": "Sleep", "start": 0, "hours": 8, "values": {"place": ["near", "BedSpot", 300], "lock": 0, "warn": 0}},
   {"name": "SIPackBench", "id": "C31", "template": "Sandbox", "start": 8, "hours": 11, "values": {"place": ["near", "BenchSpot", 140], "eat": 0, "sleep": 0, "idles": 0, "special": 0, "energy": 10}},

@@ -1,4 +1,6 @@
-"""The open-ended Whiterun branch. Whole-number rules that the game script reproduces.
+"""The Whiterun branch of the first release. Its rules no longer change.
+
+Saves of that release are checked with them, and branch.adopt() goes on from here.
 
 Payday stops after 30 days: its seam and its buyer run dry and nobody spends their
 earnings. Here wages and profits return to the guard captain as taxes, the branch lends

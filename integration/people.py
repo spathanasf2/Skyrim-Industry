@@ -20,6 +20,7 @@ from math import radians, tau
 import struct
 
 from integration import esp
+from integration.branch_plugin import IDS
 from integration.esp import COMPARE, Form, numbers, text
 from records import archived, iter_records
 
@@ -47,26 +48,34 @@ TEMPLATES = {
     # Walk from marker to marker, each of which is linked to the next
     "Patrol": (0x017723, 3, 0x09, [
         (0, "from", "SingleRef", None), (1, "radius", "Float", 150), (2, "repeat", "Bool", 1),
-        (4, "nearest", "Bool", 1), (6, "ride", "Bool", 0), (8, "static", "Bool", 0)])}
-_ANY = lambda kind: numbers("iIi", 2, kind, 0)
-TEMPLATES.update({
+        (4, "nearest", "Bool", 1), (6, "ride", "Bool", 0), (8, "static", "Bool", 0)]),
+    # Sit down at a table there and eat what one carries or finds, or else pretend to
     "Eat": (0x019714, 8, 0x24, [
-        (0, "place", "Location", None), (21, "unlock", "Bool", 1), (1, "food", "TargetSelector", 15), (4, "found", "ObjectList", 0),
-        (5, "seats", "TargetSelector", 27), (6, "seat", "ObjectList", 0), (10, "pieces", "Int", 1), (12, "own_food", "Bool", 1), (16, "ride", "Bool", 0),
-        (14, "never", "Bool", 0), (23, "pretend", "Bool", 1), (25, "eat", "Bool", 1), (26, "sleep", "Bool", 0), (27, "talk", "Bool", 1), (28, "idles", "Bool", 1),
-        (33, "special", "Bool", 1), (29, "sit", "Bool", 1), (30, "wander", "Bool", 1), (35, "far", "Float", 300), (8, "roads", "Bool", 0), (32, "energy", "Float", 0)]),
+        (0, "place", "Location", None), (21, "unlock", "Bool", 1), (1, "food", "TargetSelector", 15),
+        (4, "found", "ObjectList", None), (5, "seats", "TargetSelector", 27), (6, "seat", "ObjectList", None),
+        (10, "pieces", "Int", 1), (12, "own_food", "Bool", 1), (16, "ride", "Bool", 0), (14, "never", "Bool", 0),
+        (23, "pretend", "Bool", 1), (25, "eat", "Bool", 1), (26, "sleep", "Bool", 0), (27, "talk", "Bool", 1),
+        (28, "idles", "Bool", 1), (33, "special", "Bool", 1), (29, "sit", "Bool", 1), (30, "wander", "Bool", 1),
+        (35, "far", "Float", 300), (8, "roads", "Bool", 0), (32, "energy", "Float", 0)]),
+    # Sleep in a bed there. lock is about the doors of the house
     "Sleep": (0x019717, 6, 0x1B, [
-        (0, "place", "Location", None), (1, "beds", "TargetSelector", 26), (15, "lock", "Bool", 1), (13, "warn", "Bool", 1), (11, "ride", "Bool", 0),
-        (2, "bed", "ObjectList", 0), (8, "never", "Bool", 0), (17, "eat", "Bool", 0), (18, "sleep", "Bool", 1), (19, "talk", "Bool", 1), (20, "idles", "Bool", 1),
-        (21, "sit", "Bool", 1), (25, "special", "Bool", 1), (22, "wander", "Bool", 1), (26, "far", "Float", 300), (6, "roads", "Bool", 0), (24, "energy", "Float", 50)]),
-    "SitTarget": (0x0A9277, 2, 0x11, [(16, "seat", "SingleRef", None), (3, "wait", "Float", 0), (4, "stop", "Bool", 0)])})
+        (0, "place", "Location", None), (1, "beds", "TargetSelector", 26), (15, "lock", "Bool", 1),
+        (13, "warn", "Bool", 1), (11, "ride", "Bool", 0), (2, "bed", "ObjectList", None), (8, "never", "Bool", 0),
+        (17, "eat", "Bool", 0), (18, "sleep", "Bool", 1), (19, "talk", "Bool", 1), (20, "idles", "Bool", 1),
+        (21, "sit", "Bool", 1), (25, "special", "Bool", 1), (22, "wander", "Bool", 1), (26, "far", "Float", 300),
+        (6, "roads", "Bool", 0), (24, "energy", "Float", 50)]),
+    # Sit on one certain seat, which can be a mark on the ground
+    "SitTarget": (0x0A9277, 2, 0x11, [
+        (16, "seat", "SingleRef", None), (3, "wait", "Float", 0), (4, "stop", "Bool", 0)])}
 # Ways to name a place or somebody, each as [way, form, radius]. The form of a link is its keyword, if it has one.
 # near_start is around the spot where the plugin puts the person.
 PLACES = {"Location": (b"PLDT", {"near": 0, "in_cell": 1, "near_start": 3, "near_link": 6}),
           "SingleRef": (b"PTDA", {"the": 0, "the_link": 3})}
 FORMS = {"near": (1,), "in_cell": (1,), "the": (1,), "near_start": (0,)}  # How many each can have, else 0 or 1
+KIND_OF = 2  # A TargetSelector can also be the number of a kind of thing: 15 food, 26 a bed, 27 a seat to eat at
 SPEEDS = {"walk": 0, "jog": 1, "run": 2, "fast walk": 3}
 OWN_SPEED = 0x2000  # Without this flag the game chooses the speed
+FLAGS = {"unarmed": 0x200000, "drawn": 0x800000}  # Puts the weapons away, or keeps one in the hand
 INSTANCE = 18  # The type of a package that somebody can have. 19 is a template
 CHATTY = 0xFEFF  # Greets, chats, watches fights and reacts to the player, as in 1,605 of 7,857 official packages
 
@@ -75,31 +84,31 @@ def _value(name, sort, value):
     """The field that hands over one value."""
     if sort == "Bool" and value in (0, 1):
         return b"CNAM", numbers("B", value)
-    if sort == "Int":
+    if sort == "Int" and type(value) is int:
         return b"CNAM", numbers("i", value)
-    if sort == "TargetSelector":
-        return b"PTDA", _ANY(value)
-    if sort == "ObjectList":
-        return b"CNAM", bytes(4)
     if sort == "Float" and isinstance(value, (int, float)):
         return b"CNAM", numbers("f", value)
-    if sort in PLACES and value and isinstance(value, (list, tuple)):
-        tag, ways = PLACES[sort]
+    if sort == "ObjectList" and value is None:  # What the game finds there
+        return b"CNAM", bytes(4)
+    if sort == "TargetSelector" and type(value) is int:
+        return b"PTDA", numbers("iIi", KIND_OF, value, 0)
+    named = "SingleRef" if sort == "TargetSelector" else sort
+    if named in PLACES and value and isinstance(value, (list, tuple)):
+        tag, ways = PLACES[named]
         way, *rest = value
         forms = [item for item in rest if isinstance(item, Form)]
         radius = [item for item in rest if not isinstance(item, Form)]
         if way in ways and len(forms) in FORMS.get(way, (0, 1)) and len(radius) < 2 and min(radius, default=0) >= 0:
             return tag, numbers("iIi", ways[way], *(forms or [0]), *(radius or [0]))
-    expected = {"Bool": "0 or 1", "Float": "a number"}.get(sort) or (
+    expected = {"Bool": "0 or 1", "Int": "a whole number", "Float": "a number", "ObjectList": "nothing from us",
+                "TargetSelector": "the number of a kind, or a certain thing as [the, name]"}.get(sort) or (
         f"one of {', '.join(PLACES[sort][1])} with its form and radius")
     raise ValueError(f"{name} needs {expected}, not {value}")
 
 
-PACKAGE_FLAGS = {"unarmed": 0x200000, "drawn": 0x800000}
-
-
-def package_fields(template, values, start=None, hours=0, conditions=(), speed=None, more=()):
-    """The fields of a package. values gives numbers and places under the names in TEMPLATES.
+def package_fields(template, values, start=None, hours=0, conditions=(), speed=None, flags=()):
+    """The fields of a package. values gives numbers and places under the names in TEMPLATES, and flags has names of
+    FLAGS.
 
     start is the full hour at which it begins, for up to 24 hours. Without it the package fits at any time. Of all
     packages of a person the first one runs that fits the hour and whose conditions hold.
@@ -108,6 +117,8 @@ def package_fields(template, values, start=None, hours=0, conditions=(), speed=N
         raise ValueError(f"there is no template {template}")
     if speed is not None and speed not in SPEEDS:
         raise ValueError(f"there is no speed {speed}")
+    if set(flags) - FLAGS.keys():
+        raise ValueError(f"there is no flag {', '.join(set(flags) - FLAGS.keys())}")
     if start is None and hours or start is not None and not (start in range(24) and hours in range(1, 25)):
         raise ValueError("a package runs all day, or from a full hour for 1 to 24 hours")
     base, version, marker, inputs = TEMPLATES[template]
@@ -117,9 +128,8 @@ def package_fields(template, values, start=None, hours=0, conditions=(), speed=N
     given = [row for _, name, sort, default in inputs
              for row in ((b"ANAM", text(sort)), _value(name, sort, values.get(name, default)))]
     nothing = [(b"INAM", bytes(4)), (b"PDTO", bytes(8))]  # No gesture and no words at the beginning, end or change
-    flags, pace = (OWN_SPEED, SPEEDS[speed]) if speed else (0, SPEEDS["run"])
-    flags |= sum(PACKAGE_FLAGS[flag] for flag in more)
-    return [(b"PKDT", numbers("IBBBBHH", flags, INSTANCE, 0, pace, 0, CHATTY, 0)),
+    bits, pace = sum(FLAGS[flag] for flag in set(flags)) | OWN_SPEED * bool(speed), SPEEDS[speed or "run"]
+    return [(b"PKDT", numbers("IBBBBHH", bits, INSTANCE, 0, pace, 0, CHATTY, 0)),
             (b"PSDT", numbers("bbBbb3xi", -1, -1, 0, -1 if start is None else start, -1, hours * 60)), *conditions,
             (b"PKCU", numbers("III", len(inputs), base, version)), *given,
             *((b"UNAM", numbers("B", number)) for number, *_ in inputs), (b"XNAM", numbers("B", marker)),
@@ -136,10 +146,12 @@ BODY = numbers("6h", -22, -14, 0, 22, 14, 128)  # As in stock people of any size
 
 
 def wanted(plan):
-    """What branch_plugin.stock() has to read for a plan, in the manner of its BORROWED."""
-    return {row[key]: (int(row[key], 16), kind) for rows, key, kind in (
+    """What branch_plugin.stock() has to read for a plan, in the manner of its BORROWED. It looks at the kind of each,
+    so nothing passes for food that is none."""
+    found = {row[key]: (int(row[key], 16), kind) for rows, key, kind in (
         ("people", "face", b"NPC_"), ("cells", "cell", b"CELL"), ("cells", "world", b"WRLD"))
         for row in plan.get(rows, ()) if row.get(key)}
+    return found | {food: (int(food, 16), b"ALCH") for food in plan.get("food", ())}
 
 
 class People:
@@ -156,8 +168,11 @@ class People:
         self.builder.each([self.plan], self.fill)
 
     def fill(self, globals=(), outfits=(), cells=(), markers=(), things=(), packages=(), people=(), food=(), where=()):
+        """food is what fills somebody, and where tells how far from a mark its package is still at work. crew.py
+        reads these two."""
         for rows, make in ((globals, self.builder.figure), (outfits, self.outfit), (cells, self.open),
-                           (markers, self.marker), (things, self.thing), (packages, self.package), (people, self.person)):
+                           (markers, self.marker), (things, self.thing), (packages, self.package),
+                           (people, self.person)):
             self.builder.each(rows, make)
 
     def record(self, digits):
@@ -199,7 +214,11 @@ class People:
                           persistent=persistent or wait is not None, extra=extra)
 
     def thing(self, name, id, form, cell, at, turn, owner, follows):
-        """Something with an owner that is there as long as another one is."""
+        """Something that belongs to a person or a faction, such as a bedroll. turn has radians around each axis.
+
+        It comes and goes with the marker that it follows, so a script needs to know only that marker. A later release
+        can still move a marker, but no furniture that a script has named.
+        """
         self.plugin.place(self.raw(cell), int(id, 16), self.raw(form), at, turn, persistent=True, extra=[
             esp.owner(self.raw(owner)), (b"XESP", numbers("II", self.raw(follows), 0))])
 
@@ -207,8 +226,8 @@ class People:
                 end=None, change=None, flags=()):
         """What somebody does at some time of the day.
 
-        package_fields() tells about values, start, hours and speed, and Builder.conditions() about when. begin, end
-        and change name functions that take the Actor, as Builder.attach() describes.
+        package_fields() tells about values, start, hours, speed and flags, and Builder.conditions() about when.
+        begin, end and change name functions that take the Actor, as Builder.attach() describes.
         """
         def value(given):
             """A number as it is, and a place with forms for the names after its first word."""
@@ -289,6 +308,12 @@ DOORS = {0x019714: 21, 0x03DC58: 21, 0x019717: 15, 0x0DD745: 15, **dict.fromkeys
 DOOR_FLAGS = 0xC0  # The same for any package, at its beginning and at its end
 ELSEWHERE = {b"Location\0", b"SingleRef\0", b"TargetSelector\0", b"Topic\0"}  # Values that are not in CNAM
 TRACKS_CRIME = 0x40  # Without this flag a faction hears of nothing
+# Flag of somebody who is one of many, such as a guard. The game rolls his face
+RESPAWNS = 0x08
+# What SICrew tells somebody through values that the game leaves to scripts, by their number and with all that they can
+# be: Variable06, what he does by day, and Variable07, whether he has supper at the inn
+TOLD = {73: range(5), 74: range(2)}
+BANK = IDS["SIWhiterunBranch"]
 
 
 def _number(fields, tag):
@@ -318,14 +343,14 @@ def _check_face(fields, known, files):
             raise ValueError("has a face that ends in a leveled list")
 
 
-def _fits(fields, hour, switches, links):
+def _fits(fields, hour, state, links):
     """Whether a package runs at this hour. None if only the game can tell.
 
-    switches has the value of every global that counts, and links the keywords of what the person is linked to.
-    Without the link by which a package names its place, it leads nowhere.
+    state is one of _states(), and links has the keywords of what the person is linked to. Without the link by which a
+    package names its place, it leads nowhere.
     """
     def answer(function, first, compare, value, second, of, either):
-        known = {"GetGlobalValue": switches.get(first), "HasLinkedRef": first in links}.get(function)
+        known = first in links if function == "HasLinkedRef" else state.get((function, first))
         if known is not None and of == 0 and not isinstance(value, Form):
             return COMPARE[compare](known, value)
 
@@ -340,32 +365,56 @@ def _fits(fields, hour, switches, links):
     return False if False in needs else None if None in needs else True
 
 
-def _check_day(fields, known, links, switches):
+def _states(packages, own):
+    """Every state that these packages can tell apart, as {(function, what it asks for): answer}.
+
+    A global of ours is 0, 1 or a value that they ask for, SICrew has told the person any of TOLD, and he has some of
+    a thing or none. own has the records of the plugin.
+    """
+    answers = {}
+    for package in packages:
+        for function, what, compare, value, _, of, _ in map(esp.read_condition, package.get(b"CTDA", ())):
+            if of != 0 or isinstance(value, Form):  # Somebody else is asked, or a global is the value
+                continue
+            if function == "GetActorValue" and what in TOLD:
+                answers[function, what] = TOLD[what]
+            elif function == "GetItemCount" or function == "GetGlobalValue" and what in own:
+                beyond = {"<=": 1, ">": 1, ">=": -1, "<": -1}.get(compare, 0)  # The nearest value with the other answer
+                answers.setdefault((function, what), {0, 1}).update((value, max(0, value + beyond)))
+    return [dict(zip(answers, row)) for row in product(*map(sorted, answers.values()))]
+
+
+def _in_words(state, own):
+    """A state for the end of an error message."""
+    def words(function, what, answer):
+        if function == "GetActorValue":
+            return f"Variable{what - 67:02} is {answer}"
+        name = own[what].name if what in own else f"{what:08X}"
+        return f"{name} is {answer:g}" if function == "GetGlobalValue" else f"there are {answer:g} of {name}"
+
+    return " while " + " and ".join(words(*question, answer) for question, answer in state.items()) if state else ""
+
+
+def _check_day(fields, known, links, own):
     """Refuse a package that works doors or never has its turn, and an hour without a package.
 
-    A door that a script has locked would be open again as soon as such a person comes by. The hours have to be full
-    while a global of ours is 0, 1 or a value that the packages ask for, whatever the answers to other questions are.
+    A door that a script has locked would be open again as soon as such a person comes by. The hours have to be full in
+    every one of _states(), whatever the answers to other questions are.
     """
     forms = [int.from_bytes(row, "little") for row in fields.get(b"PKID", ())]
-    packages, values, used = [known[form] for form in forms], {}, set()
+    packages, used = [known[form] for form in forms], set()
     for form, package in zip(forms, packages):
         if _works_doors(package):
             raise ValueError(f"would lock or unlock doors with {form:08X}")
         if package[b"PKDT"][0][4] != INSTANCE or b"QNAM" in package:
             raise ValueError(f"cannot have {form:08X}, which is a template or belongs to a quest")
-        for function, first, compare, value, *_ in map(esp.read_condition, package.get(b"CTDA", ())):
-            if function == "GetGlobalValue" and first in switches and not isinstance(value, Form):
-                beyond = {"<=": 1, ">": 1, ">=": -1, "<": -1}.get(compare, 0)  # The nearest value with the other answer
-                values.setdefault(first, {0, 1}).update((value, max(0, value + beyond)))
-    for state in product(*values.values()):
-        state = dict(zip(values, state))
+    for state in _states(packages, own):
         for hour in range(24):
             runs = [_fits(package, hour, state, links) for package in packages]
             if True in runs:
                 runs = runs[:runs.index(True) + 1]  # No other gets a turn
             elif not _number(fields, b"DPLT"):  # A list of packages for all other times
-                rest = " and ".join(f"{switches[form]} is {value:g}" for form, value in state.items())
-                raise ValueError(f"has no package at {hour}:00" + (f" while {rest}" if rest else ""))
+                raise ValueError(f"has no package at {hour}:00{_in_words(state, own)}")
             used |= {form for form, fits in zip(forms, runs) if fits is not False}
     # The first one that fits at any time may wait for ever. It is there for values that nobody has thought of
     net = next((form for form, package in zip(forms, packages)
@@ -373,6 +422,17 @@ def _check_day(fields, known, links, switches):
     idle = [f"{form:08X}" for form in forms if form not in used | {net}]
     if idle:
         raise ValueError(f"never comes to {', '.join(idle)}, because others fit first or a link is missing")
+
+
+def _check_marks(fields, known):
+    """Refuse a package that leads back to where the plugin has put somebody in the bank.
+
+    The bank will move into another house. A script can take its marks along then, but nobody's start.
+    """
+    for form in (int.from_bytes(row, "little") for row in fields.get(b"PKID", ())):
+        place = known[form].get(b"PLDT", [b""])[0]  # It leads to the first one. Others tell whom to watch, and how far
+        if place[:4] == numbers("i", PLACES["Location"][1]["near_start"]):
+            raise ValueError(f"works in the bank and stays near the start with {form:08X}. Name a mark there instead")
 
 
 def _works_doors(fields):
@@ -405,28 +465,33 @@ def _check_template(fields, known):
 def check(data, skyrim):
     """Read the finished plugin again and compare its people with the game. Returns the contents.
 
-    Refuses people who would stand there with a black face or with nothing to do, packages that would never run, and
-    crimes that nobody would hear of. skyrim is the path of Skyrim.esm, which has to be the first master.
+    Refuses people who would stand there with a black face or with nothing to do, packages that would never run,
+    somebody in the bank who could not move with it, and crimes that nobody would hear of. skyrim is the path of
+    Skyrim.esm, which has to be the first master.
     """
     found = esp.check(data, skyrim)
+    own = {row.id: row for row in found.records}
     known = {int(row.key[-8:], 16): row.fields for row in iter_records([skyrim], {b"NPC_", b"PACK", b"FACT"})}
-    known |= {row.id: row.grouped() for row in found.records}
+    known |= {form: row.grouped() for form, row in own.items()}
     files = {file for path in skyrim.parent.glob("Skyrim - Meshes*.bsa") for file in archived(path)}
-    switches, links = {Form(row.id): row.name for row in found.records if row.kind == b"GLOB"}, {}
+    links, homes = {}, {}  # Of each person: the keywords of the links, and the cells where the plugin has put him
     for row in found.records:
         if row.kind == b"ACHR":
-            links.setdefault(row.number(b"NAME"), set()).update(
+            who = row.number(b"NAME")
+            links.setdefault(who, set()).update(
                 Form.from_bytes(link[:4], "little") for link in known[row.id].get(b"XLKR", ()))
+            homes.setdefault(who, set()).add(dict(row.groups)[esp.CELL])
     for row in found.records:
         if row.id >> 24 != len(found.masters):  # Changed people of the game keep their own faces and days
             continue
         fields, crime = known[row.id], row.number(b"CRIF")
         try:
-            if row.kind == b"NPC_" and struct.unpack_from("<I", row.first(b"ACBS"))[0] & 0x08:
-                continue  # A nameless guard. The game rolls one
             if row.kind == b"NPC_":
-                _check_face(fields, known, files)
-                _check_day(fields, known, links.get(row.id, ()), switches)
+                _check_day(fields, known, links.get(row.id, ()), own)
+                if len(found.masters) << 24 | BANK in homes.get(row.id, ()):
+                    _check_marks(fields, known)
+                if not struct.unpack_from("<I", row.first(b"ACBS"))[0] & RESPAWNS:
+                    _check_face(fields, known, files)
                 if crime and not _number(known[crime], b"DATA") & TRACKS_CRIME:
                     raise ValueError(f"tells crimes to {crime:08X}, a faction that takes no notice of them")
             elif row.kind == b"PACK":

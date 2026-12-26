@@ -1,0 +1,407 @@
+"""Where everything stands: the way to the bank, the smithy's shelf and the mine.
+
+How it looks, only pictures can tell. What can be measured is kept here. The ground comes from the terrain and the walk
+maps of an installed Skyrim, and the shelf needs its Creation Kit. Without them those tests are skipped.
+"""
+
+from hashlib import sha256
+from itertools import accumulate, combinations
+import json
+import math
+from operator import sub
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from counter_plugin import _field as field
+from integration import assembly, esp, mine, navmesh, rehearse, signpaint
+from integration.branch_plugin import BOARD, IDS, NO_RESPAWN, PLANKS, SITE, TEXTS, Builder, build
+from integration.build_counter import installed_game
+from records import iter_records
+from tests.test_integration_branch_plugin import SITE as TOWN, invented, record, row
+from tests.test_integration_compile import creation_kit
+from tests.test_integration_esp import official_file
+from tests.test_integration_test_plugins import Contents
+from tests.test_map_sources import group, plugin as plugin_file, record as raw_record
+
+
+STREET, PIT, PEOPLE = (json.loads(SITE.with_name(name).read_text(encoding="utf-8"))
+                       for name in ("site.json", "mine.json", "people.json"))
+ROWS = {item["name"]: item for item in (*STREET["inside"], *STREET["outside"], *PIT["scenery"])}
+STOPS = {stop["title"]: stop["at"] for stop in (*STREET["stops"], *PIT["stops"])}
+SHEETS = {  # Each paper: the board behind it, and where its reader stands. The first is for whoever finds the door shut
+    "HoursPage": ("HoursSheet", ROWS["StreetDoor"]["arrive"][0]), "NoticePage": ("BranchNotice", STOPS["notice"]),
+    "StreetNoticePage": ("MineNotice", STOPS["notice 2 reading"]),
+    "MineSheetPage": ("MineSheet", STOPS["mine 2 the sheet"])}
+EYE, REACH = 120, 150  # Of somebody who stands there: how high above the floor, and how far he can use something
+
+
+class Thing:
+    """Something of a plan in its place, with the low and the high corner of its mesh before any turn."""
+
+    def __init__(self, item, low=(0, 0, 0), high=(0, 0, 0)):
+        self.name, self.at, self.scale, self.low, self.high = item["name"], item["at"], item.get("scale", 1), low, high
+        # The game turns clockwise, around z first, then around y, then around x
+        (cx, sx), (cy, sy), (cz, sz) = ((math.cos(angle), math.sin(angle)) for angle in item["turn"])
+        self.x, self.y, self.z = zip(  # Where the three axes of the mesh point
+            (cy * cz, cy * sz, -sy), (sx * sy * cz - cx * sz, sx * sy * sz + cx * cz, sx * cy),
+            (cx * sy * cz + sx * sz, cx * sy * sz - sx * cz, cx * cy))
+
+    def out(self, point):
+        """The place in the world of a point of the mesh."""
+        return [at + self.scale * dot(axes, point) for at, axes in zip(self.at, zip(self.x, self.y, self.z))]
+
+    def into(self, place):
+        """The point of the mesh at a place in the world."""
+        away = [a - b for a, b in zip(place, self.at)]
+        return [dot(axis, away) / self.scale for axis in (self.x, self.y, self.z)]
+
+    def corners(self):
+        """In the world, those at the foot of the mesh first."""
+        return [self.out((x, y, z)) for z in (self.low[2], self.high[2]) for x in (self.low[0], self.high[0])
+                for y in (self.low[1], self.high[1])]
+
+    def middle(self):
+        return self.out([(low + high) / 2 for low, high in zip(self.low, self.high)])
+
+    def holds(self, place, more=0):
+        """Is this place inside the box around the mesh, or not more than so many units beside it?"""
+        more /= self.scale
+        return all(low - more <= at <= high + more for low, at, high in zip(self.low, self.into(place), self.high))
+
+
+def dot(one, other):
+    return sum(a * b for a, b in zip(one, other))
+
+
+def cuts():
+    """The boxes at the mine that people walk around."""
+    return [Thing(dict(box, turn=(0, 0, box["turn"])), [-side for side in box["half"]], box["half"])
+            for box in PIT["cuts"]]
+
+
+class PlanTests(unittest.TestCase):
+    """What the two plans say, without the game."""
+
+    def test_every_name_and_every_number_stands_for_one_thing(self):
+        rows = [*STREET["models"], *ROWS.values(), *PIT["cuts"]]
+        names = [*IDS, *mine.IDS, *(item["name"] for item in rows)]
+        numbers = [*IDS.values(), *(int(number, 16) for number in mine.IDS.values()),
+                   *(int(item["id"], 16) for item in rows)]
+        self.assertEqual([name for name in names if names.count(name) > 1], [])
+        self.assertEqual([f"{number:X}" for number in numbers if numbers.count(number) > 1], [])
+        self.assertEqual(len(ROWS), sum(map(len, (STREET["inside"], STREET["outside"], PIT["scenery"]))))
+
+    def test_no_key_is_misspelt(self):
+        """The builder would pass over it without a word."""
+        known = {"name", "id", "form", "at", "turn", "scale", "disabled", "follows", "owner", "persistent", "lock",
+                 "key", "leads_to", "arrive", "daylight", "marker"}
+        self.assertEqual({name: item.keys() - known for name, item in ROWS.items() if item.keys() - known}, {})
+
+    def test_every_sheet_is_nailed_flat_and_can_be_read_where_people_stand(self):
+        """A wrong turn shows the back of a paper, which nobody can see, or a board that sticks out like a flag."""
+        shapes = {item["name"]: (item["low"], item["high"]) for item in STREET["models"] if "low" in item}
+        shapes.update(SINoticeSheet=PLANKS[1:], SIHoursSheet=PLANKS[1:], SINoticeBoard=BOARD[1:])
+        for name, (behind, reader) in SHEETS.items():
+            with self.subTest(name):
+                paper, board = Thing(ROWS[name]), Thing(ROWS[behind], *shapes[ROWS[behind]["form"]])
+                sight = [b - a for a, b in zip(paper.at, (*reader[:2], reader[2] + EYE))]
+                self.assertLess(math.hypot(*sight), REACH)
+                self.assertGreater(dot(paper.z, sight) / math.hypot(*sight), 0.75)  # He does not see it from the side
+                self.assertGreater(paper.y[2], 0.99)  # The writing is upright
+                _, axis = min(zip(map(sub, board.high, board.low), (board.x, board.y, board.z)))  # The thin side
+                self.assertGreater(abs(dot(paper.z, axis)), 0.999)
+                front = max(dot(paper.z, corner) for corner in board.corners())
+                self.assertTrue(-2 < dot(paper.z, paper.at) - front < 1)  # The board in the bank has a rim
+                self.assertTrue(board.holds(paper.at, 1))
+
+    def test_sign_compass_and_sheet_give_the_bank_one_name(self):
+        words, small = signpaint.front.__defaults__
+        name = f"{small} {words}".title()
+        self.assertEqual(ROWS["BankPlace"]["marker"]["title"], name)
+        self.assertTrue(TEXTS["SIHoursText"][0].startswith(name))
+
+    def test_nobody_gets_stuck_between_two_boxes_at_the_mine(self):
+        """The walk map leads people through any gap, but they are 36 wide. Boxes are a little larger than things."""
+        def beside(box, thing):
+            """How far a thing is from a box, seen from above."""
+            return min(math.hypot(*(max(low - at, 0, at - high) for low, at, high in zip(
+                box.low[:2], box.into(corner), box.high))) for corner in thing.corners())
+
+        for one, other in combinations(cuts(), 2):
+            gap = min(beside(one, other), beside(other, one))
+            with self.subTest(one.name, other=other.name):
+                self.assertTrue(gap == 0 or gap > 25, gap)
+
+    def test_market_keeps_a_free_place_for_a_later_stall(self):
+        self.assertEqual([item["name"] for item in STREET["outside"]
+                          if 24200 <= item["at"][0] <= 24630 and -7980 <= item["at"][1] <= -7550], [])
+
+
+class PainterTests(unittest.TestCase):
+    def test_signs_come_out_with_the_same_bytes_each_time(self):
+        """These are the signs that have been looked at. Whoever changes them has to look again."""
+        self.assertEqual({name: sha256(picture).hexdigest()[:16] for name, picture in signpaint.pictures().items()}, {
+            "SignBank.dds": "5125c4d0243d2c08", "SignBankStairs.dds": "19c27cb28222c038",
+            "SignBankBack.dds": "7c3ca406b8dc56eb"})
+
+    def test_a_picture_is_one_that_the_game_reads(self):
+        """With a smaller one for every distance, down to a single point. Each square of 4 x 4 points takes 8 bytes."""
+        with patch.object(signpaint, "SIZE", 8):
+            made = signpaint.dds([(255, 0, 0)] * 64)
+        self.assertEqual((made[:4], made[84:88], struct.unpack_from("<2I", made, 12)), (b"DDS ", b"DXT1", (8, 8)))
+        self.assertEqual((struct.unpack_from("<I", made, 28), len(made)), ((4,), 128 + 8 * (4 + 1 + 1 + 1)))
+        self.assertEqual(made[128:136], struct.pack("<HHI", 0xF800, 0xF800, 0))
+
+
+class MineTests(unittest.TestCase):
+    """The records of the mine, out of an invented game."""
+
+    PLAN = {"cells": [dict(name="wilds", cell="000D74", world="00003C", called="Skyrim")],
+            "scenery": [row("MineDoor", "E01", "SIShaftDoor", (1, 2, 3)),
+                        row("PitBox", "E03", "SIPitStore", (4, 5, 6), owner="SIBankers")],
+            "cuts": [dict(name="Cut", id="E10", at=[7, 8, 9], half=[10, 20, 30], turn=1.5)]}
+    LAND = {b"EDID": [b"Tamriel\0"], b"FULL": [b"\5\0\0\0"], b"DATA": [b"\0"]}
+
+    def build(self, plan=PLAN, land=(), data=None):
+        """The finished plugin. land is what the record of the open land has beside the usual."""
+        name, *rest = {**self.LAND, **dict(land)}.items()
+        stock = invented() | {
+            "PickaxeWallOfTheGame": record(0x0E2BC7, b"FURN", {
+                b"EDID": [b"Wall\0"], b"VMAD": [b"gives ore"], b"OBND": [bytes(12)], b"FULL": [b"\1\0\0\0"],
+                b"MODL": [b"Wall.nif\0"], b"PNAM": [bytes(4)], b"FNAM": [bytes(2)], b"MNAM": [bytes(4)],
+                b"WBDT": [b"\0\xff"]}),
+            "ShaftDoorOfTheGame": record(0x037CFE, b"DOOR", {
+                b"EDID": [b"Shaft\0"], b"OBND": [b"\3\0" * 6], b"MODL": [b"Shaft.nif\0"], b"FNAM": [b"\0"]}),
+            "00003C": record(0x3C, b"WRLD", dict([name, *rest])),
+            "000D74": record(0xD74, b"CELL", {b"DATA": [b"\2\0"], b"XCLC": [bytes(12)]}, esp.PERSISTENT_FLAG, 0x3C)}
+        builder = Builder(TOWN, stock)
+        part = mine.Mine(builder, plan, data)
+        builder.build()
+        part.add()
+        return Contents(builder.plugin.files())
+
+    def test_only_a_miner_finds_ore_at_the_place_to_dig(self):
+        wall = self.build(land={b"MHDT": [b"high"]}).names["SIPickaxeWall"]
+        self.assertEqual((wall.kind, [tag for tag, _ in wall.fields]), (
+            b"FURN", [b"EDID", b"OBND", b"MODL", b"PNAM", b"FNAM", b"MNAM", b"WBDT"]))
+
+    def test_the_crate_belongs_to_the_mine_and_never_refills(self):
+        found = self.build(land={b"MHDT": [b"high"]})
+        crate, placed = found.names["SIPitStore"], found.rows[0x01000E03]
+        self.assertEqual((crate.kind, crate.first(b"DATA"), crate.first(b"CNTO")), (b"CONT", b"\1" + bytes(4), None))
+        self.assertEqual(placed.first(b"XOWN"), struct.pack("<I", 0x01000000 | IDS["SIBankers"]))
+        self.assertEqual(placed.flags, NO_RESPAWN | esp.PERSISTENT_FLAG)
+
+    def test_the_door_stays_shut_and_can_be_read(self):
+        found = self.build(land={b"MHDT": [b"high"]})
+        door = found.names["SIShaftDoor"]
+        self.assertEqual((door.kind, door.first(b"MODL"), door.first(b"RNAM")), (b"ACTI", b"Shaft.nif\0", b"Look at\0"))
+        self.assertEqual(found.script("SIShaftDoor").properties, {"Page": found.names["SIShaftText"].id})
+
+    def test_people_walk_around_what_a_box_covers(self):
+        box = self.build(land={b"MHDT": [b"high"]}).rows[0x01000E10]
+        self.assertEqual((box.first(b"NAME"), box.first(b"XTRI")), (struct.pack("<I", 0x21), struct.pack("<I", 49)))
+        self.assertEqual(struct.unpack("<3f3ffI", box.first(b"XPRM")), (10, 20, 30, 1, 1, 0, struct.unpack(
+            "<f", struct.pack("<f", 0.15))[0], 1))
+        self.assertEqual(struct.unpack("<6f", box.first(b"DATA")), (7, 8, 9, 0, 0, 1.5))
+        with self.assertRaisesRegex(ValueError, "Cut: got an unexpected keyword argument 'hafl'"):
+            self.build(dict(self.PLAN, cuts=[dict(self.PLAN["cuts"][0], hafl=[1, 1, 1])]), {b"MHDT": [b"high"]})
+
+    def test_the_copy_of_the_land_holds_what_a_later_file_has_added(self):
+        """Ours comes after all official files, so it would hide what one of them brought."""
+        def file(more=b"", masters=()):
+            land = raw_record(b"WRLD", 0x3C, field(b"EDID", b"Tamriel\0") + more)
+            return plugin_file(group(b"WRLD", land), masters=masters)
+
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "Skyrim.esm").write_bytes(file())
+            (Path(folder) / "Update.esm").write_bytes(file(field(b"MHDT", b"high"), ["Skyrim.esm"]))
+            found = self.build(data=Path(folder))
+        land, cell = found.rows[0x3C], found.rows[0xD74]
+        self.assertEqual(land.fields, [(b"EDID", b"Tamriel\0"), (b"MHDT", b"high"), (b"FULL", b"Skyrim\0"),
+                                       (b"DATA", b"\0")])
+        self.assertFalse((land.flags | cell.flags) & esp.PARTIAL)
+
+
+@unittest.skipUnless(creation_kit(), "needs the Creation Kit's compiler and script sources")
+class ShelfTests(unittest.TestCase):
+    def test_a_blade_hangs_on_the_wall_for_every_five_swords(self):
+        """So the wall is bare before the rack is empty, and somebody who passes by can notice."""
+        names = "SIBranch", "SIPlayer", "SITeller", "SINotice", "SIForgeBook", "SIShelf", "SIGate", "SISheet"
+        scripts = rehearse.compiled(names)
+        second = row("Blade2", "9A1", "00BEEF", (5420, 6000, 0), disabled=True)
+        town = dict(TOWN, outside=[*TOWN["outside"], second])
+        game = rehearse.world(build(town, invented(town), scripts), scripts).game
+        crate, *blades = (game.find(f"REFR {number}") for number in ("000983", "0009A0", "0009A1"))
+        sword, player = game.find("stock 012EB7"), game.player
+        game.settle()
+        player.MoveTo(game, crate)
+        for swords, hanging in ((9, [1, 0]), (5, [1, 0]), (4, [0, 0]), (0, [0, 0]), (5, [1, 0]), (10, [1, 1])):
+            there = crate.items.get(sword, 0)
+            giver, taker = (player, crate) if swords > there else (crate, player)
+            giver.RemoveItem(game, sword, abs(swords - there), True, taker)
+            game.play(0.05)  # Three minutes, in which nobody opens a book
+            with self.subTest(swords):
+                self.assertEqual([int(not blade.disabled) for blade in blades], hanging)
+
+
+@unittest.skipUnless(official_file(), "Skyrim SE is not installed")
+class GroundTests(unittest.TestCase):
+    """The plans on the ground of the installed game."""
+
+    CITY, LAND = 0x01A26F, 0x00003C
+    STEP = 32  # Between the spots where the tests try to stand
+    # What stands on or hangs from something else of ours. All else in the city was looked at in the running game
+    HELD = {"HoursSheet": ["DoorPostNorth"], "DoorLintel": ["DoorPostNorth", "DoorPostSouth"],
+            "StairsSign": ["StairsSignPost"], "Septim": ["SeptimChainWest", "SeptimChainEast"],
+            "Stack5": ["ForgeBox"], "Stack6": ["ForgeBox"], "MineSheet": ["MineNoticePost"]}
+    ROCKS = {"MinePortal", "MineDoor", "MineVeinW", "MineVeinW2", "MineVeinE"}  # Sunk into the ground and each other
+
+    @classmethod
+    def setUpClass(cls):
+        """Reads the size of every mesh, the terrain around the mine, and where people walk there and in the city."""
+        data = installed_game() / "Data"
+        cls.builder = assembly.assemble(data)
+        cls.sizes, cls.heights, cls.walks, square = {}, {}, {cls.CITY: [], cls.LAND: []}, None
+        near = {(x, y) for x in (2, 3) for y in (-3, -2, -1)}
+        for item in iter_records([data / "Skyrim.esm"], {
+                b"STAT", b"MSTT", b"FURN", b"DOOR", b"WRLD", b"CELL", b"LAND", b"NAVM"}):
+            if item.kind == b"CELL":  # Its terrain and its walk maps follow
+                square = struct.unpack_from("<2i", item.fields[b"XCLC"][0]) if b"XCLC" in item.fields else None
+            elif item.kind == b"NAVM":
+                for payload in item.fields.get(b"NVNM", ()):
+                    world, y, x = struct.unpack_from("<Ihh", payload, 8)
+                    if world == cls.CITY or world == cls.LAND and (x, y) in near:
+                        cls.walks[world].append(navmesh.decode(payload))
+            elif item.kind == b"LAND" and item.world_id == cls.LAND and square in near:
+                level, *steps = struct.unpack_from("<f1089b", item.fields[b"VHGT"][0])
+                for line in range(33):  # A point every 128 units. Each tells how far it is above the one before it
+                    level += steps[33 * line]
+                    for column, height in enumerate(accumulate(steps[33 * line + 1:33 * line + 33], initial=level)):
+                        cls.heights[32 * square[0] + column, 32 * square[1] + line] = 8 * height
+            elif b"OBND" in item.fields:
+                cls.sizes[int(item.key[-6:], 16)] = item.fields[b"OBND"][0]
+        cls.things, cls.cuts = {name: cls.thing(item) for name, item in ROWS.items()}, cuts()
+
+    @classmethod
+    def thing(cls, item):
+        """Something of a plan, with the size of its mesh from our own record or from that of the game."""
+        base = cls.builder.raw(item["form"])
+        own = cls.builder.plugin.records.get(base)
+        box = struct.unpack("<6h", own.first(b"OBND") if own else cls.sizes.get(base, bytes(12)))
+        return Thing(item, box[:3], box[3:])
+
+    def solids(self, rows):
+        """What somebody could bump into: everything but rocks, lamps, marks, and what comes and goes."""
+        return [thing for item in rows for thing in [self.things[item["name"]]]
+                if any((*thing.low, *thing.high)) and not thing.name.endswith("Light") and thing.name not in self.ROCKS
+                and not {"marker", "disabled", "follows"} & item.keys()]
+
+    def ground(self, x, y):
+        """The height of the terrain."""
+        (i, u), (j, v) = (divmod(place / 128, 1) for place in (x, y))
+        south, north = (self.heights[i, line] * (1 - u) + self.heights[i + 1, line] * u for line in (j, j + 1))
+        return south * (1 - v) + north * v
+
+    def level(self, world, x, y, z, slack=40):
+        """The height at which people walk at a place, or None."""
+        found = []
+        for walk in self.walks[world]:
+            if walk.low[0] <= x <= walk.high[0] and walk.low[1] <= y <= walk.high[1]:
+                column, line = (min(int((at - low) / step), walk.size - 1)
+                                for at, low, step in zip((x, y), walk.low, walk.step))
+                found += [navmesh.height(*navmesh.corners_of(walk, tri), x, y)
+                          for tri in walk.grid[line * walk.size + column]]
+        return min((level for level in found if level is not None and abs(level - z) <= slack),
+                   key=lambda level: abs(level - z), default=None)
+
+    def spots(self, world, start, far, obstacles):
+        """Every spot that somebody can walk to from a start, up to so many units away."""
+        found, todo = {(0, 0): self.level(world, *start)}, [(0, 0)]
+        for i, j in todo:
+            for step in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)):
+                x, y = (at + self.STEP * count for at, count in zip(start, step))
+                if step in found or math.dist((x, y), start[:2]) > far:
+                    continue
+                z = self.level(world, x, y, found[i, j])
+                if z is not None and not any(thing.holds((x, y, z + up), 18) for thing in obstacles
+                                             for up in (20, 60, 100)):  # A person is 36 wide
+                    found[step] = z
+                    todo.append(step)
+        return [(start[0] + self.STEP * i, start[1] + self.STEP * j, z) for (i, j), z in found.items()]
+
+    def test_things_stand_on_the_ground_or_hang_on_each_other(self):
+        for thing in self.solids(PIT["scenery"]):
+            if thing.name not in self.HELD and thing.name not in SHEETS:
+                with self.subTest(thing.name):
+                    above = [z - self.ground(x, y) for x, y, z in thing.corners()]
+                    self.assertLess(max(above[:4]), 5)  # No foot in the air
+                    self.assertGreater(max(above[4:]), 10)  # And not buried
+        for name, holders in self.HELD.items():
+            for holder in holders:
+                with self.subTest(name, holder=holder):
+                    sides = zip(zip(*self.things[name].corners()), zip(*self.things[holder].corners()))
+                    self.assertLess(max(max(min(a) - max(b), min(b) - max(a)) for a, b in sides), 3)
+
+    def test_people_and_visitors_get_where_they_want_to(self):
+        """People keep to their walk map, where each box at the mine is a hole. Visitors go around what they see."""
+        marks = {mark["name"]: mark["at"] for mark in PEOPLE["markers"]}
+        door, street = ROWS["StreetDoor"]["arrive"][0], self.solids(STREET["outside"])
+        yard = [thing for thing in self.solids(PIT["scenery"]) if thing.name != "MineFire"]  # Its ground counts as mesh
+        for title, world, start, far, obstacles, goals, used in (
+                ("bank", self.CITY, door, 1500, street, ("BankDoorMark",), ("StreetDoor", "HoursSheet")),
+                ("smithy", self.CITY, marks["SmithyMark"], 400, street, ("StrikeSpot", "StrikeArms1", "StrikeArms2"),
+                 ("MineNotice", "OrderBook", "ForgeBox", "MineBox")),
+                ("crew", self.LAND, marks["MineMark"], 1300, self.cuts,
+                 [name for name in marks if name.startswith(("Pit", "Mine", "Berth", "Fire"))], ()),
+                ("visitor", self.LAND, marks["MineMark"], 600, yard, (), ("MineSheet", "PitBox", "MineDoor"))):
+            spots = self.spots(world, start, far, obstacles)
+            for name in goals:
+                with self.subTest(title, goal=name):
+                    self.assertLess(min(math.dist(marks[name][:2], spot[:2]) for spot in spots), 1.5 * self.STEP)
+            for name in used:
+                with self.subTest(title, used=name):
+                    middle = self.things[name].middle()
+                    self.assertLess(min(math.dist(middle, (x, y, z + EYE)) for x, y, z in spots), REACH)
+
+    def test_nobody_walks_into_things(self):
+        """People do not look where they go. What stands in the middle of their walk map needs a box around it."""
+        loose = []
+        for world, rows in ((self.CITY, STREET["outside"]), (self.LAND, PIT["scenery"])):
+            for thing in self.solids(rows):
+                (x, y, _), bottom = thing.at, min(corner[2] for corner in thing.corners())
+                around = [self.level(world, x + 50 * math.sin(angle), y + 50 * math.cos(angle), bottom, 70)
+                          for angle in (math.tau * part / 8 for part in range(8))]
+                if None not in around and bottom < min(around) + EYE and not any(
+                        box.holds((x, y, min(around) + 60)) for box in self.cuts if world == self.LAND):
+                    loose.append(thing.name)
+        self.assertEqual(loose, [])
+
+    def test_travellers_arrive_where_people_walk(self):
+        """And from there they get to the door of the bank, or into the middle of the mine."""
+        for world, rows, goal in ((self.CITY, STREET["outside"], ROWS["StreetDoor"]["arrive"][0]),
+                                  (self.LAND, PIT["scenery"], STOPS["mine 2 the sheet"])):
+            for place in (item for item in rows if "marker" in item):
+                with self.subTest(place["name"]):
+                    arrival = ROWS[place["marker"]["arrive"]]["at"]
+                    self.assertIsNotNone(self.level(world, *place["at"], 120))
+                    self.assertIsNotNone(self.level(world, *arrival, 10))
+                    self.assertLess(math.dist(place["at"], arrival), place["marker"]["radius"])
+                    spots = self.spots(world, arrival, 1300, self.solids(rows))
+                    self.assertLess(min(math.dist(goal[:2], spot[:2]) for spot in spots), 1.5 * self.STEP)
+
+    def test_only_the_map_knows_the_places_on_it(self):
+        """A save keeps the position of everything that a script or an alias names, and the bank will move one day."""
+        for place in (item for item in ROWS.values() if "marker" in item):
+            for name, users in ((place["name"], []), (place["marker"]["arrive"], [place["name"]])):
+                number = struct.pack("<I", self.builder.raw(name))
+                self.assertEqual([form for form, item in self.builder.plugin.records.items()
+                                  if any(number in payload for _, payload in item.fields)],
+                                 [self.builder.raw(user) for user in users], name)
+
+
+if __name__ == "__main__":
+    unittest.main()

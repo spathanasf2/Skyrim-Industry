@@ -10,6 +10,7 @@ from unittest import mock
 import zipfile
 
 from integration import install, session
+from tests.test_integration_releases import Town
 
 
 FILES = {"SkyrimIndustry.esp": b"plugin", "SEQ/SkyrimIndustry.seq": b"\0\1\2\3", "Scripts/SIBranch.pex": b"script",
@@ -276,20 +277,33 @@ class InstallTests(unittest.TestCase):
             with self.subTest(files=list(files)), self.assertRaisesRegex(ValueError, "mod.zip is not a package of"):
                 install.contents(self.package(files))
 
+    def run_command(self, *args):
+        """What the command tells, also if it refuses."""
+        screen = io.StringIO()
+        with (mock.patch("sys.argv", ["install", *map(str, args)]), contextlib.redirect_stdout(screen),
+              contextlib.redirect_stderr(screen), contextlib.suppress(SystemExit),
+              mock.patch.object(session, "installed", return_value=self.places)):
+            install.main()
+        return screen.getvalue()
+
     def test_command_reports_in_plain_words(self):
-        package = self.package(FILES)
+        self.assertIn("switched on", self.run_command("--package", self.package(FILES)))
+        self.assertIn("4 files", self.run_command("--status"))
+        self.assertIn("out of the game", self.run_command("--remove"))
+        self.assertIn("not installed", self.run_command("--status"))
 
-        def run(*args):
-            screen = io.StringIO()
-            with (mock.patch("sys.argv", ["install", *args]), contextlib.redirect_stdout(screen),
-                  mock.patch.object(session, "installed", return_value=self.places)):
-                install.main()
-            return screen.getvalue()
-
-        self.assertIn("switched on", run("--package", str(package)))
-        self.assertIn("4 files", run("--status"))
-        self.assertIn("out of the game", run("--remove"))
-        self.assertIn("not installed", run("--status"))
+    def test_command_refuses_what_would_harm_the_saves_of_the_installed_version(self):
+        first, smaller, larger = Town(), Town(), Town()
+        smaller.drop(0x820)
+        larger.plugin.add(b"KYWD", 0x840, "Word")
+        self.assertIn("switched on", self.run_command("--package", self.package(first.files())))
+        before = self.game()
+        self.assertRegex(self.run_command("--package", self.package(smaller.files())),
+                         r"(?s)would suffer, so nothing was changed.*--remove first.*lost MESG 820 Page is gone")
+        self.assertEqual(self.game(), before | {"mod.zip": self.game()["mod.zip"]})
+        self.assertIn("switched on", self.run_command("--package", self.package(larger.files())))
+        self.assertIn("out of the game", self.run_command("--remove"))  # Whoever really wants to go back can do it so
+        self.assertIn("switched on", self.run_command("--package", self.package(smaller.files())))
 
 
 if __name__ == "__main__":

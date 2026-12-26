@@ -9,9 +9,9 @@ from pathlib import Path
 import re
 
 if __package__:
-    from .journal import rows
+    from .journal import report, rows
 else:
-    from journal import rows
+    from journal import report, rows
 
 
 def answers(text):
@@ -108,31 +108,25 @@ NOTES = ("start_unlisted", "start_repeating", "time", "player", "divide_by_zero"
          "past_the_end", "before_the_start", "overflow", "float_text", "early_timer", "loaded_unopened")
 
 
-def report(checks, found):
-    lines, failed = [], 0
-    for title, held, detail in checks:
-        failed += not held
-        lines.append(f"{'holds' if held else 'FAILS':6}{title}" + (f"  [{detail}]" if detail else ""))
-    lines += [f"-     {name}: " + "; ".join(" ".join(f"{v:g}" for v in row) for row in found[name])
-              for name in NOTES if name in found]
-    return lines, failed
+def claims(text):
+    """Every assumption about both lives in one log, and what else the game has answered."""
+    for part, checks in zip(lives(text), (first, second)):
+        found = answers(part)
+        yield from checks(found)
+        for name in NOTES:
+            if name in found:
+                yield name, None, "; ".join(" ".join(f"{v:g}" for v in row) for row in found[name])
 
 
 def judge(text):
-    """Both lives in one log. Returns the lines to print and the number of assumptions that failed."""
-    lines, failures = [], 0
-    for part, checks in zip(lives(text), (first, second)):
-        found = answers(part)
-        told, failed = report(checks(found), found)
-        lines, failures = lines + told, failures + failed
-    return lines, failures
+    """Print every answer. Returns the number of assumptions that failed."""
+    return report(claims(text))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("log", type=Path)
-    lines, failures = judge(parser.parse_args().log.read_text(encoding="utf-8", errors="replace"))
-    print("\n".join(lines))
+    failures = judge(parser.parse_args().log.read_text(encoding="utf-8", errors="replace"))
     print(f"{failures} assumptions failed" if failures else "every assumption held")
     raise SystemExit(bool(failures))
 

@@ -1,18 +1,17 @@
 Scriptname SINotice extends ObjectReference
-{The mine's notice. Posted each morning after the clerk has tried to hand over the payroll.}
+{The foreman's sheet, which hangs at the smithy, in the bank and at the mine. It says whether they dig and nothing
+else: no number, no reason, no word about the bank.}
 
 SIBranch Property Branch Auto
 Message Property Opening Auto
-{Before the first payroll. No numbers.}
+{Before the first payday.}
 Message Property Working Auto
-{Day, days to payroll, the mine's account, coin missing from the cash box.}
 Message Property VaultShort Auto
-{Day, what the strongbox lacked this morning, what it holds now.}
+{Nobody digs. The name is from the first release, whose sheet told how much the strongbox lacked.}
 Message Property After Auto
-{Day. The last strike: its first day, the coin lacking, the days lost and what the captain paid.
-Then overdue swords, days to payroll and coin missing from the cash box.}
+{They dig again.}
 
-; A second press while the notice is open would open it again.
+; A second press while the sheet is open would open it again.
 Auto State Closed
     Event OnActivate(ObjectReference who)
         GotoState("Open")
@@ -31,15 +30,17 @@ State Open
     EndEvent
 EndState
 
+; Late pay alone changes nothing on it. After they have stood idle for it, the news hangs for four days.
 Function Read()
     If !Branch.Refresh()
         Return
     EndIf
+    Int ago = Branch.NoticeFrom - (Branch.StrikeDay + Branch.DaysLost - 1)
     If Branch.NoticeFrom == 0
         Opening.Show()
     ElseIf Branch.CrewState == 2
         VaultShort.Show()
-    ElseIf Branch.Recovering && Branch.NoticeFrom - (Branch.StrikeDay + Branch.DaysLost - 1) <= 4
+    ElseIf Branch.IdleDays > 0 && Branch.Recovering && ago <= 4
         After.Show()
     Else
         Working.Show()

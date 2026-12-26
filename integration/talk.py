@@ -23,7 +23,7 @@ import re
 import struct
 
 from integration import esp
-from integration.esp import Alias, Form, Script, condition, numbers, text
+from integration.esp import ANYHOW, Alias, Form, Script, condition, numbers, text
 from integration.people import borrows_face
 from records import archived, iter_records
 
@@ -36,7 +36,6 @@ OFFERS = {"list": 1, "at once": 2, "never": 0}  # In the player's list, in place
 FLAGS = {"goodbye": 0x01, "random": 0x02, "once": 0x04, "last": 0x20}  # last ends a row of random answers
 GOES_ON = 0x40  # The next topic follows by itself
 LONGEST_SENTENCE, LONGEST_ANSWER = 80, 150  # Letters. No official text is longer, apart from two answers
-ANYHOW = 0x292  # An alias that may stay empty, and may hold somebody dead, disabled or reserved by another quest
 FIGURE = re.compile(r"<Global=(\w+)>", re.IGNORECASE)  # The game fills these in, but only for the player
 SLIP = re.compile("[<>%]")  # What a misspelled figure leaves behind. Official texts have these in such tags only
 # The path of a recording in lower case, with its plugin, its voice, the number of the answer and that of the text

@@ -6,7 +6,7 @@ import unittest
 
 from integration.esp import BEGIN, CHANGE, COMPARE, END
 from integration.fake_forms import (FAR, Cell, Container, FormList, GlobalVariable, Keyword, MiscObject,
-                                    ObjectReference, Quest, ReferenceAlias, WorldSpace)
+                                    ObjectReference, Perk, Quest, ReferenceAlias, WorldSpace)
 from integration.fake_game import FakeGame
 from integration.fake_people import (AGAIN, CLASSES, DECAY, DISTURBANCES, REACH, SPEEDS, WINDING, Actor, ActorBase,
                                      Doors, Faction, Package)
@@ -746,6 +746,17 @@ class LifeTests(Hamlet):
         self.assertEqual(self.ask(self.berta, "GetActorValue", "VARIABLE06"), 2.0)
         self.berta.follower = True
         self.assertEqual([self.ask(self.berta, name) for name in ("IsPlayerTeammate", "IsInCombat")], [True, False])
+
+    def test_a_perk_is_given_once_and_stays_in_a_save(self):
+        prices, other = (self.game.add(Perk(name)) for name in ("Prices", "Other"))
+        for _ in range(2):
+            self.ask(self.player, "AddPerk", prices)
+        self.assertEqual([self.ask(who, "HasPerk", perk) for who, perk in (
+            (self.player, prices), (self.player, other), (self.berta, prices))], [True, False, False])
+        saved = self.game.save()
+        self.ask(self.player, "RemovePerk", prices)
+        self.assertFalse(self.ask(self.player, "HasPerk", prices))
+        self.assertEqual((saved.player.perks, self.player.perks), ({saved.find("Prices")}, set()))
 
 
 class CrimeTests(Hamlet):

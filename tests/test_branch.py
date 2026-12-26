@@ -1,6 +1,6 @@
-"""The open-ended branch: Payday's month, the decisive runs, each rule at its limits and long play."""
+"""The rules of the town: the calendar after a robbery, other causes and helpers, each rule at its limits, what
+strangers can do, and years of random habits."""
 
-import copy
 import io
 import random
 import re
@@ -9,10 +9,8 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
-from branch import (ACCOUNT_SHORT, CASES, FIRST_MONTH, LIVE, OPENING, PAID, PAYDAY, VAULT_SHORT, Branch,
-                    Rules, run)
-from ledger import Ledger
-from payday import Payday
+import branch_one
+from branch import (ASGRIM, BROKK, COIN, FLAVIAN, HALLBERA, ON_THE_ROAD, OPENING, PAID, SHORT, Branch, adopt, summary)
 
 
 ALL = 10**6  # More than there is of anything
@@ -32,707 +30,590 @@ def changes(**values):
     return {key: value for key, value in values.items() if value}
 
 
-def step(hour, **balances):
-    """Set balances just before a scheduled hour. Return the branch and what that hour changed."""
+def step(hour, **state):
+    """Set balances and flags just before a scheduled hour. Return the branch and what that hour changed."""
     town = Branch()
     town.advance_to(hour - 1)
-    vars(town).update(balances)
+    vars(town).update(state)
     before = books(town)
     town.advance_to(hour)
     return town, changes(**{key: value - before[key] for key, value in books(town).items()})
 
 
-# --- The original month
-
-# Payday's names for the same purses and goods. The thief stands outside the branch's books.
-PURSES = dict(vault="vault", town="borrower", mine="mine", crew="crew", forge="forge", buyer="buyer",
-              customer="depositor", thief="thief")
-GOODS = dict(mine_iron=("mine", "iron"), forge_iron=("forge", "iron"), forge_sword=("forge", "sword"),
-             buyer_sword=("buyer", "sword"))
-SHARED = ("day", "shift_cash", "shift_claim", "prepaid", "paid", "ordered", "delivered", "stock", "bid",
-          "made", "sold", "backlog")
-
-# Opening balances, decisions before the first shift or the courier's day, then (hour, from, to, coins).
-MONTHS = {
-    "quiet": ({}, {}, ()),
-    "one load": ({}, dict(theft=400), ()),
-    "two loads": ({}, dict(theft=800), ()),
-    "legal withdrawal": ({}, dict(withdrawal=800), ()),
-    "one payroll left": ({}, dict(theft=600), ()),
-    "one coin short": ({}, dict(theft=601), ()),
-    "never reopens": ({}, dict(theft=801), ()),
-    "rescue one coin short": ({}, dict(theft=800, rescue=199), ()),
-    "rescue": ({}, dict(theft=800, rescue=200), ()),
-    "rescue at the shift": ({}, dict(theft=800), [(55, "thief", "vault", 200)]),
-    "rescue just after the shift": ({}, dict(theft=800), [(56, "thief", "vault", 200)]),
-    "penniless smith": ({}, {}, [(0, "forge", "thief", 400)]),
-    "smith with 18 coins": ({}, dict(theft=800), [(20, "forge", "thief", 632)]),
-    "borrower has 250": ({}, dict(theft=800), [(5, "town", "thief", 350)]),
-    "borrower paid too late": ({}, dict(theft=800), [(130, "thief", "town", 600)]),
-    "captain has 149": ({}, {}, [(0, "buyer", "thief", 7851)]),
-    "captain broke with orders overdue": ({}, dict(theft=800), [(66, "buyer", "thief", 7360)]),
-    "captain broke, then paid": ({}, dict(theft=800), [(73, "buyer", "thief", 7460),
-                                                       (200, "thief", "buyer", 3000)]),
-    "receipts stolen midweek": ({}, {}, [(60, "mine", "thief", 299)]),
-    "mine account one coin short": (dict(mine_claim=599), {}, ()),
-    "mine account just enough": (dict(mine_claim=600), {}, ()),
-    "mine account just enough, vault short": (dict(mine_claim=600), dict(theft=800), ()),
-    "cash without a claim": (dict(mine_claim=1100, mine_iron=0), {}, [(10, "forge", "thief", 400),
-                                                                     (220, "buyer", "vault", 3000)]),
-    "last ore in the seam": (dict(ore_in=276), {}, ()),
-    "coin at the mine before day one": (dict(mine=250), {}, ()),
-    "spare swords and iron": (dict(forge_sword=7, forge_iron=45, mine_iron=30), dict(theft=800), ()),
-    "courier brings iron in a shortage": ({}, dict(theft=800, courier=5), ()),
-    "courier meets a poor smith": ({}, dict(courier=2), [(20, "forge", "thief", 300)]),
-}
-
-
-class OpenedPayday(Payday):
-    """The original month from other opening balances."""
-
-    def __init__(self, opening, **decisions):
-        self._opening = opening
-        super().__init__(**decisions)
-
-    def _open_book(self, holdings):
-        start = self._opening
-        for key, holder in PURSES.items():
-            holdings[holder]["coin"] = start.get(key, 0)
-        for key, (holder, asset) in GOODS.items():
-            holdings[holder][asset] = start[key]
-        holdings["seam"]["iron"] = 320 - start["ore_in"]
-        return Ledger(holdings, claims={"mine": start["mine_claim"], "depositor": start["customer_claim"]},
-                      loans={"borrower": start["loan"]})
-
-
-class Month:
-    """One set of decisions, made in Payday and in the branch with its PAYDAY rules."""
-
-    def __init__(self, opening, theft=0, withdrawal=0, rescue=0, courier=None):
-        self.payday = OpenedPayday({**FIRST_MONTH, **opening}, theft=theft, withdrawal=withdrawal,
-                                   rescue=rescue, replacement_day=courier)
-        self.branch = Branch(PAYDAY, **opening)
-        self.branch.take(theft)
-        self.branch.customer_withdraws(withdrawal)
-        self.branch.deposit(rescue)
-        self.courier = 24 * courier - 12 if courier else 0
-
-    def advance_to(self, hour):
-        """Payday's courier sells 20 iron right after the mine. In the branch a visitor does."""
-        self.payday.advance_to(hour)
-        if self.branch.hour < self.courier <= hour:
-            self.branch.advance_to(self.courier)
-            self.branch.sell_iron(20)
-        self.branch.advance_to(hour)
-
-    def move(self, source, target, coins):
-        book, town = self.payday.ledger, self.branch
-        book.post(f"move:{len(book.events)}", "outside", [(PURSES[source], PURSES[target], "coin", coins)])
-        for purse, change in ((source, -coins), (target, coins)):
-            if purse == "thief":
-                town.coin_in -= change
-            else:
-                setattr(town, purse, getattr(town, purse) + change)
-
-    def original(self):
-        """Payday's daily rows, notices and balances in the branch's terms."""
-        book, rows, notices = self.payday.ledger, self.payday.report()["daily"], []
-        for row in rows:
-            short = re.search(r"(account short|Bring) (\d+)", row["notice"])
-            kind = PAID if not short else ACCOUNT_SHORT if short[1] == "account short" else VAULT_SHORT
-            notices.append((kind, int(short[2]) if short else 0))
-        balances = {key: book.balance(holder) for key, holder in PURSES.items() if key != "thief"}
-        balances.update({key: book.balance(*place) for key, place in GOODS.items()})
-        balances.update(mine_claim=book.claim("mine"), customer_claim=book.claim("depositor"),
-                        player_claim=book.claim("rescue"), loan=book.loan("borrower"), equity=book.equity,
-                        coin_in=200 - sum(book.balance(holder) for holder in ("rescue", "thief", "courier")),
-                        iron_in=20 - book.balance("courier", "iron"),
-                        ore_in=320 - book.balance("seam", "iron"))
-        return [[row[key] for key in SHARED] for row in rows], notices, balances
-
-
-class PaydayMonthTests(unittest.TestCase):
-    def advance(self, month, hour):
-        """Move both models to this hour, then compare every row, notice and balance."""
-        month.advance_to(hour)
-        rows, notices, balances = month.original()
-        town = month.branch.check()
-        self.assertEqual([[row[key] for key in SHARED] for row in town.rows], rows)
-        self.assertEqual([(row["notice"], row["short"]) for row in town.rows], notices)
-        self.assertEqual({key: getattr(town, key) for key in balances}, balances)
-
-    def test_original_month_opens_and_runs_like_payday_itself(self):
-        month = Month({})
-        month.payday, month.branch = Payday(), Branch(PAYDAY)
-        for day in range(31):
-            self.advance(month, day * 24)
-
-    def test_named_months_match_payday_every_day(self):
-        for case, (opening, decisions, moves) in MONTHS.items():
-            with self.subTest(case=case):
-                month = Month(opening, **decisions)
-                for day in range(1, 31):
-                    for hour, *move in moves:
-                        if hour // 24 + 1 == day:
-                            self.advance(month, hour)
-                            month.move(*move)
-                    self.advance(month, day * 24)
-
-    def test_random_openings_and_coin_moves_match_payday(self):
-        limits = dict(vault=1500, town=900, mine=300, forge=600, buyer=8200, forge_iron=45, forge_sword=8,
-                      mine_iron=30, mine_claim=2500, loan=5000, ore_in=320)
-        for seed in range(80):
-            rng = random.Random(seed)
-            opening = {key: rng.randrange(limit) for key, limit in limits.items() if rng.random() < .3}
-            theft = rng.randrange(opening.get("vault", 1200) + 1)
-            month = Month(opening, theft, rescue=rng.choice((0, 1, 200)))
-            with self.subTest(seed=seed):
-                for hour in sorted(rng.sample(range(720), 12)):
-                    self.advance(month, hour)
-                    source, target = rng.sample(sorted(PURSES), 2)
-                    held = month.payday.ledger.balance(PURSES[source])
-                    if held:
-                        month.move(source, target, rng.randrange(1, held + 1))
-                self.advance(month, 720)
-
-    def test_original_month_repays_a_rescuer_although_the_branch_owes_more_than_it_owns(self):
-        month = Month({}, theft=1200, rescue=200)
-        self.advance(month, 130)
-        self.assertEqual(month.branch.equity, -200)
-        month.payday.ledger.post("back", "withdrawal", [("vault", "rescue", "coin", 200)],
-                                 claims={"rescue": -200})
-        self.assertEqual(month.branch.withdraw(ALL), 200)
-        self.advance(month, 720)
-
-    def test_month_ends_at_hour_720(self):
-        town = Branch(PAYDAY)
-        town.advance_to(720)
-        with self.assertRaises(ValueError):
-            town.advance_to(721)
-        self.assertEqual((town.hour, len(town.rows)), (720, 30))
-
-
-# --- Open-ended play
-
-def normal_from(town):
-    """The day from which every shift is paid, five swords are made, nothing is overdue and iron is cheap."""
-    return 1 + max((row["day"] for row in town.rows if not row["paid"] or row["made"] < 5
-                    or row["backlog"] or row["bid"] != LIVE.bid), default=0)
-
-
-def robbed_daily(days, hour, box):
-    """Empty one box at the same hour every day."""
+def play(*acts, days=80):
+    """A town in which all this happens, each as (hour, what somebody does), after so many days."""
     town = Branch()
-    for day in range(days):
-        town.advance_to(day * 24 + hour)
-        town.outside(box, -max(0, getattr(town, box)))
-    town.advance_to(days * 24)
-    return town
+    for hour, act in sorted(acts, key=lambda row: row[0]):
+        town.advance_to(hour)
+        act(town)
+        town.check()
+    town.advance_to(24 * days)
+    return town.check()
 
 
-class OpenEndedTests(unittest.TestCase):
-    def test_four_decisive_runs(self):
-        calm = dict(paid=[1] * 15, made=[5] * 15, stock=[20] * 15, bid=[17] * 15, backlog=[0] * 15)
-        robbed = dict(paid=[0] * 4 + [1] * 11, made=[5, 5, 0, 0] + [6] * 10 + [5],
-                      stock=[10, 0, 0, 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 18, 20], bid=[20] * 14 + [17],
-                      backlog=[0, 0, 5, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0])
-        for before in (0, 482):  # The nights before the first and the sixth payday
-            for decisions, expected, equity in (({}, calm, 1000), (dict(take=400), calm, 600),
-                                                (dict(take=800), robbed, 200),
-                                                (dict(take=800, deposit=200), calm, 200)):
-                with self.subTest(before=before, **decisions):
-                    town = run(before // 24 + 15, before=before, **decisions)
-                    for key, values in expected.items():
-                        self.assertEqual(column(town, key)[-15:], values)
-                    self.assertEqual(town.equity, equity)
-                    self.assertEqual(town.player_claim, decisions.get("deposit", 0))
+def take(amount, holding="vault"):
+    return lambda town: town.take(amount, holding)
 
-    def test_theft_and_withdrawal_differ_only_in_the_accounts(self):
-        rng, equities = random.Random(4), []
-        for _ in range(40):
-            robbed, repaid, total = Branch(), Branch(), 0
-            for hour in sorted(rng.sample(range(24 * 80), 5)):
-                robbed.advance_to(hour)
-                repaid.advance_to(hour)
-                coins = rng.randrange(1, 601)  # Five of these stay within the customers' 3000
-                total += robbed.take(coins)
-                repaid.customer_withdraws(coins)
-            for town in (robbed, repaid):
-                town.advance_to(24 * 100)
-                town.check()
-            self.assertEqual((repaid.customer, repaid.customer_claim), (total, 3000 - total))
-            self.assertEqual((robbed.customer, robbed.customer_claim), (0, 3000))
-            self.assertEqual(repaid.equity, 1000)
-            self.assertLessEqual(robbed.equity, 1000 - min(total, 1000))  # The mine makes up the rest in time
-            equities.append(robbed.equity)
-            for row in robbed.rows + repaid.rows:
-                del row["customer"], row["customer_claim"], row["loan"]
-            self.assertEqual(robbed.rows, repaid.rows)
-        self.assertLess(min(equities), 0)  # Also when the thief took more than the branch owns
 
-    def test_a_poor_captain_orders_the_same_after_a_theft_as_after_a_withdrawal(self):
-        """Repaid first, whatever the branch has lost. Taxes would reach him too late to order."""
-        poor = dict(vault=2000, mine_claim=2700, buyer=0, advance=100)
-        robbed, repaid = Branch(**poor, customer_claim=9000), Branch(**poor, customer_claim=3000)
-        self.assertEqual((robbed.equity, repaid.equity), (-4900, 1100))
-        for town in (robbed, repaid):
-            town.advance_to(60 * 24)
-        for key in ("ordered", "made", "sold", "backlog", "buyer", "vault", "advance"):
-            self.assertEqual(column(robbed, key), column(repaid, key), key)
+def on(day, clock):
+    """The hour count of a time on some day. Day 1 begins at hour 0, and its morning is the first payday."""
+    return 24 * (day - 1) + clock
 
-    def test_schedule_ignores_who_is_owed_and_what_crossed_the_boundary(self):
-        ignored = dict(customer=700, customer_claim=1, player_claim=900, swords_out=11, ore_in=9)
-        plain, odd = run(40, take=1200), Branch(**ignored, coin_in=-40, iron_in=7, sword_in=-3)
-        odd.take(1200)
-        odd.advance_to(40 * 24)
-        for row in plain.rows + odd.rows:
-            for key in (*ignored, "loan"):  # The loan account records what the mine left to the branch
-                del row[key]
-        self.assertEqual(plain.rows, odd.rows)
+
+def daily(first, last, clock, act, every=1):
+    return [(on(day, clock), act) for day in range(first, last + 1, every)]
+
+
+def pickpocket(town):
+    town.take(ALL, "crew")
+    for miner in (ASGRIM, FLAVIAN, HALLBERA):
+        town.tool(miner, -1)
+
+
+# --- The story
+
+EVE = 0  # The night before the first payday, when the strongbox is fullest
+ROBBERY = EVE, take(ALL)
+ERRAND = EVE, lambda town: (town.first_visit(), town.hand_over(town.entrust()))
+
+# Everything is taken out of the strongbox on the eve, and nobody helps. For each day what Brokk, Asgrim, Flavian and
+# Hallbera do at eleven in the morning (see day_of), the price of a sword in percent and in the smith's ordinary window,
+# swords for sale, late swords, pickaxes of miners at the general store, and what the inn takes in the evening
+CALENDAR = """
+     1  1000  100   78  10   0  0    0
+     2  1000  100   78  10   0  0    0
+     3  1000  100   78  10   0  0    0
+     4  1111  100   78  10   0  0    0
+     5  1222  125  102  10   0  1    0
+     6  1222  156  118  10   0  1    0
+     7  1232  190  155  10   0  1    0
+     8  1232  220  180  10   0  1    0
+     9  1232  260  202  10   0  1    0
+    10  1332  320  233   5   0  1    0
+    11  1332  370  273   2   2  1    0
+    12  1332  405  311   2   7  1    0
+    13  1333  440  311   2  12  1    0
+    14  0330  475  388   2  17  0  174
+    15  0030  497  388   2  20  0  131
+    16  0000  507  388   2  20  0   98
+    18  0000  505  388   2  18  0  130
+    22  0000  461  388   2  14  0  142
+    23  0000  440  311   2  13  0  106
+    26  0000  380  311   2  10  0  145
+    28  0000  343  273   2   8  0   82
+    30  0000  310  233   2   6  0  146
+    34  0000  254  202   2   2  0  146
+    36  0000  230  180   2   0  0   82
+    38  0000  209  155   4   0  0  146
+    42  0000  172  137   8   0  0  146
+    46  0000  142  118  10   0  0  146
+    53  0000  102   78  10   0  0   62
+    54  0000  100   78  10   0  0  146
+"""
+STEPS = (100, 115, 130, 150, 175, 200, 230, 260, 300, 350, 400, 500, 600)  # How dear a sword on his shelf can be
+
+
+def asks(percent):
+    """What the window asks somebody with Speech 15 for a sword that is worth 25 on a quiet day."""
+    step = min(STEPS, key=lambda step: (abs(step - percent), -step))
+    return int((25 * step + 50) // 100 * (3.3 - 1.3 * 0.15) + 0.5)
+
+
+# Other causes: (what happens, the first dearer day, the dearest percent, the day of that, the first ordinary day)
+CAUSES = {
+    "300 from the strongbox on the eve": ([(EVE, take(300))], 0, 100, 1, 0),
+    "500 from the strongbox on the eve": ([(EVE, take(500))], 5, 125, 5, 10),
+    "700 from the strongbox on the eve": ([(EVE, take(700))], 5, 160, 7, 17),
+    "870 from the strongbox on the eve": ([(EVE, take(870))], 5, 220, 8, 26),
+    "1,000 from the strongbox on the eve": ([(EVE, take(1000))], 5, 330, 11, 39),
+    "1,200 from the strongbox on the eve": ([(EVE, take(1200))], 5, 387, 12, 44),
+    "all of it on the eve": ([ROBBERY], 5, 507, 16, 54),
+    "all of it on day 1 in the evening": ([(on(1, 20), take(ALL))], 9, 220, 12, 30),
+    "all of it on day 2 in the evening": ([(on(2, 20), take(ALL))], 9, 330, 15, 43),
+    "all of it on day 3 in the evening": ([(on(3, 20), take(ALL))], 9, 387, 16, 48),
+    "all of it on day 4 in the evening": ([(on(4, 20), take(ALL))], 9, 507, 20, 58),
+    "all of it is fetched by its owner on the eve": (
+        [(EVE, lambda town: town.customer_withdraws(1370))], 5, 507, 16, 54),
+    "a visit, and the wages never arrive": (
+        [(EVE, lambda town: (town.first_visit(), town.entrust()))], 5, 190, 7, 22),
+    "the wages never arrive": ([(EVE, lambda town: town.entrust())], 5, 160, 7, 17),
+    "half of the wages arrive": (
+        [(EVE, lambda town: (town.first_visit(), town.entrust(), town.hand_over(300)))], 5, 125, 5, 10),
+    "the wages arrive, and the same night the box is emptied": ([ERRAND, (on(1, 2), take(ALL))], 9, 160, 11, 21),
+    "the wages arrive, and the next night the box is emptied": ([ERRAND, (on(2, 2), take(ALL))], 9, 220, 12, 30),
+    "the wages arrive, and before the next payday the box is emptied": (
+        [ERRAND, (on(5, 0), take(ALL))], 9, 507, 20, 58),
+    "the cash box on 3 afternoons": (daily(1, 3, 15, take(ALL, "mine")), 9, 125, 9, 14),
+    "the cash box on 4 afternoons": (daily(1, 4, 15, take(ALL, "mine")), 9, 160, 11, 21),
+    "the cash box on 6 afternoons": (daily(1, 6, 15, take(ALL, "mine")), 9, 270, 14, 37),
+    "the porter robbed on his way, once": ([(on(1, 11), take(ALL, "pack"))], 2, 130, 3, 9),
+    "the porter robbed on his way on 3 days": (daily(1, 3, 11, take(ALL, "pack")), 2, 210, 5, 22),
+    "the porter robbed on his way on 5 days": (daily(1, 5, 11, take(ALL, "pack")), 2, 321, 7, 34),
+    "the porter killed on his way": ([(on(1, 11), lambda town: town.kill_porter())], 2, 208, 6, 22),
+    "the pile at the pit": ([(on(1, 9), take(ALL, "mine_iron"))], 2, 166, 4, 15),
+    "the pile at the pit on 4 days": (daily(1, 4, 9, take(ALL, "mine_iron")), 2, 308, 7, 32),
+    "the smith's iron": ([(on(1, 20), take(ALL, "forge_iron"))], 2, 195, 4, 18),
+    "the smith's iron and swords": (
+        [(on(1, 20), take(ALL, "forge_iron")), (on(1, 20), take(ALL, "forge_sword"))], 2, 278, 6, 28),
+    "the pockets of three miners": ([(on(1, 21), take(ALL, "crew"))], 3, 196, 9, 23),
+    "the pockets of three miners, pickaxes and all": ([(on(1, 21), pickpocket)], 3, 415, 13, 46),
+    "ten swords bought in one evening": (
+        [(on(1, 20), lambda town: [town.buy_sword() for _ in range(10)])], 2, 192, 4, 18),
+    "three miners killed": (
+        [(on(2, 6), lambda town: [town.kill(i) for i in (ASGRIM, FLAVIAN, HALLBERA)])], 3, 199, 9, 28),
+    "one miner killed": ([(on(2, 6), lambda town: town.kill(FLAVIAN))], 0, 100, 1, 0)}
+
+# What somebody does after the full robbery, in the same form
+HELP = {
+    "1,100 paid in before the first payday": ([(on(1, 7), lambda town: town.deposit(1100))], 0, 100, 1, 0),
+    "1,100 paid in before eight on day 2": ([(on(2, 7), lambda town: town.deposit(1100))], 0, 100, 1, 0),
+    "1,040 paid in before eight on day 4": ([(on(4, 7), lambda town: town.deposit(1040))], 0, 100, 1, 0),
+    "700 paid in before eight on day 7": ([(on(7, 7), lambda town: town.deposit(700))], 5, 190, 7, 22),
+    "700 paid in after eight on day 7": ([(on(7, 12), lambda town: town.deposit(700))], 5, 220, 8, 26),
+    "700 paid in before eight on day 10": ([(on(10, 7), lambda town: town.deposit(700))], 5, 330, 11, 39),
+    "all wages for Brokk on day 4": ([(on(4, 20), lambda town: town.hand_over(ALL))], 5, 125, 5, 10),
+    "all wages for Brokk on day 8": ([(on(8, 20), lambda town: town.hand_over(ALL))], 5, 270, 10, 33),
+    "28 meals on day 1": ([(on(1, 20), lambda town: town.outside("meals", 28))], 0, 100, 1, 0),
+    "four meals every evening": (daily(1, 13, 20, lambda town: town.outside("meals", 4)), 0, 100, 1, 0),
+    "four meals every evening from day 5 on": (
+        daily(5, 24, 20, lambda town: town.outside("meals", 4)), 5, 160, 7, 21),
+    "25 septims for each of the three every afternoon from day 4 on": (
+        daily(4, 20, 17, lambda town: town.outside("crew", 75)), 5, 337, 14, 41),
+    "her pickaxe for Hallbera on day 5": (
+        [(on(5, 12), lambda town: (town.buy_tool(), town.tool(HALLBERA, 1)))], 5, 502, 16, 54),
+    "20 ingots every other day from day 5 on": (daily(5, 39, 13, lambda town: town.sell_iron(20), 2), 5, 317, 27, 54),
+    "20 ingots every other day from day 6 on": (daily(6, 39, 13, lambda town: town.sell_iron(20), 2), 5, 261, 30, 51)}
+
+
+class StoryTests(unittest.TestCase):
+    def outcome(self, *acts):
+        found = summary(play(*acts))
+        return found["first"], found["top"], found["on"], found["normal"]
+
+    def test_calendar_of_a_full_robbery(self):
+        town = play(ROBBERY, days=0)
+        for day, *expected in (line.split() for line in CALENDAR.strip().splitlines()):
+            with self.subTest(day=day):
+                town.advance_to(on(int(day), 11))
+                found = ["".join(str(town.day_of(i)) for i in range(4)), town.sword_at, asks(town.sword_at),
+                         town.forge_sword, town.backlog, town.shelf]
+                town.advance_to(on(int(day), 20))
+                self.assertEqual([*map(str, found), str(town.inn)], expected)
+
+    def test_every_cause_runs_through_the_same_rules(self):
+        for title, (acts, *expected) in CAUSES.items():
+            with self.subTest(title):
+                self.assertEqual(self.outcome(*acts), tuple(expected))
+
+    def test_what_help_changes_after_a_full_robbery(self):
+        for title, (acts, *expected) in HELP.items():
+            with self.subTest(title):
+                self.assertEqual(self.outcome(ROBBERY, *acts), tuple(expected))
+
+    def test_coin_that_its_owner_fetches_is_missed_like_stolen_coin(self):
+        stolen, fetched = play(ROBBERY), play((EVE, lambda town: town.customer_withdraws(1370)))
+        for key in ("paid", "out", "sword_at", "iron_at", "rack", "backlog", "delivered", "inn", "food", "vault"):
+            self.assertEqual(column(stolen, key), column(fetched, key), key)
+        # Only what strangers have is made good by the steward, and never more than that
+        self.assertEqual((stolen.granted, stolen.coin_in), (1370, 0))
+        self.assertEqual((fetched.granted, fetched.customer), (0, 1370))
+
+    def test_nobody_is_wrong_and_still_the_town_goes_through_it(self):
+        """After a first visit the other old family hears of it too, and fetches its coin on the eve of a payday."""
+        visit = EVE, lambda town: town.first_visit()
+        town = play(visit)
+        self.assertEqual((town.customer, town.customer_claim), (250 + 870, 3000 - 250 - 870))
+        self.assertEqual(self.outcome(visit), (17, 220, 20, 38))
+        row = {row["day"]: row for row in town.rows}
+        self.assertEqual([day for day in row if not row[day]["paid"]], list(range(13, 20)))
+        self.assertEqual([day for day in row if row[day]["out"]], list(range(16, 20)))
+        self.assertEqual([day for day in row if row[day]["shelf"]], [17, 18, 19])
+        self.assertEqual([day for day in row if not row[day]["inn"]], list(range(13, 20)))
+        # Whoever carries the wages before every payday softens it. With the little that the box once lacks, or with
+        # a deposit of his own, he prevents it
+        wages = daily(4, 76, 12, lambda town: town.hand_over(town.entrust()), 4)
+        self.assertEqual(self.outcome(visit, *wages), (21, 125, 21, 26))
+        lacks = daily(4, 76, 12, lambda town: town.deposit(max(0, town.lacking - town.vault)), 4)
+        self.assertEqual(self.outcome(visit, *lacks, *wages), (0, 100, 1, 0))
+        self.assertEqual(self.outcome(visit, (on(2, 12), lambda town: town.deposit(900))), (0, 100, 1, 0))
+        # A town that has had bad days of its own by then is spared, and nobody else hears of it later
+        self.assertEqual(play(visit, (on(5, 9), take(ALL))).customer, 250)
+
+    def test_a_year_without_strangers_stays_at_the_usual_price(self):
+        town = Branch()
+        for payday in range(1, 92):
+            town.advance_to(96 * payday)
+            self.assertEqual(books(town), dict(OPENING, paid_day=4 * payday - 3, due_day=4 * payday + 1,
+                                               ore_in=40 * payday, swords_out=20 * payday))
+        for key, value in dict(paid=True, notice=PAID, short=0, rescue=0, out=False, hands=4, fed=0, ordered=5, made=5,
+                               sold=5, delivered=10, stock=30, rack=10, backlog=0, sword_at=100, iron_at=100).items():
+            self.assertEqual(set(column(town, key)), {value}, key)
+        self.assertEqual(column(town, "inn")[-4:], [146, 110, 82, 62])
+        self.assertEqual((town.coin, town.equity, town.granted), (sum(OPENING[key] for key in COIN), 1000, 0))
 
     def test_one_long_wait_equals_many_short_ones(self):
         for seed in range(12):
             rng = random.Random(seed)
             waited, stepped = Branch(), Branch()
             for hour in sorted(rng.sample(range(24 * 200), 10)) + [24 * 200]:
-                action, amount = rng.choice(ACTIONS), rng.randrange(1, 1500)
+                act, waited_so_far = rng.choice(HABITS), waited.hour
                 waited.advance_to(hour)
-                while stepped.hour < hour:
-                    stepped.advance_to(min(hour, stepped.hour + rng.randrange(100)))
-                self.assertEqual(getattr(waited, action)(amount), getattr(stepped, action)(amount))
+                for step_to in sorted(rng.choices(range(waited_so_far, hour + 1), k=9)) + [hour]:
+                    stepped.advance_to(step_to)
+                act(waited), act(stepped)
             self.assertEqual((books(waited), waited.rows), (books(stepped), stepped.rows))
-
-    def test_undisturbed_town_is_back_at_its_opening_before_every_payday(self):
-        town = Branch()
-        self.assertEqual((town.coin, town.equity), (10200, 1000))
-        for payday in range(1, 92):
-            town.advance_to(payday * 96)
-            self.assertEqual(books(town), dict(OPENING, paid_day=payday * 4 - 3, ore_in=payday * 40,
-                                               swords_out=payday * 20))
-        for key, value in dict(paid=True, notice=PAID, short=0, ordered=5, delivered=10, made=5, sold=5,
-                               stock=20, bid=17, backlog=0, strike_first=0, strike_short=0, strike_lost=0,
-                               rescue=0).items():
-            self.assertEqual(set(column(town, key)), {value}, key)
-
-    def test_recovery_after_each_size_of_loss(self):
-        for before, coins, missed, overdue, normal in (
-                (0, 770, 0, 0, 1), (0, 771, 4, 10, 15), (0, 800, 4, 10, 15), (0, 1200, 4, 10, 15),
-                (482, 770, 0, 0, 1), (482, 771, 4, 10, 35), (482, 800, 4, 10, 35), (482, 1370, 4, 10, 35),
-                (500, 850, 0, 0, 1), (500, 851, 4, 10, 39)):
-            with self.subTest(before=before, coins=coins):
-                town = run(90, take=coins, before=before)
-                self.assertEqual(-town.coin_in, coins)
-                self.assertEqual((column(town, "paid").count(False), max(column(town, "backlog")),
-                                  normal_from(town)), (missed, overdue, normal))
-
-    def test_hours_at_which_a_theft_stops_the_mine(self):
-        def harmful(coins):
-            """Hours of the four days that begin with a payday at which this theft costs a shift."""
-            return [hour for hour in range(96)
-                    if not all(column(run(26 + hour // 24, take=coins, before=480 + hour), "paid"))]
-
-        # Four days of takings follow the payroll of 08:00. The first arrive at 19:00.
-        eve, later = [*range(8), *range(81, 96)], [*range(8), *range(19, 96)]
-        for coins, hours in ((770, []), (771, eve), (850, eve), (851, later), (ALL, later)):
-            self.assertEqual(harmful(coins), hours, coins)
-
-    def test_taking_more_coin_never_helps_and_a_deposit_never_hurts(self):
-        for seed in range(150):
-            rng, town = random.Random(seed), Branch()
-            for _ in range(rng.randrange(1, 4)):
-                town.advance_to(town.hour + rng.randrange(1, 150))
-                town.take(rng.choice((50, 400, 751, 5000)))
-            shifts, waiting = [], []
-            for change in (-rng.randrange(1, 900), 0, rng.randrange(1, 900)):
-                other = copy.deepcopy(town)
-                other.take(max(0, -change))
-                other.deposit(max(0, change))
-                other.advance_to(town.hour + 24 * 60)
-                shifts.append(column(other, "paid").count(True))
-                waiting.append(-sum(column(other, "backlog")))
-            with self.subTest(seed=seed):
-                self.assertEqual((shifts, waiting), (sorted(shifts), sorted(waiting)))
-
-    def test_posted_shortfall_is_exactly_what_opens_the_mine(self):
-        self.assertEqual((PAID, ACCOUNT_SHORT, VAULT_SHORT), (0, 1, 2))  # The game script uses the numbers
-        for coins, paid in ((29, False), (30, True)):
-            town = Branch()
-            self.assertEqual((town.notice, town.short, town.notice_day), (PAID, 0, 0))
-            town.take(800)
-            town.advance_to(8)
-            self.assertEqual((town.notice, town.short, town.notice_day), (VAULT_SHORT, 30, 1))
-            town.deposit(coins)
-            town.advance_to(32)
-            self.assertEqual((town.notice, town.short, town.notice_day),
-                             (PAID, 0, 2) if paid else (VAULT_SHORT, 1, 2))
-            self.assertEqual(town.crew, 600 * paid)
-
-    def test_robbing_the_mines_cash_box_empties_the_vault_in_a_week(self):
-        for afternoons, missed in ((5, 0), (6, 4)):  # The strongbox itself is never touched
-            for first in range(20, 24):
-                town = Branch()
-                for day in range(first, first + afternoons):
-                    town.advance_to(day * 24 + 13)
-                    town.outside("mine", -town.mine)
-                town.advance_to(60 * 24)
-                self.assertEqual(column(town, "paid").count(False), missed)
-
-    def test_emptied_crate_heals_in_three_weeks_however_long_the_thefts_went_on(self):
-        for days, normal in ((1, 9), (3, 18), (10, 22), (100, 22)):
-            town = robbed_daily(days, 13, "forge_iron")
-            self.assertEqual(max(column(town, "made")), 0)
-            town.advance_to((days + 40) * 24)
-            self.assertTrue(all(column(town, "paid")))
-            self.assertEqual(normal_from(town) - days, normal)
-            self.assertEqual(max(column(town, "backlog")), min(20, 5 * days))
-
-    def test_delivering_every_overdue_sword_costs_the_smith_one_day_and_saves_the_town_nine(self):
-        for days in (4, 10, 30):
-            waiting = robbed_daily(days, 13, "forge_iron")
-            helped = copy.deepcopy(waiting)
-            self.assertEqual(helped.deliver_swords(ALL)[0], 20)
-            for town, idle, normal in ((waiting, 0, 22), (helped, 1, 13)):
-                town.advance_to((days + 30) * 24)
-                self.assertEqual(column(town, "made")[days:].count(0), idle)
-                self.assertEqual(normal_from(town) - days, normal)
-
-    def test_honest_trade_never_stops_the_mine_or_drains_the_town(self):
-        for swords in (1, 2):
-            for every in (1, 2, 4, 7):
-                for hour in (7, 19):
-                    town = Branch()
-                    for day in range(100):
-                        town.advance_to(day * 24 + hour)
-                        for _ in range(swords * (day % every == 0)):
-                            town.buy_sword()
-                        town.sell_iron(ALL)  # The smith is short whenever the rack was refilled
-                    with self.subTest(swords=swords, every=every, hour=hour):
-                        self.assertTrue(all(column(town, "paid")))
-                        self.assertGreater(town.coin_in, 0)
-
-    def test_an_account_filled_again_and_again_with_the_same_coin_pays_slowly(self):
-        """The branch's own 1000 at once, then no faster than the mine earns a profit of 20 a day."""
-        town, paid = Branch(), 0
-        town.advance_to(20)
-        for _ in range(10):
-            town.deposit(1000)
-            town.take(1000)
-        self.assertEqual((town.coin_in, town.player_claim, town.equity), (0, 10000, -9000))
-        for day in range(1, 300):
-            town.advance_to(day * 24 + 12)
-            paid += town.withdraw(ALL)
-            self.assertLessEqual(paid, 1000 + 20 * day)
-        self.assertGreater(paid, 3000)
-
-    def test_a_deposit_that_ends_a_strike_can_be_drawn_in_full_after_seven_weeks(self):
-        town = Branch()
-        town.take(ALL)
-        town.advance_to(10)
-        town.deposit(600)
-        for day, payable in ((2, 0), (6, 230), (30, 230), (52, 600)):
-            town.advance_to(day * 24 - 12)
-            self.assertEqual(town.payable, payable, day)
-        self.assertEqual(column(town, "paid").count(False), 1)
-
-    def test_town_comes_back_from_random_players_unless_more_than_7000_coins_are_gone(self):
-        lost = []
-        for seed in range(150):
-            rng, town = random.Random(seed), Branch()
-            greed = rng.random()
-            for hour in sorted(rng.sample(range(24 * 120), rng.choice((5, 20, 60)))):
-                town.advance_to(hour)
-                if rng.random() < greed:
-                    holding = rng.choice(("vault", "vault", "mine", "forge_iron", "forge_sword"))
-                    town.outside(holding, -getattr(town, holding))
-                else:
-                    act = rng.choice(("deposit", "withdraw", "sell_iron", "deliver_swords"))
-                    getattr(town, act)(rng.choice((5, 40, 200, 600, 2000)))
-            gone = -town.coin_in
-            town.advance_to(420 * 24)
-            back = all(column(town, "paid")[-40:]) and not town.backlog and sum(column(town, "made")[-40:]) == 200
-            lost.append((gone, back))
-        self.assertEqual([gone for gone, back in lost if not back and gone <= 7000], [])
-        self.assertGreater(sum(not back for _, back in lost), 5)  # The limit is a real one
-        self.assertGreater(sum(back for _, back in lost), 75)
-
-    def test_ruined_town_works_again_once_the_loot_is_back(self):
-        for hour, box in ((7, "vault"), (13, "mine")):
-            for account in (True, False):
-                with self.subTest(box=box, account=account):
-                    town = robbed_daily(100, hour, box)
-                    self.assertEqual(sum(column(town, "made")[-20:]), 0)
-                    town.deposit(-town.coin_in) if account else town.outside("vault", -town.coin_in)
-                    town.advance_to(300 * 24)
-                    self.assertLess(normal_from(town), 160)
-
-    def test_ruined_town_reopens_for_whoever_brings_what_the_notice_asks(self):
-        town, brought = robbed_daily(60, 7, "vault"), 0
-        for day in range(60, 160):
-            town.advance_to(day * 24 + 10)
-            brought += town.deposit(town.short)
-        self.assertLess(brought, 1200)
-        self.assertTrue(all(column(town, "paid")[-60:]))
-        self.assertGreater(sum(column(town, "made")[-40:]), 170)  # Out of 200
 
 
 # --- Each scheduled hour at its limits
 
 class DailyRuleTests(unittest.TestCase):
-    def check_steps(self, hour, cases):
-        for balances, expected in cases:
-            with self.subTest(hour=hour, **balances):
-                self.assertEqual(step(hour, **balances)[1], expected)
+    def check_steps(self, hour, cases, *keys):
+        """Each case is (state before the hour, what it changes). keys narrows down what is compared."""
+        for state, expected in cases:
+            with self.subTest(hour=hour, **state):
+                changed = step(hour, **state)[1]
+                self.assertEqual({key: value for key, value in changed.items() if not keys or key in keys}, expected)
 
-    def test_captain_hands_the_crew_what_the_vault_lacks_after_a_late_payroll(self):
-        broke = dict(vault=0, paid_day=0, mine_iron=40)  # The pile is full, so a paid crew digs nothing
-        for hour in (104, 128, 176):  # 08:00 on payday, and any later morning of the block
-            for balances, captain, borrowed in (
-                    (broke, 600, 0),
-                    (dict(broke, vault=599), 1, 0),
-                    (dict(broke, vault=600), 0, 0),
-                    (dict(broke, vault=-50), 600, 0),
-                    (dict(broke, forge_iron=30), 600, 0),
-                    (dict(broke, buyer=600), 600, 0),
-                    (dict(broke, vault=400, mine_claim=100), 200, 300),
-                    (dict(broke, paid_day=4), 600, 0),  # The last payroll was three days late
-                    (dict(broke, buyer=599), None, 0),
-                    (dict(broke, paid_day=1), None, 0)):  # The last payroll was on time
-                with self.subTest(hour=hour, **balances):
-                    town, changed = step(hour, **balances)
-                    if captain is None:
-                        self.assertEqual((changed, town.notice, town.short), ({}, VAULT_SHORT, 600))
-                        continue
-                    self.assertEqual(changed, changes(
-                        vault=captain - 600, mine_claim=captain - 600 + borrowed, loan=borrowed, crew=600,
-                        buyer=-captain, advance=captain, paid_day=hour // 24 + 1 - balances["paid_day"]))
-                    self.assertEqual((town.notice, town.short, town.rescue), (PAID, 0, captain))
-        for hour in (8, 32):  # Nothing was missed before day 1
-            self.assertEqual(step(hour, **broke)[1], {})
-        self.assertEqual(step(128, **dict(broke, paid_day=5))[1], {})  # This block is already paid
-
-    def test_captain_is_repaid_from_the_mines_profit(self):
-        town = run(20, take=ALL)
-        self.assertEqual(column(town, "advance"), [0] * 4 + [600] * 7 + [440] * 3 + [240] + [0] * 5)
-        self.assertEqual(column(town, "rescue"), [0] * 4 + [600] * 4 + [0] * 12)
-
-    def test_last_strike_is_remembered_for_the_notices(self):
-        def strikes(town):
-            return [(row["strike_first"], row["strike_short"], row["strike_lost"]) for row in town.rows]
-
-        town = Branch(vault=570)
-        town.advance_to(9)
-        town.take(100)  # What was lacking on the first day stays on record
-        town.advance_to(20 * 24)
-        self.assertEqual(strikes(town), [(1, 30, lost) for lost in (1, 2, 3)] + [(1, 30, 4)] * 17)
-        self.assertEqual(column(town, "short")[:5], [30, 130, 130, 130, 0])
-        town.take(ALL)
-        town.advance_to(21 * 24 + 9)
-        town.deposit(ALL)
-        town.advance_to(24 * 24)
-        self.assertEqual(strikes(town)[20:], [(21, 600, 1), (21, 600, 2), (21, 600, 2), (21, 600, 2)])
+    def test_prices_follow_the_stock_by_a_quarter_up_and_a_twentieth_down(self):
+        empty = dict(mine_iron=0, forge_iron=0, forge_sword=0, backlog=20, dry=20)
+        for hour in (7, 31):
+            self.check_steps(hour, (
+                ({}, {}),
+                (dict(forge_sword=9), dict(sword_at=10)),
+                (dict(forge_sword=0), dict(sword_at=25)),
+                (dict(forge_sword=0, sword_at=180), dict(sword_at=20)),
+                (dict(forge_sword=-3), dict(sword_at=25)),
+                (dict(forge_iron=29), dict(sword_at=3, iron_at=5)),
+                (dict(mine_iron=10), dict(sword_at=25, iron_at=25)),
+                (dict(mine_iron=-5, forge_iron=50), {}),
+                (dict(backlog=1), dict(sword_at=5)),
+                (dict(dry=1), dict(sword_at=10, iron_at=10)),
+                (dict(empty, sword_at=500, iron_at=590), dict(sword_at=100, iron_at=-29)),
+                (dict(empty, sword_at=300, iron_at=300), dict(sword_at=75, iron_at=75)),
+                (dict(sword_at=507, iron_at=425), dict(sword_at=-25, iron_at=-21)),
+                (dict(sword_at=101, iron_at=119), dict(sword_at=-1, iron_at=-5))), "sword_at", "iron_at")
 
     def test_captain_pays_ahead_for_overdue_swords_when_the_smith_cannot_buy_iron(self):
-        def ahead(swords):
+        def more(swords):
             return dict(ahead=swords, buyer=-50 * swords, forge=50 * swords)
 
         broke = dict(forge=0, forge_iron=0, backlog=12)
-        for hour in (7, 103, 127):
-            self.check_steps(hour, (
-                (broke, ahead(5)),
-                (dict(broke, backlog=3), ahead(3)),
-                (dict(broke, backlog=0), {}),
-                (dict(broke, ahead=10), ahead(2)),
-                (dict(broke, ahead=12), {}),
-                (dict(broke, ahead=15), {}),
-                (dict(broke, buyer=149), ahead(2)),
-                (dict(broke, buyer=49), {}),
-                (dict(broke, forge=199), ahead(5)),
-                (dict(broke, forge=200), {}),
-                (dict(broke, forge_iron=9), ahead(5)),
-                (dict(broke, forge_iron=10), {}),
-                (dict(broke, forge=100, forge_iron=5), {}),
-                (dict(broke, forge=200, forge_iron=-4), {})))
+        self.check_steps(7, (
+            (broke, more(5)), (dict(broke, backlog=3), more(3)), (dict(broke, backlog=0), {}),
+            (dict(broke, ahead=10), more(2)), (dict(broke, ahead=12), {}), (dict(broke, buyer=149), more(2)),
+            (dict(broke, forge=199), more(5)), (dict(broke, forge=200), {}), (dict(broke, forge_iron=9), more(5)),
+            (dict(broke, forge_iron=10), {}), (dict(broke, forge=200, forge_iron=-4), {})), "ahead", "buyer", "forge")
 
-    def test_a_punctual_payroll_needs_all_the_coin_in_the_vault(self):
-        paid = dict(vault=-600, crew=600, paid_day=1)
-        for balances, expected, notice in (
-                (dict(vault=600), dict(paid, mine_claim=-600), (PAID, 0)),
-                (dict(vault=600, mine_claim=600), dict(paid, mine_claim=-600), (PAID, 0)),
-                (dict(vault=600, mine_claim=599), dict(paid, mine_claim=-599, loan=1), (PAID, 0)),
-                (dict(vault=600, mine_claim=0), dict(paid, loan=600), (PAID, 0)),  # The branch lends it all
-                (dict(vault=599), {}, (VAULT_SHORT, 1)),
-                (dict(vault=0, mine_claim=0), {}, (VAULT_SHORT, 600)),
-                (dict(vault=-20), {}, (VAULT_SHORT, 620)),
-                (dict(vault=0, paid_day=1), {}, (PAID, 0))):
-            with self.subTest(**balances):
-                town, changed = step(8, mine_iron=40, **balances)
-                self.assertEqual((changed, (town.notice, town.short)), (expected, notice))
+    def test_wages_come_from_the_pouch_then_from_what_lies_above_the_cushion(self):
+        """The pile is full here, so a paid crew digs nothing."""
+        def paid(own=0, vault=600, lent=0, wages=600):
+            return changes(pouch=-own, vault=-vault, mine_claim=lent - vault, loan=lent, crew=wages, owed=150 - wages,
+                           paid_day=1, due_day=4)
 
-    def test_late_payroll_covers_only_the_rest_of_the_block(self):
-        town = Branch(vault=0)
-        town.advance_to(60)
-        town.deposit(600)
-        town.advance_to(8 * 24)
-        self.assertEqual(column(town, "paid_day"), [0, 0, 0, 4, 5, 5, 5, 5])
-        self.assertEqual(column(town, "paid"), [False] * 3 + [True] * 5)
-        self.assertEqual(column(town, "prepaid"), [False] * 5 + [True] * 3)
-        self.assertEqual(town.rescue, 320)  # One day of digging had brought in 280
+        full = dict(mine_iron=30)
+        for state, expected in (
+                (dict(vault=1100), paid()),
+                (dict(vault=0, pouch=600), paid(600, 0)),
+                (dict(vault=0, pouch=700), paid(600, 0)),
+                (dict(vault=800, pouch=300), paid(300, 300)),
+                (dict(vault=1100, mine_claim=100), paid(lent=500)),
+                (dict(vault=1400, owed=900), paid(vault=900, wages=900)),
+                (dict(owed=0), dict(paid(vault=150, wages=150), owed=150)),  # Nobody goes home from a payday with less
+                (dict(vault=1098), {}), (dict(vault=-20), {}), (dict(vault=1098, pouch=-1), {})):
+            with self.subTest(**state):
+                town, changed = step(8, **full, **state)
+                if expected:
+                    self.assertEqual((changed, town.notice, town.short, town.rescue), (expected, PAID, 0, 0))
+                else:
+                    self.assertEqual((changed, town.notice, town.short), (dict(owed=150), SHORT, 1100 - town.vault))
+        self.assertEqual(step(8, **full, vault=0, due_day=2)[1], dict(owed=150))  # Not due yet
 
-    def test_crew_digs_faster_for_a_short_smith_and_stops_at_a_full_pile(self):
-        def dug(**balances):
-            return step(8, **balances)[1].get("ore_in", 0)
+    def test_captain_adds_what_is_lacking_once_swords_are_dear_enough(self):
+        """A percent for every two coins, but not more than 450. After two weeks of late wages twenty percent less every
+        day."""
+        def rescued(lacking, price, late=0, owed=600, **state):
+            day = 40
+            town, changed = step(on(day, 8), vault=500 + owed - lacking, sword_at=price, due_day=day - late, owed=owed,
+                                 strike_first=day - late if late else 0, strike_lost=late, crew=600, **state)
+            self.assertEqual(town.rescue, changed.get("advance", 0))
+            self.assertEqual(town.rescue, -changed.get("buyer", 0))
+            return town.rescue
 
-        self.assertEqual([dug(forge_iron=n) for n in (-3, 0, 19, 20, 30)], [14, 14, 14, 10, 10])
-        self.assertEqual([dug(mine_iron=n) for n in (29, 30, 31, 39, 40, 41)], [10, 10, 9, 1, 0, 0])
+        for lacking, price in ((1, 100), (2, 101), (200, 200), (600, 400)):
+            self.assertEqual(rescued(lacking, price), lacking)
+            self.assertEqual(rescued(lacking, price - 1), 0)
+        self.assertEqual((rescued(600, 400, buyer=600), rescued(600, 400, buyer=599)), (600, 0))
+        self.assertEqual((rescued(1050, 550, owed=1050), rescued(1050, 549, owed=1050)), (1050, 0))
+        for late, price in ((14, 400), (15, 380), (20, 280), (29, 100)):
+            self.assertEqual((rescued(600, price, late), rescued(600, price - 1, late)), (600, 0), late)
 
-    def test_a_days_digging_and_a_days_load_have_separate_limits(self):
-        town = Branch(Rules(dig_short=12, load=3), forge_iron=0)
-        town.advance_to(24)
-        self.assertEqual((town.ore_in, town.rows[0]["delivered"], town.mine_iron), (12, 3, 9))
+    def test_wages_on_the_road_are_not_paid_twice_but_only_for_one_morning(self):
+        town = play((EVE, lambda town: town.entrust()), days=0)
+        town.advance_to(on(1, 8))
+        self.assertEqual((town.notice, town.short, town.wages_sent, town.strike_lost), (ON_THE_ROAD, 600, 0, 1))
+        town.deposit(600)  # In vain for today, but tomorrow the vault pays
+        town.advance_to(on(2, 8))
+        self.assertEqual((town.notice, town.paid_day, town.owed), (PAID, 2, 150))
+        # Whoever brings them back to the counter before the payday has done no harm
+        town = play((EVE, lambda town: town.entrust()), (on(1, 7), lambda town: town.deposit(600)), days=1)
+        self.assertEqual((town.paid_day, town.player_claim), (1, 0))
+
+    def test_a_crew_that_cannot_buy_bread_looks_for_food_and_people_leave(self):
+        late = dict(vault=0, mine_iron=30)  # Nobody gets wages, and there is nothing to dig
+        for state, out, fed, owed in (
+                (dict(crew=75), False, 0, 750), (dict(crew=74), True, 0, 600), (dict(crew=0), True, 0, 600),
+                (dict(crew=56, meals=1), False, 1, 712), (dict(crew=55, meals=1), True, 0, 600),
+                (dict(crew=0, meals=9), False, 4, 600), (dict(crew=75, owed=1799), False, 0, 1949),
+                (dict(crew=75, owed=1800), True, 0, 1800), (dict(crew=0, meals=9, owed=1800), True, 0, 1800)):
+            with self.subTest(**state):
+                town, changed = step(8, **late, **state)
+                self.assertEqual((town.out, town.fed, town.owed, town.hungry), (out, fed, owed, int(out)))
+                self.assertEqual(changed.get("meals", 0), -fed)
+        # Whoever is paid but was robbed eats what he has been given, too. Nobody eats as long as he can buy his bread
+        self.assertEqual([(town.out, town.fed) for town, _ in (
+            step(32, crew=0), step(32, crew=0, meals=4), step(32, crew=74, meals=4), step(32, crew=75, meals=4))],
+            [(True, 0), (False, 4), (False, 4), (False, 0)])
+        self.assertFalse(step(32, crew=0, hands=0, dead=[True] * 4)[0].out)  # There is nobody left to be hungry
+        left = [step(8, **late, crew=0, hungry=days, hands=4)[0].hands for days in range(12)]
+        self.assertEqual(left, [4, 4, 4, 3, 4, 4, 3, 4, 4, 3, 4, 4])
+        self.assertEqual(step(8, **late, crew=0, hungry=3, hands=1)[0].hands, 1)
+
+    def test_whoever_digs_needs_a_pickaxe_and_room_on_the_pile(self):
+        def dug(**state):
+            return step(32, **state)[1].get("ore_in", 0)
+
+        self.assertEqual([dug(mine_iron=n) for n in (-3, 0, 16, 17, 29, 30, 31)], [14, 14, 14, 13, 1, 0, 0])
+        self.assertEqual([dug(hands=n, mine_iron=0) for n in (3, 2, 1)], [14, 10, 7])  # One comes back each day
+        self.assertEqual([dug(tools=tools, mine_iron=0) for tools in ([0, 1, 1, 0], [0, 0, 0, 0])], [10, 3])
+
+    def test_a_paid_miner_buys_an_old_pickaxe_or_a_new_one(self):
+        def bought(**state):
+            town, changed = step(32, tools=[0, 1, 0, 1], mine_claim=0, **state)
+            keys = "shelf", "crew", "forge", "forge_iron", "picks_out", "coin_in"
+            return town.tools[FLAVIAN], {key: changed[key] for key in keys if key in changed}
+
+        new = dict(crew=-20, forge=20, picks_out=1)
+        self.assertEqual(bought(shelf=1), (1, dict(shelf=-1, crew=-5, coin_in=-5)))
+        self.assertEqual(bought(shelf=1, crew=5, meals=4), (1, dict(shelf=-1, crew=-5, coin_in=-5)))
+        self.assertEqual(bought(), (1, new))  # Out of an ingot from the pit
+        self.assertEqual(bought(crew=20, meals=4), (1, new))
+        self.assertEqual(bought(shelf=1, crew=4, meals=4), (0, {}))
+        self.assertEqual(bought(crew=19, meals=4), (0, {}))
+        with patch("branch.DIG", 0):
+            self.assertEqual(bought(mine_iron=0), (1, dict(new, forge_iron=-1)))  # Out of the smith's
+            self.assertEqual(bought(mine_iron=0, forge_iron=0), (0, {}))
 
     def test_mine_draws_only_profit_that_the_reserve_allows_and_the_captain_comes_first(self):
         self.check_steps(9, (
             (dict(vault=1200, mine_claim=9000), {}),
             (dict(vault=-5, mine_claim=9000), {}),
             (dict(vault=1500, mine_claim=2000), {}),
-            (dict(vault=1500, mine_claim=2001), dict(vault=-1, mine_claim=-1, town=1)),
             (dict(vault=1500, mine_claim=2400), dict(vault=-300, mine_claim=-300, town=300)),
+            (dict(vault=1500, mine_claim=2400, notice=SHORT), {}),  # No profit while wages are late
             (dict(vault=1900, mine_claim=2500, advance=150),
              dict(vault=-500, mine_claim=-500, advance=-150, buyer=150, town=350)),
-            (dict(vault=1500, mine_claim=2100, advance=900),
-             dict(vault=-100, mine_claim=-100, advance=-100, buyer=100))))
-
-    def test_mine_leaves_its_profit_to_a_branch_that_owes_more_than_it_owns(self):
-        for customers, advance, repaid, lent_on in (  # The branch owns nothing if it owes customers 3900
-                (3900, 0, 0, 0), (3901, 0, 0, 1), (9000, 0, 0, 300), (9000, 100, 100, 200),
-                (3950, 100, 100, 50), (9000, 900, 300, 0)):
-            balances = dict(vault=1500, mine_claim=2400, customer_claim=customers, advance=advance)
-            expected = changes(vault=-300, mine_claim=-300, buyer=repaid, advance=-repaid, town=300 - repaid,
-                               loan=lent_on)
-            self.check_steps(9, ((balances, expected),))
-
-    def test_branch_lends_to_a_captain_who_cannot_pay_for_a_days_swords(self):
-        self.check_steps(9, (
-            (dict(vault=1500, mine_claim=0, buyer=250), {}),
+            (dict(vault=1500, mine_claim=2400, customer_claim=9000),  # A branch that owes more than it owns
+             dict(vault=-300, mine_claim=-300, town=300, loan=300)),
             (dict(vault=1500, mine_claim=0, buyer=249), dict(vault=-1, buyer=1, loan=1)),
-            (dict(vault=1500, mine_claim=0, buyer=0), dict(vault=-250, buyer=250, loan=250)),
-            (dict(vault=1300, mine_claim=0, buyer=0), dict(vault=-100, buyer=100, loan=100)),
-            (dict(vault=1200, mine_claim=0, buyer=0), {}),
-            (dict(vault=-5, mine_claim=0, buyer=0), {}),
-            (dict(vault=1500, mine_claim=2100, advance=150, buyer=100),  # What the mine repays comes first
-             dict(vault=-150, mine_claim=-100, advance=-100, buyer=150, loan=50))))
+            (dict(vault=1300, mine_claim=0, buyer=0), dict(vault=-100, buyer=100, loan=100))))
 
-    def test_smith_buys_what_is_there_fits_and_can_be_paid_for(self):
-        def bought(count, price):
-            return dict(mine_iron=-count, forge_iron=count, forge=-count * price, mine=count * price)
+    def test_hallbera_sells_her_pickaxe_on_the_second_hungry_day(self):
+        hungry, sold = dict(out=True, hungry=2, notice=SHORT, mine_iron=0), dict(shelf=1, crew=5, coin_in=5)
+        self.check_steps(on(1, 10), (
+            (hungry, sold), (dict(hungry, hungry=1), {}), (dict(hungry, out=False), {}), (dict(hungry, gift=True), {}),
+            (dict(hungry, trader=False), {}), (dict(hungry, tools=[0, 1, 1, 0]), {}), (dict(hungry, hands=2), sold),
+            (dict(hungry, hands=1), {}), (dict(hungry, dead=[False, False, False, True], hands=3), {}),
+            (dict(hungry, people=False), {})))
+        self.assertEqual(step(on(1, 10), **hungry)[0].tools, [0, 1, 1, 0])
 
-        self.check_steps(12, (
-            (dict(mine_iron=40, forge_iron=0), bought(14, 20)),
-            (dict(mine_iron=40, forge_iron=19), bought(11, 20)),
-            (dict(mine_iron=40, forge_iron=20), bought(10, 17)),
-            (dict(mine_iron=3), bought(3, 17)),
-            (dict(mine_iron=40, forge_iron=0, forge=199), bought(9, 20)),
-            (dict(mine_iron=40, forge_iron=-6), bought(14, 20)),
-            (dict(mine_iron=40, forge_iron=0, forge=19), {}),
-            (dict(mine_iron=40, forge_iron=30), {}),
-            (dict(mine_iron=40, forge_iron=33), {})))
+    def test_porter_takes_what_the_smith_has_room_for_and_brings_the_rest_home(self):
+        def taken(**state):
+            return step(on(1, 10), **state)[1].get("pack", 0)
 
-    def test_orders_come_before_the_rack_and_never_use_it(self):
+        self.assertEqual([taken(mine_iron=n) for n in (0, 5, 14, 30)], [0, 5, 10, 10])
+        self.assertEqual([taken(mine_iron=30, forge_iron=n) for n in (-9, 0, 26, 27, 39, 40, 41)],
+                         [14, 14, 14, 13, 1, 0, 0])
+        self.assertEqual((taken(mine_iron=30, forge_iron=0, pack=5), taken(porter_back=2)), (9, 0))
+        self.assertEqual(taken(mine_iron=30, forge_iron=0, pack=20), 0)  # Somebody has given him more
+
+        def bought(count, price, back=0):
+            return changes(mine_iron=back, pack=-count - back, forge_iron=count, forge=-count * price,
+                           mine=count * price)
+
+        self.check_steps(on(1, 12), (
+            (dict(pack=14, forge_iron=0), bought(14, 20)), (dict(pack=14, forge_iron=19), bought(14, 20)),
+            (dict(pack=14, forge_iron=20), bought(14, 17)), (dict(pack=14, forge_iron=30), bought(10, 17, 4)),
+            (dict(pack=14, forge_iron=45), bought(0, 17, 14)),
+            (dict(pack=14, forge_iron=0, forge=199), bought(9, 20, 5)), (dict(pack=0), {}),
+            (dict(pack=-3), dict(mine_iron=-3, pack=3))))  # Lifted at noon. The pile makes up for it
+        self.assertEqual([(town.loaded, town.load_gone) for town, _ in (
+            step(on(1, 12), pack=10), step(on(1, 12), pack=4), step(on(1, 12), pack=12))], [(0, 0), (0, 6), (0, 0)])
+
+    def test_orders_come_first_and_the_rack_serves_them_down_to_two_swords(self):
         def closed(made, sold, backlog=0, prepaid=0):
-            owed = 50 * (sold - prepaid)
-            return changes(forge_iron=-2 * made, forge_sword=made - sold, buyer_sword=sold, buyer=-owed,
-                           forge=owed, backlog=backlog, ahead=-prepaid)
+            charged = 50 * (sold - prepaid)
+            return changes(forge_iron=-2 * made, forge_sword=made - sold, buyer_sword=sold, buyer=-charged,
+                           forge=charged, backlog=backlog, ahead=-prepaid)
 
-        self.check_steps(18, (
-            (dict(forge_iron=30), closed(5, 5)),
-            (dict(forge_iron=30, forge_sword=0), closed(6, 5)),
-            (dict(forge_iron=30, forge_sword=-2), closed(6, 5)),
-            (dict(forge_iron=30, backlog=9), closed(6, 6, -1)),
-            (dict(forge_iron=9), closed(4, 4, 1)),
-            (dict(forge_iron=1), closed(0, 0, 5)),
-            (dict(forge_iron=-8), closed(0, 0, 5)),
-            (dict(forge_iron=30, forge_sword=5), closed(2, 5)),
-            (dict(forge_iron=30, forge_sword=9), closed(0, 5)),
-            (dict(forge_iron=0, forge_sword=9, backlog=1), closed(0, 6, -1)),
-            (dict(forge_iron=30, buyer=149), closed(2, 2)),
-            (dict(forge_iron=30, buyer=149, backlog=7), closed(2, 2, -2)),
-            (dict(forge_iron=30, buyer=1000, backlog=17), closed(6, 6, -3)),
-            (dict(forge_iron=30, buyer=49), {}),
-            (dict(forge_iron=30, backlog=9, ahead=4), closed(6, 6, -1, prepaid=4)),
-            (dict(forge_iron=30, backlog=9, ahead=9), closed(6, 6, -1, prepaid=6)),
-            (dict(forge_iron=30, backlog=3, ahead=3, buyer=0), closed(3, 3, -3, prepaid=3)),
-            (dict(forge_iron=30, backlog=4, ahead=2, buyer=60), closed(3, 3, -3, prepaid=2)),
-            (dict(forge_iron=30, ahead=8), closed(5, 5, prepaid=5))))
+        self.check_steps(on(1, 18), (
+            ({}, closed(5, 5)),
+            (dict(forge_sword=0), closed(6, 5)),
+            (dict(forge_sword=9), closed(6, 5)),
+            (dict(forge_sword=14), closed(1, 5)),
+            (dict(forge_sword=15), closed(0, 5)),
+            (dict(forge_iron=1), closed(0, 5)),  # Out of the rack
+            (dict(forge_iron=1, forge_sword=5), closed(0, 3, 2)),
+            (dict(forge_iron=-8, forge_sword=2), closed(0, 0, 5)),
+            (dict(forge_sword=2, backlog=9), closed(6, 6, -1)),
+            (dict(backlog=9), closed(6, 14, -9)),
+            (dict(forge_sword=2, buyer=149), closed(6, 2)),
+            (dict(forge_sword=2, buyer=49), closed(6, 0)),
+            (dict(forge_sword=2, backlog=9, ahead=4), closed(6, 6, -1, prepaid=4)),
+            (dict(forge_sword=2, backlog=3, ahead=3, buyer=0), closed(6, 3, -3, prepaid=3))),
+            "forge_iron", "forge_sword", "buyer_sword", "buyer", "forge", "backlog", "ahead")
 
     def test_captain_gives_up_orders_beyond_four_days_with_what_he_paid_ahead_for_them(self):
-        self.check_steps(18, (
-            (dict(forge_iron=0, backlog=14), dict(backlog=5)),
-            (dict(forge_iron=0, backlog=15), dict(backlog=5)),
-            (dict(forge_iron=0, backlog=16), dict(backlog=4)),
-            (dict(forge_iron=0, backlog=20), {}),
-            (dict(forge_iron=0, backlog=18, ahead=9), dict(backlog=2, ahead=-3)),
-            (dict(forge_iron=0, backlog=20, ahead=5), dict(ahead=-5)),
-            (dict(forge_iron=0, backlog=20, ahead=3), dict(ahead=-3)),
-            (dict(forge_iron=2, backlog=20, ahead=9), dict(forge_iron=-2, buyer_sword=1, ahead=-5))))
+        empty = dict(forge_iron=0, forge_sword=2)
+        self.check_steps(on(1, 18), (
+            (dict(empty, backlog=15), dict(backlog=5)), (dict(empty, backlog=16), dict(backlog=4)),
+            (dict(empty, backlog=20), {}), (dict(empty, backlog=18, ahead=9), dict(backlog=2, ahead=-3)),
+            (dict(empty, backlog=20, ahead=5), dict(ahead=-5))), "backlog", "ahead")
 
-    def test_days_row_keeps_the_orders_overdue_at_closing_time(self):
-        town = Branch(vault=0)
-        town.advance_to(67)
-        town.deliver_swords(2)
-        town.advance_to(72)
-        self.assertEqual((town.rows[-1]["backlog"], town.backlog, town.rows[-1]["swords_out"]), (5, 3, 12))
+    def test_days_without_iron_are_counted_up_to_twenty_and_forgotten_one_by_one(self):
+        self.check_steps(on(1, 18), (
+            ({}, {}), (dict(forge_iron=19), dict(dry=1)), (dict(forge_iron=20), {}), (dict(dry=7), dict(dry=-1)),
+            (dict(forge_iron=0, dry=19), dict(dry=1)), (dict(forge_iron=0, dry=20), {})), "dry")
 
-    def test_mine_banks_its_takings_at_night(self):
-        self.check_steps(19, ((dict(mine=170), dict(mine=-170, vault=170, mine_claim=170)),
-                              (dict(mine=0), {}),
-                              (dict(mine=-50), {})))
+    def test_takings_go_to_the_bank_and_the_other_family_waits_for_a_full_box(self):
+        def fetched(coins):
+            return changes(vault=-coins, customer=coins, customer_claim=-coins)
+
+        self.check_steps(on(4, 19), (
+            (dict(mine=170), dict(mine=-170, vault=170, mine_claim=170)),
+            (dict(mine=-50), {}),
+            (dict(mine=0, heard=4), fetched(870)),
+            (dict(mine=0, heard=4, vault=600), fetched(600)),
+            (dict(mine=0, heard=4, customer_claim=100), fetched(100)),
+            (dict(mine=0, heard=5), {}),
+            (dict(mine=0, heard=4, sword_at=101), {}),
+            (dict(mine=0, heard=4, due_day=6), {}),
+            (dict(mine=0, heard=4, notice=SHORT), {})))
+        self.assertEqual([step(on(4, 19), heard=4, **state)[0].heard for state in (
+            {}, dict(notice=SHORT), dict(sword_at=101), dict(due_day=6))], [0, 0, 4, 4])
 
     def test_evening_spending_returns_to_the_captain_and_spare_swords_wear_out(self):
         idle = dict(town=0, crew=0, forge=0, buyer=0, buyer_sword=0)
-        self.check_steps(20, (
-            (dict(idle, town=600, crew=600, forge=650, buyer=5000), dict(crew=-150, forge=-250, buyer=400)),
-            (dict(idle, town=600, crew=149, forge=400, buyer=5000), dict(crew=-149, buyer=149)),
-            (dict(idle, forge=399, buyer=5000), dict(town=100, buyer=-100)),
+        self.check_steps(on(1, 20), (
+            (dict(idle, town=600, crew=600, forge=650, buyer=5000), dict(crew=-150, forge=-50, buyer=200)),
+            (dict(idle, crew=600, notice=SHORT), dict(crew=-75, town=75)),
+            (dict(idle, crew=600, notice=SHORT, fed=3), dict(crew=-18, town=18)),
+            (dict(idle, crew=600, notice=SHORT, fed=4), {}),
+            (dict(idle, crew=600, out=True, hands=3), dict(crew=-56, town=56)),
+            (dict(idle, crew=30, notice=SHORT), dict(crew=-30, town=30)),
+            (dict(idle, crew=-30), {}),
             (dict(idle, buyer=99), dict(town=99, buyer=-99)),
-            (dict(idle, town=601, forge=400), dict(town=-1, buyer=1)),
+            (dict(idle, buyer=500), dict(town=100, buyer=-100)),
+            (dict(idle, town=601), dict(town=-1, buyer=1)),
             (dict(idle, buyer_sword=61), dict(buyer_sword=-1, swords_out=1)),
-            (dict(idle, buyer_sword=60), {})))
+            (dict(idle, coin_in=-30), dict(town=25, coin_in=25)),  # The Jarl's steward sends what upkeep takes at once
+            (dict(idle, coin_in=-3), dict(town=3, coin_in=3)),
+            (dict(idle, coin_in=30), {})))
+        for state, spent in ((dict(crew=600), (100, 50)), (dict(crew=600, notice=SHORT), (0, 75)),
+                             (dict(crew=600, out=True), (0, 75))):
+            town, _ = step(on(1, 20), **state)
+            self.assertEqual((town.inn, town.food), spent)
 
 
-# --- What the player can do
+# --- Who is there
 
-ACTIONS = ("take", "deposit", "withdraw", "customer_withdraws", "sell_iron", "deliver_swords")
+class PeopleTests(unittest.TestCase):
+    def who(self, **state):
+        town = Branch()
+        vars(town).update(state)
+        return "".join(str(int(town.present(i))) for i in range(4))
 
-# What each scheduled hour may do to a balance: 1 only adds, -1 only removes, 0 does either.
-EFFECTS = {
-    7: dict(buyer=-1, forge=1, ahead=1),
-    8: dict(vault=-1, buyer=-1, crew=1, mine_claim=-1, loan=1, advance=1, paid_day=1, mine_iron=1, ore_in=1),
-    9: dict(vault=-1, mine_claim=-1, buyer=1, advance=-1, town=1, loan=1),
-    12: dict(mine_iron=-1, forge_iron=1, forge=-1, mine=1),
-    18: dict(forge_iron=-1, forge_sword=0, buyer_sword=1, buyer=-1, forge=1, backlog=0, ahead=-1),
-    19: dict(mine=-1, vault=1, mine_claim=1),
-    20: dict(crew=-1, forge=-1, town=0, buyer=0, buyer_sword=-1, swords_out=1),
-}
+    def test_people_leave_in_a_fixed_order(self):
+        """Hands without a name first, then Flavian, Asgrim and Hallbera. Brokk never."""
+        self.assertEqual([self.who(hands=n) for n in (4, 3, 2, 1)], ["1111", "1101", "1001", "1000"])
+        for dead, present in (([False, True, False, False], ["1011", "1001", "1000"]),
+                              ([True, False, False, False], ["0111", "0101", "0001"]),
+                              ([False, False, False, True], ["1110", "1100", "1000"])):
+            self.assertEqual([self.who(dead=dead, hands=n) for n in (3, 2, 1)], present)
+            self.assertEqual(self.who(dead=dead, hands=4), present[0])  # Somebody new has come
+
+    def test_whoever_had_left_takes_the_place_of_a_dead_one(self):
+        town = play(ROBBERY, days=0)
+        town.advance_to(on(8, 12))
+        self.assertEqual([town.day_of(i) for i in range(4)], [1, 2, 3, 2])
+        town.kill(ASGRIM)
+        self.assertEqual((town.hands, [town.day_of(i) for i in range(4)]), (3, [1, 3, 2, 2]))
+        town.kill(HALLBERA)
+        self.assertEqual((town.hands, [town.day_of(i) for i in range(4)]), (2, [1, 3, 2, 3]))
+
+    def test_those_who_are_in_town_share_the_crews_purse(self):
+        town = Branch(pouch=300, crew=200)
+        for town.hands, coins in ((1, [300, 0, 0, 0]), (2, [300, 0, 0, 200]), (3, [300, 100, 0, 100]),
+                                  (4, [300, 67, 67, 66])):  # The first one gets the odd coin
+            self.assertEqual(town.purses(), coins)
+        town.kill(ASGRIM)
+        town.outside("crew", -201)  # Somebody has picked more pockets than the books knew of
+        self.assertEqual(town.purses(), [300, 0, 0, 0])
+
+    def test_what_each_does_by_day(self):
+        for state, does in (
+                (dict(hour=on(2, 9)), "0000"),
+                (dict(hour=on(1, 7)), "1000"),  # Wages are due
+                (dict(hour=on(1, 7), pouch=600), "0000"),
+                (dict(hour=on(1, 7), pouch=599), "1000"),
+                (dict(hour=on(2, 9), tools=[0, 1, 0, 1]), "0010"),
+                (dict(hour=on(2, 9), out=True, hungry=1), "0111"),
+                (dict(hour=on(2, 9), out=True, hungry=2, tools=[0, 1, 1, 0]), "0222"),
+                (dict(hour=on(2, 9), out=True, hungry=2, gift=True), "0224"),
+                (dict(hour=on(2, 9), out=True, hungry=2, gift=True, tools=[0, 1, 1, 0]), "0222"),
+                (dict(hour=on(2, 9), out=True, hungry=2, hands=2, gift=True), "0334"),
+                (dict(hour=on(2, 9), people=False), "0333")):
+            with self.subTest(**state):
+                town = Branch()
+                vars(town).update(dict(due_day=5 if state["hour"] > 24 else 1), **state)
+                self.assertEqual("".join(str(town.day_of(i)) for i in range(4)), does)
+
+    def test_supper_at_the_inn_is_for_those_who_are_paid(self):
+        for state, supper in ((dict(), [True] * 4), (dict(crew=20), [True] * 4), (dict(crew=19), [False] * 4),
+                              (dict(notice=SHORT), [False] * 4), (dict(out=True), [False] * 4),
+                              (dict(hands=2), [True, False, False, True])):
+            town = Branch()
+            vars(town).update(state)
+            self.assertEqual([town.supper(i) for i in range(4)], supper)
+
+    def test_what_the_dead_carried_goes_on(self):
+        town = Branch(pouch=200)
+        town.kill(BROKK)
+        self.assertEqual((town.pouch, town.vault, town.mine_claim, town.hands), (0, 1370 + 200, 2170 + 200, 3))
+        self.assertEqual((town.entrust(), town.hand_over(600)), (0, 0))  # Nobody carries or signs any more
+        town.advance_to(on(9, 9))  # The vault pays the crew by itself, and each payday brings one new hand
+        self.assertEqual((column(town, "paid"), town.hired, town.hands), ([True] * 8, 1, 4))
+        before = books(town)
+        town.kill(BROKK)
+        self.assertEqual(books(town), before)
+
+    def test_a_dead_porter_is_replaced_after_three_days(self):
+        town = play((on(1, 11), lambda town: town.kill_porter()), days=6)
+        self.assertEqual(column(town, "delivered"), [0, 0, 0, 14, 14, 14])
+        self.assertEqual(town.iron_in, -10)  # What he had on him
+
+    def test_a_pickaxe_that_comes_back_stays(self):
+        town = play(ROBBERY, days=0)
+        town.advance_to(on(5, 11))
+        self.assertEqual((town.shelf, town.tools[HALLBERA]), (1, 0))
+        town.buy_tool()
+        town.tool(HALLBERA, 1)
+        town.advance_to(on(10, 0))
+        self.assertEqual((town.shelf, town.tools[HALLBERA]), (0, 1))
 
 
-# The most that one count is expected to find missing below zero, with room to spare.
-SURPRISES = dict(vault=1500, mine=500, forge_iron=40, forge_sword=8)
+# --- What strangers can do
 
-
-class PlayerTests(unittest.TestCase):
-    def watch(self, town, hour):
-        """Advance by the hour. Balances move only as each hour's rule allows, and none below zero pays."""
-        totals = town.coin, town.iron
-        while town.hour < hour:
-            before = books(town)
-            town.advance_to(town.hour + 1)
-            after, effects = books(town), EFFECTS.get(town.hour % 24, {})
-            wrong = [key for key in OPENING if after[key] != before[key] and (
-                key not in effects or (after[key] - before[key]) * effects[key] < 0
-                or before[key] < 0 and after[key] < before[key])]
-            self.assertFalse(wrong, (town.hour, before, after))
-            self.assertEqual((town.coin, town.iron), totals)
-
+class StrangerTests(unittest.TestCase):
     def test_each_action_at_its_limits(self):
         def lifted(coins, **accounts):
             return dict(vault=-coins, coin_in=-coins, **accounts)
@@ -740,61 +621,91 @@ class PlayerTests(unittest.TestCase):
         def iron(count, price):
             return dict(forge_iron=count, iron_in=count, forge=-count * price, coin_in=-count * price)
 
-        def swords(count, **more):
-            return dict(backlog=-count, buyer_sword=count, sword_in=count, buyer=-50 * count,
-                        coin_in=-50 * count, **more)
+        def swords(count, price, **more):
+            return dict(backlog=-count, buyer_sword=count, sword_in=count, buyer=-price * count, coin_in=-price * count,
+                        **more)
 
-        for action, amount, balances, result, expected in (
+        late = dict(notice=SHORT)
+        for action, amount, state, result, expected in (
                 ("take", 400, {}, 400, lifted(400)),
                 ("take", 5000, {}, 1370, lifted(1370)),
                 ("take", 5, dict(vault=-7), 0, {}),
                 ("deposit", 5000, {}, 5000, dict(vault=5000, coin_in=5000, player_claim=5000)),
-                ("deposit", 5, dict(player_claim=900), 5, dict(vault=5, coin_in=5, player_claim=5)),
+                ("deposit", 5, dict(wages_sent=600), 5, dict(vault=5, coin_in=5, player_claim=5, wages_sent=-5)),
+                ("deposit", 900, dict(wages_sent=600), 900,
+                 dict(vault=900, coin_in=900, player_claim=900, wages_sent=-600)),
                 ("withdraw", 300, dict(player_claim=900), 300, lifted(300, player_claim=-300)),
                 ("withdraw", 5000, dict(player_claim=900), 900, lifted(900, player_claim=-900)),
-                ("withdraw", 5000, dict(player_claim=5000, loan=9000), 1370,
-                 lifted(1370, player_claim=-1370)),
+                ("withdraw", 5000, dict(player_claim=5000, loan=9800), 1370, lifted(1370, player_claim=-1370)),
                 ("withdraw", 5, dict(player_claim=900, vault=-7, loan=9000), 0, {}),
                 ("withdraw", 5, {}, 0, {}),
-                ("customer_withdraws", 5000, {}, 1370,
-                 dict(vault=-1370, customer=1370, customer_claim=-1370)),
+                ("withdraw", 5, dict(player_claim=-600), 0, {}),
+                ("customer_withdraws", 5000, {}, 1370, dict(vault=-1370, customer=1370, customer_claim=-1370)),
                 ("customer_withdraws", 5000, dict(customer_claim=40), 40,
                  dict(vault=-40, customer=40, customer_claim=-40)),
                 ("customer_withdraws", 5, dict(vault=-7), 0, {}),
-                ("sell_iron", 3, dict(forge_iron=0), (3, 60), iron(3, 20)),
-                ("sell_iron", 99, dict(forge_iron=0), (20, 400), iron(20, 20)),
-                ("sell_iron", 99, dict(forge_iron=19), (1, 20), iron(1, 20)),
-                ("sell_iron", 99, {}, (0, 0), {}),
-                ("sell_iron", 99, dict(forge_iron=33), (0, 0), {}),
-                ("sell_iron", 99, dict(forge_iron=-4, forge=5000), (24, 480), iron(24, 20)),
-                ("sell_iron", 99, dict(forge_iron=0, forge=39), (1, 20), iron(1, 20)),
+                ("sell_iron", 3, dict(late, forge_iron=0), (3, 51), iron(3, 17)),
+                ("sell_iron", 3, dict(forge_iron=0, out=True), (3, 51), iron(3, 17)),
+                ("sell_iron", 99, dict(late, forge_iron=0, forge=9999), (40, 680), iron(40, 17)),
+                ("sell_iron", 99, dict(late, forge_iron=19, forge=9999), (21, 357), iron(21, 17)),
+                ("sell_iron", 99, dict(late, forge_iron=20), (0, 0), {}),
+                ("sell_iron", 99, dict(forge_iron=0), (0, 0), {}),  # In good times the mine brings enough
+                ("sell_iron", 99, dict(late, forge_iron=0, forge=60, iron_at=600), (2, 50), iron(2, 25)),
                 ("deliver_swords", 9, {}, (0, 0), {}),
-                ("deliver_swords", 3, dict(backlog=4), (3, 150), swords(3)),
-                ("deliver_swords", 9, dict(backlog=4), (4, 200), swords(4)),
-                ("deliver_swords", 9, dict(backlog=4, buyer=149), (2, 100), swords(2)),
-                ("deliver_swords", 3, dict(backlog=4, ahead=1), (3, 150), swords(3)),
-                ("deliver_swords", 3, dict(backlog=4, ahead=4), (3, 150), swords(3, ahead=-3)),
-                ("deliver_swords", 9, dict(backlog=4, ahead=1), (4, 200), swords(4, ahead=-1))):
-            with self.subTest(action=action, amount=amount, **balances):
-                town = Branch(**balances)
+                ("deliver_swords", 3, dict(backlog=4), (3, 150), swords(3, 50)),
+                ("deliver_swords", 9, dict(backlog=4, sword_at=250), (4, 500), swords(4, 125)),
+                ("deliver_swords", 9, dict(backlog=4, sword_at=600), (4, 600), swords(4, 150)),
+                ("deliver_swords", 9, dict(backlog=4, buyer=149), (2, 100), swords(2, 50)),
+                ("deliver_swords", 3, dict(backlog=4, ahead=4), (3, 150), swords(3, 50, ahead=-3)),
+                ("hand_over", 200, {}, 200,
+                 dict(pouch=200, coin_in=200, player_claim=200, mine_claim=-200, signed=200)),
+                ("hand_over", 5000, {}, 600,
+                 dict(pouch=600, coin_in=600, player_claim=600, mine_claim=-600, signed=600)),
+                ("hand_over", 5000, dict(owed=1050), 1050,
+                 dict(pouch=1050, coin_in=1050, player_claim=1050, mine_claim=-1050, signed=1050)),
+                ("hand_over", 5000, dict(pouch=450), 150,
+                 dict(pouch=150, coin_in=150, player_claim=150, mine_claim=-150, signed=150)),
+                ("hand_over", 5, dict(pouch=600), 0, {}),
+                ("hand_over", 600, dict(mine_claim=100), 600,
+                 dict(pouch=600, coin_in=600, player_claim=600, mine_claim=-100, loan=500, signed=600)),
+                ("hand_over", 600, dict(wages_sent=600, player_claim=-600), 600,  # With the clerk's fee
+                 dict(pouch=600, coin_in=600, player_claim=630, mine_claim=-630, wages_sent=-600, signed=600)),
+                ("hand_over", 300, dict(wages_sent=600, player_claim=-600), 300,
+                 dict(pouch=300, coin_in=300, player_claim=300, mine_claim=-300, wages_sent=-300, signed=300)),
+                ("hand_over", 600, dict(signed=600), 600, dict(pouch=600, coin_in=600)),  # Stolen back, brought again
+                ("hand_over", 600, dict(signed=500), 600,
+                 dict(pouch=600, coin_in=600, player_claim=100, mine_claim=-100, signed=100))):
+            with self.subTest(action=action, amount=amount, **state):
+                town = Branch()
+                vars(town).update(state)
                 before = books(town)
                 self.assertEqual(getattr(town, action)(amount), result)
-                self.assertEqual(changes(**{key: value - before[key] for key, value in books(town).items()}),
-                                 expected)
+                self.assertEqual(changes(**{key: value - before[key] for key, value in books(town).items()}), expected)
                 self.assertEqual((getattr(town, action)(0)), (0, 0) if type(result) is tuple else 0)
 
-    def test_visitors_sell_to_a_short_smith_and_fill_him_up_only_during_a_strike(self):
-        for vault, hour, sold in ((600, 8, (5, 1, 0, 0)), (599, 8, (15, 11, 0, 0)),
-                                  (599, 104, (5, 1, 0, 0))):  # The captain has ended this strike on day 5
-            town = Branch(vault=vault)
-            town.advance_to(hour)
-            for stock, count in zip((15, 19, 20, 25), sold):
-                town.forge, town.forge_iron = 5000, stock
-                self.assertEqual(town.sell_iron(99), (count, 20 * count), (vault, hour, stock))
+    def test_clerk_hands_out_what_brokk_lacks_to_one_carrier_at_a_time(self):
+        for state, due in ((dict(), 600), (dict(pouch=250), 350), (dict(owed=900), 900), (dict(vault=600), 600),
+                           (dict(vault=599), 0), (dict(pouch=600), 0), (dict(player_claim=-1), 0),
+                           (dict(wages_sent=1), 0), (dict(dead=[True, False, False, False]), 0)):
+            with self.subTest(**state):
+                town = Branch()
+                vars(town).update(state)
+                before = books(town)
+                self.assertEqual(town.entrust(), due)
+                self.assertEqual(changes(**{key: value - before[key] for key, value in books(town).items()}),
+                                 changes(vault=-due, coin_in=-due, player_claim=-due, wages_sent=due))
+                self.assertEqual(town.entrust(), 0)
+
+    def test_first_visit_never_costs_the_next_wages(self):
+        for state, got in ((dict(), 250), (dict(vault=850), 250), (dict(vault=700), 100), (dict(vault=600), 0),
+                           (dict(vault=10), 0), (dict(vault=200, pouch=600), 200), (dict(customer=1), 0)):
+            with self.subTest(**state):
+                town = Branch(**state)
+                self.assertEqual((town.first_visit(), town.heard), (got, 9 if got else 0))
+                self.assertEqual(town.first_visit(), 0 if got or town.customer else got)
 
     def test_player_is_the_last_to_be_paid_when_the_branch_owes_more_than_it_owns(self):
-        for stolen, claim, payable in ((1000, 600, 600), (1001, 600, 599), (1370, 600, 230), (1370, 370, 0),
-                                       (1370, 200, 0)):
+        for stolen, claim, payable in ((1000, 600, 600), (1001, 600, 599), (1370, 600, 230), (1370, 370, 0)):
             town = Branch()
             town.take(stolen)
             town.deposit(claim)
@@ -804,68 +715,177 @@ class PlayerTests(unittest.TestCase):
                 town.outside("vault", stolen - 1000)  # Coin that comes back frees the rest
                 self.assertEqual(town.withdraw(ALL), claim - payable)
 
-    def test_rack_price_rises_with_overdue_orders_up_to_a_ceiling(self):
-        for backlog, price in ((0, 60), (1, 66), (9, 114), (10, 120), (40, 120)):
-            town = Branch(backlog=backlog, forge_sword=1)
+    def test_deposit_that_saves_the_town_comes_back_in_full(self):
+        """The branch first owes more than it owns. After five weeks the mine's profit has made up for that."""
+        for amount, day in ((1100, 1), (1040, 4), (700, 10)):
+            town = play(ROBBERY, (on(day, 7), lambda town: town.deposit(amount)), days=35)
+            back = 0
+            for _ in range(4):  # As much as lies in the box on each day of a block
+                town.advance_to(town.hour + 24)
+                back += town.withdraw(ALL)
+            self.assertEqual(back, amount)
+
+    def test_the_same_coin_is_not_credited_again_and_again(self):
+        """Paid in and stolen back ten times, it frees the branch's own 1,000 at once and the rest no faster than the
+        mine earns a profit. What Brokk has signed for, and lost again, he does not sign for twice."""
+        town, paid = Branch(), 0
+        town.advance_to(20)
+        for _ in range(10):
+            town.deposit(1000)
+            town.take(1000)
+        self.assertEqual((town.coin_in, town.player_claim, town.equity), (0, 10000, -9000))
+        for day in range(1, 300):
+            town.advance_to(on(day, 12) + 24)
+            paid += town.withdraw(ALL)
+            self.assertLessEqual(paid, 1000 + 20 * day)
+        self.assertGreater(paid, 3000)
+        town = Branch()
+        for _ in range(10):
+            self.assertEqual((town.hand_over(600), town.take(600, "pouch")), (600, 600))
+        self.assertEqual((town.player_claim, town.coin_in), (600, 0))
+
+    def test_rack_sells_at_the_price_of_the_day(self):
+        for percent, price in ((100, 60), (125, 75), (507, 304)):
+            town = Branch(sword_at=percent, forge_sword=1)
             self.assertEqual((town.buy_sword(), town.forge_sword, town.sword_in), (price, 0, -1))
-            self.assertEqual((town.forge, town.coin_in), (400 + price, price))
+            self.assertEqual((town.forge, town.coin_in), (600 + price, price))
             sold_out = books(town)
             self.assertEqual((town.buy_sword(), books(town)), (0, sold_out))
-        self.assertEqual((Branch(forge_sword=2).buy_sword(), Branch(forge_sword=-1).buy_sword()), (60, 0))
-
-    def test_buying_on_account_moves_the_price_from_the_vault_to_the_smith(self):
-        for price, balances in ((60, dict(player_claim=60, vault=60, loan=9000)),
-                                (60, dict(player_claim=900, forge_sword=1)),
-                                (60, dict(player_claim=1060)),  # The branch owes 60 more than it owns
-                                (72, dict(player_claim=900, backlog=2))):
-            town = Branch(**balances)
+        town = Branch(sword_at=507)
+        self.assertEqual((town.buy_sword(388), town.forge), (388, 988))  # In the smith's ordinary window
+        for claim in (75, 100):
+            town = Branch(player_claim=claim, sword_at=125, forge_sword=1)
+            self.assertEqual((town.buy_on_account(), town.player_claim, town.vault, town.forge),
+                             (75, claim - 75, 1295, 675))
+            self.assertEqual((town.forge_sword, town.sword_in, town.coin_in), (0, -1, 0))
+        for refused in (dict(player_claim=74), dict(player_claim=900, forge_sword=0),
+                        dict(player_claim=900, vault=74, loan=9000), dict(player_claim=74 + 1000, loan=3800)):
+            town = Branch(**{"sword_at": 125, **refused})
             before = books(town)
-            self.assertEqual(town.buy_on_account(), price)
-            self.assertEqual(books(town), dict(
-                before, vault=before["vault"] - price, player_claim=before["player_claim"] - price,
-                forge=400 + price, forge_sword=before["forge_sword"] - 1, sword_in=-1))
-        for refused in (dict(), dict(vault=59, loan=9000), dict(player_claim=59), dict(forge_sword=0),
-                        dict(forge_sword=-1), dict(backlog=1, player_claim=65),
-                        dict(loan=3800, player_claim=59)):
-            with self.subTest(**refused):
-                town = Branch(**{"player_claim": 900 * bool(refused), **refused})
-                before = books(town)
-                self.assertEqual((town.buy_on_account(), books(town)), (0, before))
+            self.assertEqual((town.buy_on_account(), books(town)), (0, before))
+
+    def test_whoever_brings_every_late_sword_sells_thirty_six(self):
+        town, sold = Branch(), []
+        town.take(ALL)
+        for day in range(1, 40):
+            town.advance_to(on(day, 21))
+            sold.append(town.deliver_swords(20))
+        self.assertEqual([sum(row) for row in zip(*sold)], [36, 5400])
+        self.assertGreater(town.buyer, 1000)
 
     def test_physical_changes_are_counted_without_a_claim(self):
-        for holding, counter in (("vault", "coin_in"), ("mine", "coin_in"), ("forge_iron", "iron_in"),
-                                 ("forge_sword", "sword_in")):
+        for holding, counter in (("vault", "coin_in"), ("mine", "coin_in"), ("pouch", "coin_in"), ("crew", "coin_in"),
+                                 ("town", "coin_in"), ("mine_iron", "iron_in"), ("pack", "iron_in"),
+                                 ("forge_iron", "iron_in"), ("forge_sword", "sword_in"), ("meals", None)):
             for change in (-2, 7):
-                town = Branch(mine=150)
+                town = Branch(mine=150, pouch=20, pack=3, meals=4)
                 before = books(town)
                 town.outside(holding, change)
-                before.update({holding: before[holding] + change, counter: change})
+                before[holding] += change
+                if counter:
+                    before[counter] = change
                 self.assertEqual(books(town.check()), before)
 
-    def test_thousands_of_random_decisions_conserve_and_never_overdraw(self):
-        decisions = 0
-        for seed in range(60):
-            rng, town = random.Random(seed), Branch()
-            for hour in sorted(rng.choices(range(24 * 60), k=60)):
-                while town.hour < hour:
-                    town.advance_to(town.hour + 1)
-                    town.check()
-                action = rng.choice((*ACTIONS, "buy_sword", "buy_on_account", "outside"))
-                amount = rng.choice((1, 5, 40, 900))
-                if action == "outside":
-                    holding = rng.choice(("vault", "mine", "forge_iron", "forge_sword"))
-                    town.outside(holding, max(-getattr(town, holding), rng.choice((-1, 1)) * amount))
-                elif action in ACTIONS:
+    def test_bad_input_changes_nothing(self):
+        town = play(ROBBERY, days=3)
+        before = books(town), len(town.rows)
+        for action in ("take", "deposit", "withdraw", "customer_withdraws", "sell_iron", "deliver_swords", "hand_over",
+                       "buy_sword"):
+            for amount in (-1, 1.0, True, "5"):
+                with self.subTest(action=action, amount=amount), self.assertRaises(ValueError):
                     getattr(town, action)(amount)
-                else:
-                    getattr(town, action)()
-                town.check()
-                decisions += 1
-        self.assertEqual(decisions, 3600)
+        for holding, change in (("buyer", 5), ("customer", 5), ("vault", 1.0), ("vault", True)):
+            with self.subTest(holding=holding, change=change), self.assertRaises(ValueError):
+                town.outside(holding, change)
+        self.assertEqual((books(town), len(town.rows)), before)
+        for opening in (dict(gold=5), dict(vault=1.0), dict(vault=True)):
+            with self.subTest(**opening), self.assertRaises(ValueError):
+                Branch(**opening)
+
+    def test_check_finds_coin_and_goods_that_came_from_nowhere(self):
+        for holding in ("vault", "crew", "pouch", "forge_iron", "pack", "buyer_sword", "picks_out"):
+            for change in (-1, 1):
+                town = Branch(pouch=5, pack=5, picks_out=5)
+                setattr(town, holding, getattr(town, holding) + change)
+                with self.subTest(holding=holding, change=change), self.assertRaises(ValueError):
+                    town.check()
+        for opening in (dict(vault=-1), dict(meals=-1), dict(player_claim=-1801)):
+            with self.subTest(**opening), self.assertRaises(ValueError):
+                Branch(**opening).check()
+        Branch(player_claim=-1800).check()
+
+
+# --- Years of strangers
+
+HABITS = (take(ALL), take(400), take(ALL, "mine"), take(ALL, "mine_iron"), take(ALL, "forge_iron"),
+          take(5, "forge_sword"), take(ALL, "pack"), take(90, "crew"), pickpocket,
+          lambda town: town.deliver_swords(20), lambda town: town.sell_iron(40), lambda town: town.buy_sword(),
+          lambda town: town.hand_over(town.entrust()), lambda town: town.entrust(), lambda town: town.hand_over(200),
+          lambda town: town.deposit(500), lambda town: town.withdraw(ALL), lambda town: town.first_visit(),
+          lambda town: town.outside("meals", 4), lambda town: town.outside("crew", 75),
+          lambda town: (town.buy_tool(), town.tool(HALLBERA, 1)))
+
+
+class YearsTests(unittest.TestCase):
+    def well(self, town, days):
+        """Leave the town alone. Is it as on a quiet day afterwards?"""
+        town.advance_to((town.hour // 24 + days) * 24)
+        town.check()
+        return (town.sword_at == 100 and town.hands == town.most
+                and all(row["paid"] and not row["out"] for row in town.rows[-8:]))
+
+    def test_one_evening_of_pickpocketing_does_not_end_the_mine(self):
+        for hour in (9, 13, 21, 30):  # From the payday's morning to the next one
+            town = play((hour, pickpocket), days=0)
+            self.assertTrue(self.well(town, 60), f"taken at hour {hour}")
+
+    def test_honest_iron_does_not_ruin_the_town(self):
+        """An ingot that somebody sells to a smith in need is one that he does not buy from the mine."""
+        for first in (5, 6):  # On odd days and on even ones
+            for every, load in ((1, 10), (1, 40), (2, 20)):
+                town = play(ROBBERY, *daily(first, 100, 13, lambda town: town.sell_iron(load), every), days=100)
+                self.assertTrue(self.well(town, 60), f"{load} ingots every {every} days from day {first}")
+
+    def test_nobody_sells_the_smith_his_own_iron_in_good_times(self):
+        town, earned = Branch(), 0
+        for day in range(1, 31):
+            town.advance_to(on(day, 21))
+            for _ in range(5):
+                stolen = town.take(ALL, "forge_iron")
+                sold, coins = town.sell_iron(stolen)
+                town.outside("forge_iron", stolen - sold)
+                earned += coins
+        self.assertEqual(earned, 0)
+
+    def test_eight_robberies_in_a_year(self):
+        town = play(*daily(1, 360, 0, take(ALL), 48), days=360)
+        self.assertTrue(self.well(town, 100))
+
+    def test_every_town_comes_back_from_a_year_of_habits(self):
+        """Forty towns, each with a few habits of thieves, traders and helpers. Some of them kill."""
+        for seed in range(40):
+            rng, town, plan = random.Random(seed), Branch(), {}
+            habits = rng.sample(HABITS, 4)
+            if seed % 5 == 0:
+                habits += [lambda town: town.kill(rng.randrange(4)),
+                           lambda town: town.porter_back or town.kill_porter()]
+            for act in habits:
+                every, hour = rng.choice((1, 3, 7, 14, 30, 48)), rng.randrange(24)
+                for day in range(rng.randrange(every), 365, every):
+                    plan.setdefault(24 * day + hour, []).append(act)
+            for hour in sorted(plan):
+                town.advance_to(hour)
+                for act in plan[hour]:
+                    act(town)
+                    town.check()
+            left = sum(getattr(town, key) for key in COIN)
+            self.assertLessEqual(left, town.coin + max(0, town.coin_in), seed)  # The steward never sends too much
+            self.assertTrue(self.well(town, 200), f"seed {seed}: {left} coins left")
 
     def test_books_below_zero_never_pay_out_and_are_repaid_by_income(self):
         """A count can find less than the books say, for example coin lifted during a payroll."""
-        for holding, missing in SURPRISES.items():
+        for holding, missing in dict(vault=1500, mine=500, crew=600, pouch=200, mine_iron=30, forge_iron=40,
+                                     forge_sword=8, pack=9).items():
             for hour in range(480, 576, 7):
                 with self.subTest(holding=holding, hour=hour):
                     town = Branch()
@@ -873,92 +893,107 @@ class PlayerTests(unittest.TestCase):
                     town.outside(holding, -getattr(town, holding) - missing)
                     with self.assertRaises(ValueError):
                         town.check()
-                    self.watch(town, hour + 24 * 60)
-                    town.check()
+                    while town.hour < hour + 24 * 60:
+                        before, total = books(town), (town.coin, town.iron)
+                        town.advance_to(town.hour + 1)
+                        lower = [key for key in (*COIN, "mine_iron", "forge_iron", "forge_sword")
+                                 if before[key] < 0 and getattr(town, key) < before[key]]
+                        self.assertEqual(lower, [], town.hour)
+                        self.assertEqual((town.coin, town.iron), total)
+                    if holding != "pouch":  # Only Brokk himself can make up for what is missing from his pocket
+                        town.check()
                     self.assertTrue(all(column(town, "paid")[-20:]))
 
-    def test_repeated_surprises_conserve_and_move_the_right_way(self):
-        for seed in range(40):
-            rng, town = random.Random(seed), Branch()
-            for hour in sorted(rng.choices(range(24 * 60), k=12)):
-                self.watch(town, hour)
-                holding, most = rng.choice(tuple(SURPRISES.items()))
-                town.outside(holding, rng.randrange(-most, most))
-                getattr(town, rng.choice(ACTIONS))(rng.randrange(1, 900))
 
-    def test_bad_input_changes_nothing(self):
-        town = run(3, take=800)
-        before = books(town), len(town.rows)
-        for action in ACTIONS:
-            for amount in (-1, 1.0, True, "5", None):
-                for other in (town, Branch()):  # Also where nothing could be sold or delivered anyway
-                    with self.subTest(action=action, amount=amount), self.assertRaises(ValueError):
-                        getattr(other, action)(amount)
-        for holding, change in (("town", 5), ("vault", 1.0), ("vault", True)):
-            with self.subTest(holding=holding, change=change), self.assertRaises(ValueError):
-                town.outside(holding, change)
-        for hour in (71, 73.0, True):
-            with self.subTest(hour=hour), self.assertRaises(ValueError):
-                town.advance_to(hour)
-        town.advance_to(72)
-        self.assertEqual((books(town), len(town.rows)), before)
-        with self.assertRaises(ValueError):
-            Branch().advance_to(-1)
-        for opening in (dict(gold=5), dict(vault=1.0), dict(vault=True)):
-            with self.subTest(**opening), self.assertRaises(ValueError):
-                Branch(**opening)
-        with self.assertRaises(AttributeError):
-            LIVE.dig = 99
+# --- A town of the first release goes on
 
-    def test_check_finds_coin_and_goods_that_came_from_nowhere(self):
-        for holding in ("vault", "customer", "forge_iron", "buyer_sword"):
-            for change in (-1, 1):
-                town = run(20)
-                setattr(town, holding, getattr(town, holding) + change)
-                with self.subTest(holding=holding, change=change), self.assertRaises(ValueError):
-                    town.check()
-        for opening in (dict(vault=-1), dict(ore_in=-1)):
-            with self.subTest(**opening), self.assertRaises(ValueError):
-                Branch(**opening).check()
-        Branch(**{key: value + 1 for key, value in OPENING.items()}).check()  # No holding has to be empty
+class AdoptTests(unittest.TestCase):
+    def old(self, hour, *acts):
+        """A town under the old rules. Each act is (hour, what somebody does)."""
+        town = branch_one.Branch()
+        for when, act in acts:
+            town.advance_to(when)
+            act(town)
+        town.advance_to(hour)
+        return town.check()
+
+    def test_a_quiet_town_notices_nothing_whatever_the_hour(self):
+        for hour in range(24 * 5):
+            old = self.old(hour)
+            coin = sum(getattr(old, key) for key in branch_one.COIN)
+            town = adopt(old)
+            self.assertEqual(sum(getattr(town, key) for key in COIN), coin)
+            self.assertEqual((town.hour, town.crew, town.forge), (hour, old.crew + 279, old.forge + 200))
+            self.assertEqual((town.mine_iron + town.pack, town.forge_iron, town.forge_sword),
+                             (old.mine_iron + 20, old.forge_iron + 10, old.forge_sword + 8))
+            town.check().advance_to(24 * 100)
+            self.assertEqual({(row["paid"], row["sword_at"], row["out"], row["backlog"]) for row in town.check().rows},
+                             {(True, 100, False, 0)}, hour)
+
+    def test_wages_are_counted_from_the_last_payday(self):
+        for hour, owed, due in ((0, 600, 1), (7, 600, 1), (8, 150, 5), (31, 150, 5), (32, 300, 5), (95, 600, 5),
+                                (96 + 7, 600, 5), (96 + 8, 150, 9)):
+            town = adopt(self.old(hour))
+            self.assertEqual((town.owed, town.due_day), (owed, due), hour)
+        late = self.old(on(4, 9), (0, lambda town: town.take(800)), (on(3, 12), lambda town: town.deposit(600)))
+        self.assertEqual((late.paid_day, adopt(late).owed, adopt(late).due_day), (4, 150, 5))
+
+    def test_trouble_stays_trouble(self):
+        old = self.old(on(3, 12), (0, lambda town: town.take(800)))
+        town = adopt(old)
+        self.assertEqual((town.notice, town.short, town.strike_first, town.strike_lost), (SHORT, 30, 1, 3))
+        for key in ("mine_iron", "forge_iron", "forge_sword"):
+            self.assertEqual(getattr(town, key), getattr(old, key))
+        town.advance_to(on(4, 9))
+        self.assertEqual((town.notice, town.strike_first, town.strike_lost), (SHORT, 1, 4))
+        self.assertGreater(town.sword_at, 100)
+        town.advance_to(on(100, 0))
+        self.assertEqual((town.sword_at, town.notice), (100, PAID))
+
+    def test_only_a_quiet_town_has_dug_more(self):
+        for state, more in ((dict(), True), (dict(forge_iron=20), True), (dict(forge_iron=19), False),
+                            (dict(backlog=1), False), (dict(notice=branch_one.VAULT_SHORT), False)):
+            with self.subTest(**state):
+                old = self.old(24 * 9)
+                vars(old).update(state)
+                town = adopt(old)
+                self.assertEqual((town.ore_in > old.ore_in, town.forge_sword > old.forge_sword), (more, more))
+
+    def test_savings_come_out_of_the_captains_purse(self):
+        for buyer, crew, forge in ((479, 279, 200), (300, 279, 21), (279, 279, 0), (100, 100, 0), (0, 0, 0)):
+            old = branch_one.Branch(buyer=buyer)
+            town = adopt(old)
+            self.assertEqual((town.crew, town.forge - old.forge, town.buyer), (crew, forge, buyer - crew - forge))
+
+    def test_accounts_and_every_other_balance_are_kept(self):
+        for seed in range(60):
+            rng, old = random.Random(seed), branch_one.Branch()
+            for hour in sorted(rng.sample(range(24 * 60), 8)):
+                old.advance_to(hour)
+                act = rng.choice(("take", "deposit", "withdraw", "sell_iron", "deliver_swords"))
+                getattr(old, act)(rng.choice((5, 90, 900)))
+            old.advance_to(rng.randrange(old.hour, 24 * 62))
+            town = adopt(old)
+            for key in ("vault", "mine", "customer", "loan", "mine_claim", "customer_claim", "player_claim", "advance",
+                        "ahead", "backlog", "paid_day", "coin_in", "iron_in", "sword_in"):
+                self.assertEqual(getattr(town, key), getattr(old, key), key)
+            town.check().advance_to(old.hour + 24 * 200)
+            town.check()
+            self.assertEqual((town.sword_at, town.notice, town.hands), (100, PAID, 4), f"seed {seed}")
 
 
 class ReportTests(unittest.TestCase):
-    def report(self, *arguments):
+    def test_report_shows_the_town_day_by_day(self):
         out = io.StringIO()
-        with patch("sys.argv", ["branch.py", *arguments]), redirect_stdout(out):
+        with patch("sys.argv", ["branch.py", "870", "1370", "--days", "16"]), redirect_stdout(out):
             runpy.run_module("branch", run_name="__main__")
-        return out.getvalue()
-
-    def test_report_shows_each_case_day_by_day(self):
-        text = self.report()
-        self.assertIn("Decisions at hour 0, then 12 days.\n", text)
-        self.assertIn("\nCarry off 800\n  equity 200, customers' claim 3000\n"
-                      "  crew paid      0   0   0   0   1   1   1   1   1   1   1   1\n"
-                      "  swords made    5   5   0   0   6   6   6   6   6   6   6   6\n"
-                      "  iron left     10   0   0   0   2   4   6   8  10  12  14  16\n"
-                      "  iron bid      20  20  20  20  20  20  20  20  20  20  20  20\n"
-                      "  overdue        0   0   5  10   9   8   7   6   5   4   3   2\n", text)
-
-    def test_report_can_place_the_decision_later(self):
-        text = self.report("--days", "9", "--before", "100")
-        self.assertIn("Decisions at hour 100, then 9 days.\n", text)
-        calm, closed = "1 1 1 1 1 1 1 1 1", "1 1 1 1 0 0 0 0 1"  # The next payday is day 5
-        cases = re.findall(r"\n(.+)\n  equity (.+), customers' claim (.+)\n  crew paid (.+)", text)
-        self.assertEqual([(*accounts, " ".join(paid.split())) for *accounts, paid in cases], [
-            ("Nothing happens", "1000", "3000", calm),
-            ("Carry off 400", "600", "3000", calm),
-            ("Carry off 800", "200", "3000", closed),
-            ("A customer withdraws 800", "1000", "2200", closed),
-            ("Carry off 800, deposit 200", "200", "3000", calm),
-            ("Carry off 1200", "-200", "3000", closed)])
-
-    def test_case_titles_state_their_amounts(self):
-        for title, choice in CASES.items():
-            self.assertEqual([int(amount) for amount in re.findall(r"\d+", title)], list(choice.values()))
-
-    def test_a_run_lasts_eight_days_unless_told_otherwise(self):
-        self.assertEqual((run().hour, len(run(rules=PAYDAY).rows)), (192, 8))
+        text = out.getvalue()
+        self.assertEqual(re.findall(r"Synthetic\. (\d+) coins", text), ["870", "1370"])
+        self.assertEqual(re.findall(r"top (\d+), on (\d+), normal (\d+)", text),
+                         [("220", "8", "26"), ("507", "16", "54")])
+        prices = [line.split()[2:] for line in text.splitlines() if line.startswith("  sword %")]
+        self.assertEqual(prices[1], "100 100 100 100 125 156 190 220 260 320 370 405 440 475 497 507".split())
+        self.assertLess(max(map(len, text.splitlines())), 121)
 
 
 if __name__ == "__main__":

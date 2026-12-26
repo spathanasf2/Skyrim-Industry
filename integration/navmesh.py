@@ -61,6 +61,8 @@ class Info:
 
 
 class _Reader:
+    """Take values one after another and refuse to read past the end."""
+
     def __init__(self, data):
         self.data, self.pos = data, 0
 
@@ -72,6 +74,7 @@ class _Reader:
         return struct.unpack_from("<" + layout, self.data, self.pos - size)
 
     def rows(self, layout):
+        """A list, which begins with the number of its entries."""
         count, = self.take("I")
         if count * struct.calcsize("<" + layout) > len(self.data) - self.pos:
             raise ValueError("a walk map ends too early")
@@ -94,6 +97,7 @@ def _column(layout, items):
 
 
 def decode(data):
+    """The Mesh in the NVNM field of a NAVM record."""
     stream = _Reader(data)
     version, kind, world, cell = stream.take("4I")
     if (version, kind) != (VERSION, CELL):
@@ -113,6 +117,7 @@ def decode(data):
 
 
 def encode(walk):
+    """The NVNM field for a Mesh."""
     return b"".join([
         struct.pack("<4I", VERSION, CELL, walk.world, walk.cell), _rows("3f", walk.verts), _rows("3H3h2H", walk.tris),
         _rows("IIH", walk.links), _rows("HII", [(tri, DOOR, door) for tri, door in walk.doors]),
@@ -121,6 +126,7 @@ def encode(walk):
 
 
 def decode_info(data):
+    """The Info in one NVMI field of the NAVI record."""
     stream = _Reader(data)
     entry = Info(*stream.take("II"), stream.take("3f"), *stream.take("f"), stream.column("I"), stream.column("I"))
     doors = stream.rows("II")
@@ -137,6 +143,7 @@ def decode_info(data):
 
 
 def encode_info(entry):
+    """The NVMI field for an Info."""
     island = b""
     if entry.island:
         low, high, triangles, corners = entry.island

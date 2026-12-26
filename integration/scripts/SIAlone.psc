@@ -22,6 +22,22 @@ EndFunction
 ; Close every log first, so that the runner can read it to its end.
 Function Die() Global
     Utility.Wait(1.0)
+    Debug.SetGodMode(False) ; Or he may not die
     Game.GetPlayer().Kill()
     Utility.Wait(60.0) ; Only a game that loads nothing gets past this
+EndFunction
+
+; For a test that goes on in its own save, or in another one that the runner has put in the place of the first.
+; Saves, lets the player die and is True in the life after that. False if nothing was loaded.
+Bool Function Survive(String log) Global
+    Float savedAt = Utility.GetCurrentRealTime()
+    Game.RequestSave()
+    Utility.Wait(8.0)
+    Bool loaded = SecondLife(savedAt)
+    If !loaded
+        Debug.CloseUserLog(log)
+        Die()
+    EndIf
+    Debug.OpenUserLog(log)
+    Return loaded
 EndFunction

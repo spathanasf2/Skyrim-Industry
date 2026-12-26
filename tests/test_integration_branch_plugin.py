@@ -1,4 +1,7 @@
-"""The mod's plugin, built from an invented game so that the tests run anywhere."""
+"""The bank and the smithy, built from an invented game so that the tests run anywhere.
+
+test_integration_assembly.py looks at the finished mod, for which Skyrim has to be installed.
+"""
 
 import copy
 import json
@@ -13,11 +16,12 @@ from unittest.mock import patch
 import zipfile
 
 import branch
-from integration import branch_plugin, esp, test_plugins, tour
-from integration.branch_plugin import BORROWED, COPIED, IDS, NAME, SCRIPTS, TEXTS, build, heavy_coin, named
+from integration import branch_plugin, esp, releases
+from integration.branch_plugin import (BORROWED, COIN_WEIGHT, COPIED, IDS, NAME, SCRIPTS, TEXTS, build, heavy_coin,
+                                       named)
 from integration.branch_plugin import SITE as REAL
 from records import Record
-from tests.test_integration_test_plugins import SOURCES, Contents, scripts
+from tests.test_integration_test_plugins import SOURCES, Contents, compiled, scripts
 
 
 def row(name, number, form, at, turn=(0, 0, 0), **more):
@@ -50,12 +54,7 @@ SITE = {
         row("Stack2", "991", "SIIngotStack", (5400, 6000, 0), disabled=True),
         row("Stack1", "990", "SIIngotStack", (5390, 6000, 0), disabled=True),
         row("Stack1b", "9B0", "SIIngotStack", (5392, 6000, 0), follows="Stack1"),
-        row("Blade1", "9A0", "00BEEF", (5410, 6000, 0), disabled=True)],
-    "clerk": dict(at=[-60, 0, 0], heading=90),
-    "stops": [
-        dict(title="counter", near="VaultBox", at=[0, -400, 0], heading=0, pitch=10, sees=["AccountBook", "ExitDoor"]),
-        dict(title="smithy", near="MineNotice", at=[5300, 5900, 0], heading=0, pitch=10,
-             sees=["ForgeBox", "Stack1", "Stack2"])]}
+        row("Blade1", "9A0", "00BEEF", (5410, 6000, 0), disabled=True)]}
 
 
 def record(key, kind, fields, flags=0, world=0):
@@ -82,7 +81,7 @@ def invented(site=SITE):
     found["shell"] = {key: piece(int(key, 16), 0x779, (7, 8, 9)) for key in site["shell"]["keep"]}
     found["shell"].update({
         "0000A1": piece(0xA1, 0x777, (1, 2, 3), XSCL=struct.pack("<f", 1.5), XOWN=b"\1\2\3\0"),
-        "0000A2": piece(0xA2, 0x778, (4, 5, 6), XRDS=struct.pack("<f", 256), XLKR=bytes(8))})
+        "0000A2": piece(0xA2, 0x778, (4, 5, 6), XRDS=struct.pack("<f", 256), XLIG=b"\1" * 16, XLKR=bytes(8))})
     return found
 
 
@@ -166,11 +165,12 @@ class PluginTests(unittest.TestCase):
     def test_building_is_copied_without_its_shop(self):
         first, second = (self.found.rows[0x01000000 | COPIED | key] for key in (0xA1, 0xA2))
         self.assertEqual([tag for tag, _ in first.fields], [b"NAME", b"XSCL", b"DATA"])
-        self.assertEqual([tag for tag, _ in second.fields], [b"NAME", b"XRDS", b"DATA"])
+        self.assertEqual([tag for tag, _ in second.fields], [b"NAME", b"XRDS", b"XLIG", b"DATA"])
+        self.assertEqual(second.first(b"XLIG"), b"\1" * 16 + bytes(4))  # Longer in records of today
         self.assertEqual(first.first(b"NAME"), struct.pack("<I", 0x777))
         self.assertEqual(second.first(b"DATA"), struct.pack("<6f", 4, 5, 6, 0, 0, 1.5))
         cell = self.at("SIWhiterunBranch")
-        self.assertEqual(cell.first(b"FULL"), b"Whiterun Branch\0")
+        self.assertEqual(cell.first(b"FULL"), b"Gildergate Bank\0")
         self.assertEqual(cell.first(b"XEZN"), struct.pack("<I", BORROWED["NeverResets"][0]))
         self.assertFalse(cell.first(b"XOWN") or cell.first(b"XLCN"))
 
@@ -182,23 +182,136 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(esp.load(self.files[NAME]).masters, ("Skyrim.esm",))
         self.assertEqual(self.found.starts, {"SIBranchQuest"})
 
+    def test_a_finished_record_can_be_told_more(self):
+        """The assembly does this for SIBranch, once the names of all plans are known."""
+        builder = branch_plugin.Builder(SITE, invented())
+        builder.build()
+        builder.extend("SIBranchQuest", "SIBranch", Pickaxe="0E3C16", People=["Stack1", "Blade1"])
+        quest = builder.plugin.records[builder.raw("SIBranchQuest")]
+        attached = esp.read_scripts(quest.kind, quest.first(b"VMAD"))
+        before = self.found.script("SIBranchQuest").properties
+        self.assertEqual(attached.scripts[0].properties, {
+            **before, "Pickaxe": 0x0E3C16, "People": [self.at("Stack1").id, self.at("Blade1").id]})
+        self.assertEqual([alias.number for alias, _ in attached.aliases], [0])
+        for name, script, given in (("SIBranchQuest", "SIBranch", "Nobody"), ("SIBranchQuest", "SITalk", "Gold"),
+                                    ("Stack1", "SIBranch", "Gold")):
+            with self.subTest(name, script=script, given=given), self.assertRaises(ValueError):
+                builder.extend(name, script, Porter=given)
+
     def test_mistakes_in_the_plan_are_refused(self):
-        def broken(change):
+        def broken(change, reason=""):
             site = copy.deepcopy(SITE)
             change(site)
-            with self.assertRaises((ValueError, KeyError)):
+            with self.subTest(reason), self.assertRaisesRegex((ValueError, KeyError), reason):
                 build(site, invented(), COMPILED)
 
-        broken(lambda site: site["inside"].append(row("ForgeBox", "9F0", "SIStrongbox", (0, 0, 0))))  # A name twice
-        broken(lambda site: site["inside"].append(row("Gold", "9F0", "SIStrongbox", (0, 0, 0))))
-        broken(lambda site: site["inside"].append(row("Lamp", "900", "SIStrongbox", (0, 0, 0))))  # A number twice
-        broken(lambda site: site["outside"].pop(1))  # No notice for the order book to read
-        broken(lambda site: site["inside"][0].update(persistent=False))  # A script needs the box at any time
-        broken(lambda site: site["inside"][1].update(leads_to="Nowhere"))
-        broken(lambda site: site["inside"].append(row("BackDoor", "9F0", "00D00D", (0, 0, 0), leads_to="StreetDoor",
-                                                      arrive=[[0, 0, 0], [0, 0, 0]])))
-        broken(lambda site: site["outside"][1].update(form="SIOrderBook"))  # The wrong kind of thing
-        broken(lambda site: site["shell"]["keep"].append("0000A3"))
+        def more(where, *made, **changes):
+            return lambda site: site[where].append(row(*made, **changes))
+
+        broken(more("inside", "ForgeBox", "9F0", "SIStrongbox", (0, 0, 0)), "used twice")  # A name
+        broken(more("inside", "Gold", "9F0", "SIStrongbox", (0, 0, 0)), "used twice")
+        broken(more("inside", "Lamp", "900", "SIStrongbox", (0, 0, 0)), "already used")  # A number
+        broken(lambda site: site["outside"].pop(1), "MineNotice")  # Nothing for the order book to read
+        broken(lambda site: site["inside"][0].update(persistent=False), "persistent")  # A script needs it at any time
+        broken(lambda site: site["inside"][1].update(leads_to="Nowhere"), "does not lead back")
+        broken(more("inside", "BackDoor", "9F0", "00D00D", (0, 0, 0), leads_to="StreetDoor",
+                    arrive=[[0, 0, 0], [0, 0, 0]]), "does not lead back")
+        broken(lambda site: site["outside"][1].update(form="SIOrderBook"), "Board .* needs a")  # The wrong kind
+        broken(lambda site: site["shell"]["keep"].append("0000A3"), "0000A3")
+        broken(lambda site: site["models"][0].update(kind="TREE"), "SIIngotStack cannot be of the kind TREE")
+        broken(lambda site: site["models"][2].update(picture=["Sheet:0", 3, "SIIngotStack"]), "Expected TXST")
+        broken(lambda site: site["inside"][2].update(key="SIBankers"), "Expected KEYM")
+        broken(lambda site: site["inside"][2].update(owner="SIPage"), "Expected FACT, NPC_")
+        broken(lambda site: site["inside"][2].update(lock=30), "unknown lock level")
+        broken(more("outside", "Septim", "9F0", "SIPage", (0, 0, 0), scale=20.5), "scale runs")
+        place = dict(title="Bank", type=3, radius=500, arrive="StreetDoor")
+        broken(more("outside", "Place", "9F0", "SIPage", (0, 0, 0), marker=place), "only be on the map as 000010")
+        broken(more("outside", "Place", "9F0", "000010", (0, 0, 0), marker=dict(place, arrive="Mark")), "called Mark")
+        # A key that nothing reads, for example a misspelt one
+        broken(more("outside", "Place", "9F0", "000010", (0, 0, 0), marker=dict(place, icon=3)), "Place says as icon")
+        broken(more("inside", "Lamp", "9F0", "SIPage", (0, 0, 0), scal=2, _="a remark"), "what Lamp says as scal$")
+        broken(lambda site: site["models"][0].update(meshes=2), "what SIIngotStack says as meshes")
+        broken(lambda site: site["models"][3].update(rimm="Rim.dds"), "what SIWriting says as rimm")
+
+
+class StreetTests(unittest.TestCase):
+    """What leads people to the bank: a sign that swings, a lamp, a place on the compass, and a door with a key."""
+
+    @classmethod
+    def setUpClass(cls):
+        site = copy.deepcopy(SITE)
+        site["models"] += [
+            dict(name="SIPaper", id="8A0", kind="TXST", colour="Paper.dds", relief="Paper_n.dds", rim="Rim.dds",
+                 back="Back.dds"),
+            dict(name="SISign", id="8A1", kind="MSTT", mesh="Sign.nif", low=[-1, -2, -3], high=[1, 2, 3],
+                 pictures=[["Sign:8", 1, "SIPaper"], ["Sign:2", 0, "SIWriting"]]),
+            dict(name="SILamp", id="8A2", kind="LIGH", radius=360, colour=[250, 197, 118], fade=1.5)]
+        site["outside"] += [
+            row("Sign", "9D0", "SISign", (5000, 6000, 200), scale=17),
+            row("Lamp", "9D1", "SILamp", (5000, 6000, 300)), row("Mark", "9D2", "000034", (5100, 6000, 0)),
+            row("Place", "9D3", "000010", (5000, 6000, 0),
+                marker=dict(title="The Bank", type=3, radius=500, arrive="Mark"))]
+        next(row for row in site["inside"] if row["name"] == "ExitDoor").update(
+            lock=50, key="0A0B0D", owner="SIBankers")
+        cls.found = Contents(build(site, invented(site), COMPILED))
+
+    def test_a_place_stays_hidden_until_somebody_comes_near(self):
+        """The game shows it on the compass, opens it for travel within the radius, and sends travellers to the mark."""
+        place = self.found.rows[0x010009D3]
+        self.assertTrue(place.flags & esp.PERSISTENT_FLAG)
+        self.assertEqual(place.fields[:-1], [
+            (b"NAME", struct.pack("<I", 0x10)), (b"XMRK", b""), (b"FNAM", b"\0"), (b"FULL", b"The Bank\0"),
+            (b"TNAM", b"\3\0"), (b"XRDS", struct.pack("<f", 500)), (b"XLKR", struct.pack("<II", 0, 0x010009D2))])
+
+    def test_each_part_of_a_sign_gets_its_own_picture(self):
+        sign, paper = self.found.names["SISign"], self.found.names["SIPaper"]
+        self.assertEqual([tag for tag, _ in sign.fields], [b"EDID", b"OBND", b"MODL", b"MODS", b"DATA"])
+        self.assertEqual(esp.read_pictures(sign.first(b"MODS")), [
+            ("Sign:8", 1, paper.id), ("Sign:2", 0, self.found.names["SIWriting"].id)])
+        self.assertEqual([tag for tag, _ in paper.fields], [
+            b"EDID", b"OBND", b"TX00", b"TX01", b"TX03", b"TX07", b"DNAM"])
+        self.assertEqual((paper.first(b"TX03"), paper.first(b"TX07")), (b"Rim.dds\0", b"Back.dds\0"))
+        self.assertEqual(self.found.rows[0x010009D0].first(b"XSCL"), struct.pack("<f", 17))
+
+    def test_lamp_shines_as_the_plan_says(self):
+        light = self.found.names["SILamp"]
+        self.assertEqual(light.fields[2:], esp.lamp(360, (250, 197, 118), 1.5))
+
+    def test_a_door_that_leads_away_is_locked_by_the_watch_and_no_gate(self):
+        door = self.found.rows[0x01000000 | number("ExitDoor")]
+        self.assertEqual([tag for tag, _ in door.fields], [b"NAME", b"XTEL", b"XLOC", b"XOWN", b"DATA"])
+        self.assertEqual((door.first(b"XLOC")[:8], door.first(b"XOWN")), (
+            struct.pack("<II", 50, 0x0A0B0D), struct.pack("<I", 0x01000801)))
+
+
+class PropertyTests(unittest.TestCase):
+    """Two values that a shopkeeper needs: another alias of his quest, and an empty place in a list. test_plugins.py has
+    the tests of all others."""
+
+    def check(self, kind, value):
+        """A quest with somebody in alias 0 who has a script, nobody special in alias 1, and one property."""
+        plugin = esp.Plugin(NAME)
+        player = plugin.ref(esp.PLAYER)
+        plugin.quest(0x800, "Shops", [esp.Script("SIShop", {"What": value})], [
+            esp.Alias(0, "Keeper", player, (esp.Script("SIKeeper"),)), esp.Alias(1, "Guest", player)])
+        made = [compiled("SIShop", "Quest", What=kind), compiled("SIKeeper", "ReferenceAlias"),
+                compiled("SIBank", "Quest")]
+        branch_plugin.check_scripts(plugin.data(), {script.name: script for script in made}, {})
+
+    def test_an_alias_has_to_carry_the_script(self):
+        keeper, guest = esp.AliasOf(0x01000800, 0), esp.AliasOf(0x01000800, 1)
+        for kind, value in (("SIKeeper", keeper), ("SIKeeper[]", [keeper])):
+            self.check(kind, value)
+        for kind, value in (("SIKeeper", guest), ("SIBank", keeper), ("Actor", keeper), ("Quest", keeper)):
+            with self.subTest(kind, given=value), self.assertRaisesRegex(ValueError, f"needs a {kind}, not AliasOf"):
+                self.check(kind, value)
+
+    def test_only_a_list_can_have_an_empty_place(self):
+        nobody, player = esp.Form(0), esp.Form(0x14)
+        self.check("Actor[]", [player, nobody, player])
+        for kind, value in (("Actor", nobody), ("Actor[]", [player, esp.Form(0x01000800)])):
+            with self.subTest(kind), self.assertRaisesRegex(ValueError, "needs a Actor"):
+                self.check(kind, value)
 
 
 def numbers(part, above=""):
@@ -217,13 +330,15 @@ def numbers(part, above=""):
 class NumberTests(unittest.TestCase):
     """Saves refer to everything by number. If two people exchange theirs, each wakes up with the purse of the other."""
 
-    def test_released_numbers_never_move(self):
-        """Every release adds its new numbers to this file, and none ever leaves it or stands for another thing. Change a
-        name in it only if the same thing is called something else in the plan."""
-        released = json.loads(Path(__file__).with_name("fixtures").joinpath("released.json").read_text(encoding="utf-8"))
+    def test_no_plan_gives_a_released_number_to_something_else(self):
+        """Whether one is gone can only be seen in the finished mod. releases.py adds those of a new release. Change
+        a name in the file only if the same thing is called something else in the plan."""
+        released = json.loads(releases.NUMBERS.read_text(encoding="utf-8"))
         plans = [json.loads(path.read_text(encoding="utf-8")) for path in REAL.parent.glob("*.json")]
         now = {**{f"{number:X}": name for name, number in IDS.items()}, **numbers(plans)}
-        self.assertEqual({number: now.get(number) for number in released}, released)
+        moved = {number: name for number, name in now.items() if released.get(number, name) != name}
+        self.assertEqual(moved, {})
+        self.assertGreater(len(released.keys() & now.keys()), 400)
         self.assertEqual(COPIED, 0xA00000)
 
     def test_answers_and_aliases_have_numbers_too(self):
@@ -235,22 +350,20 @@ class NumberTests(unittest.TestCase):
 
 
 class SiteTests(unittest.TestCase):
-    """The plan that the mod is really built from. Its pictures and its walls need the game, its links do not."""
+    """The plan that the mod is really built from, without the game."""
 
     @classmethod
     def setUpClass(cls):
         cls.site = json.loads(REAL.read_text(encoding="utf-8"))
         cls.rows = {row["name"]: row for row in cls.site["inside"] + cls.site["outside"]}
 
-    def test_it_builds_with_every_object_that_a_script_needs(self):
-        files = build(self.site, invented(self.site), COMPILED)
-        self.assertEqual(Contents(files).starts, {"SIBranchQuest"})
-
-    def test_tour_sees_every_object_once_from_a_place_nearby(self):
-        """A script can only ask for persistent objects. Pieces that follow another are seen in the pictures."""
+    def test_tour_looks_for_every_object_once_and_from_a_place_nearby(self):
+        """A script can only ask for persistent objects. Pieces that follow another are seen in the pictures, and marks
+        for the map and for arrivals have no body."""
         lasting = [row for row in self.site["inside"] if row.get("persistent")] + self.site["outside"]
         seen = [name for stop in self.site["stops"] for name in stop["sees"]]
-        self.assertEqual(sorted(seen), sorted(row["name"] for row in lasting if "follows" not in row))
+        self.assertEqual(sorted(seen), sorted(
+            row["name"] for row in lasting if "follows" not in row and row["form"] not in ("000010", "000034")))
         for stop in self.site["stops"]:
             self.assertNotIn("disabled", self.rows[stop["near"]])
             for name in (*stop["sees"], stop["near"]):
@@ -262,7 +375,15 @@ class SiteTests(unittest.TestCase):
         self.assertEqual([name for name, row in stock.items() if row.get("disabled")], shelf)
         self.assertEqual([name for name, row in stock.items() if "follows" not in row], shelf)
         self.assertEqual({row["follows"] for row in self.rows.values() if "follows" in row} - set(shelf), set())
-        self.assertEqual(len(named(self.rows, "Stack")) * 5, branch.LIVE.room)  # Five ingots each, up to a full crate
+        # Each stands for five, and all of them together for an ordinary day
+        self.assertEqual(len(named(self.rows, "Stack")) * 5, branch.OPENING["forge_iron"])
+        self.assertEqual(len(named(self.rows, "Blade")) * 5, branch.RACK)
+
+    def test_gate_and_sign_of_the_first_release_stay_but_are_hidden(self):
+        """Saves remember both, so their numbers have to go on meaning the same things."""
+        for name, digits, form in (("VaultDoor", "906", "SIVaultDoor"), ("BankSign", "985", "0EA629")):
+            there = self.rows[name]
+            self.assertEqual((there["id"], there["form"], there.get("disabled")), (digits, form, True))
 
     def test_doors_arrive_close_to_themselves(self):
         for name in ("StreetDoor", "ExitDoor"):
@@ -270,38 +391,38 @@ class SiteTests(unittest.TestCase):
 
 
 class PackageTests(unittest.TestCase):
-    def test_scripts_and_links_belong_to_the_chosen_game(self):
+    def test_everything_comes_from_the_chosen_game(self):
         """Another copy of Skyrim may be registered on the PC, or none."""
-        from tests.test_integration_people import GAME, game  # Which imports this module, so not at the top
+        asked = []
 
-        with tempfile.TemporaryDirectory() as folder:
-            root, asked = Path(folder), []
-            (root / "site.json").write_text(json.dumps(SITE))
-            (root / "game" / "Data").mkdir(parents=True)
-            (root / "game" / "Data" / "Skyrim.esm").write_bytes(game(GAME))
+        def compiled(names, output, *, game):
+            asked.append(game)
+            output.mkdir(parents=True)
+            for name in names:
+                (output / f"{name}.pex").write_bytes(b"")
+            return COMPILED
 
-            def compiled(names, output, *, game):
-                asked.append(game)
-                output.mkdir(parents=True)
-                for name in names:
-                    (output / f"{name}.pex").write_bytes(b"")
-                return COMPILED
+        def assembled(data, scripts, pictures):
+            asked.append(data)
+            self.assertTrue(pictures)  # Without them the signs would be blank
+            return {**build(SITE, invented(), scripts), "Textures/Sign.dds": b"DDS "}
 
-            def assembled(data, scripts, pictures):
-                return {**build(SITE, invented(), scripts), "Textures/Sign.dds": b"DDS "}
+        def stock(data, site):
+            asked.append(data)
+            return dict(invented(), Gold=GOLD)
 
-            with patch("integration.assembly.build", assembled), patch.multiple(
-                    branch_plugin, SITE=root / "site.json", build_scripts=compiled,
-                    stock=lambda data, site: dict(invented(), Gold=GOLD)):
-                branch_plugin.package(root / "game", root / "out", 0.1)
-                self.assertEqual(asked, [root / "game"])
-                with zipfile.ZipFile(root / "out" / "SkyrimIndustry.zip") as made:
-                    self.assertEqual({name.split("/")[0] for name in made.namelist()},
-                                     {NAME, "SEQ", "Scripts", "Source", "Textures"})
-                without = {number: row for number, row in GAME.items() if number != 0x00D00D}
-                (root / "game" / "Data" / "Skyrim.esm").write_bytes(game(without))
-                with self.assertRaisesRegex(ValueError, "missing form 0000D00D in b'NAME'"):
-                    branch_plugin.package(root / "game", root / "again", 0.1)
+        with tempfile.TemporaryDirectory() as folder, patch("integration.assembly.build", assembled), patch.multiple(
+                branch_plugin, build_scripts=compiled, stock=stock):
+            game, output = Path(folder) / "game", Path(folder) / "out"
+            zips = branch_plugin.package(game, output, 0.1)
+            self.assertEqual(set(asked), {game, game / "Data"})
+            self.assertEqual([path.name for path in zips], ["SkyrimIndustry.zip", "SIHeavyCoin.zip"])
+            for path, files in zips.items():
+                with zipfile.ZipFile(path) as made:
+                    self.assertEqual({name: made.read(name) for name in made.namelist()}, files)
+            mod, coin = zips.values()
+            self.assertEqual({name.split("/")[0] for name in mod}, {NAME, "SEQ", "Scripts", "Source", "Textures"})
+            self.assertEqual(set(coin), {"SIHeavyCoin.esp"})  # install.py takes only the first zip
 
 
 class HeavyCoinTests(unittest.TestCase):
@@ -313,21 +434,37 @@ class HeavyCoinTests(unittest.TestCase):
         self.assertEqual(coin.fields, [(b"EDID", b"Gold001\0"), (b"FULL", b"Gold\0"), (b"KSIZ", struct.pack("<I", 1)),
                                        (b"KWDA", struct.pack("<I", 0x0914E9)), (b"DATA", struct.pack("<If", 1, 0.1))])
 
+    def test_a_hundred_coins_weigh_one(self):
+        """What is in the strongbox weighs as much as a sword and a half. Nobody feels an ordinary purse."""
+        self.assertEqual(COIN_WEIGHT, 0.01)
+        coin, = esp.load(heavy_coin(GOLD)["SIHeavyCoin.esp"]).records
+        self.assertEqual(coin.first(b"DATA"), struct.pack("<If", 1, 0.01))
 
-class TextTests(unittest.TestCase):
-    """A text with one number too many shows nonsense, and a wrong button does something else."""
 
-    def test_every_text_gets_the_numbers_it_shows(self):
-        shown = {}
-        for name in ("SITeller", "SIForgeBook", "SINotice"):
-            source = (SOURCES / f"{name}.psc").read_text(encoding="ascii")
-            for prop, given in re.findall(r"\b(\w+)\.Show\((.*)\)", source):
+def shown(contents):
+    """{page: how many figures it is given, as a set}, for everything that the scripts of a finished plugin show."""
+    found = {}
+    for thing in contents.rows.values():
+        payload = thing.first(b"VMAD")
+        for script in esp.read_scripts(thing.kind, payload).scripts if payload else ():
+            pages = {name.lower(): form for name, form in script.properties.items()}
+            source = (SOURCES / f"{script.name}.psc").read_text(encoding="ascii")
+            for name, given in re.findall(r"\b(\w+)\.Show\((.*)\)", source):
                 depth, count = 0, bool(given.strip(") "))
                 for letter in given.split(") ==")[0]:
                     depth += (letter == "(") - (letter == ")")
                     count += letter == "," and depth == 0
-                shown[f"SI{prop}Text"] = int(count)
-        self.assertEqual(shown, {name: body.count("%.0f") for name, (body, _) in TEXTS.items()})
+                found.setdefault(contents.name(pages[name.lower()]), set()).add(int(count))
+    return found
+
+
+class TextTests(unittest.TestCase):
+    """A text with one number too many shows nonsense, and a wrong button does something else."""
+
+    def test_books_and_notices_get_the_numbers_they_show(self):
+        found = shown(Contents(build(SITE, invented(), COMPILED)))
+        self.assertEqual(found, {name: {TEXTS[name][0].count("%.0f")} for name in found})
+        self.assertGreaterEqual(found.keys(), {"SICounterText", "SIReportText", "SILedgerText", "SIOrdersText"})
 
     def test_only_whole_numbers_and_plain_letters(self):
         for name, (body, buttons) in TEXTS.items():
@@ -337,12 +474,15 @@ class TextTests(unittest.TestCase):
                 self.assertTrue(body.isascii() and all(label.isascii() for label in buttons))
 
     def test_fixed_numbers_in_the_texts_are_those_of_the_rules(self):
-        report, orders = TEXTS["SIReportText"][0], TEXTS["SIOrdersText"][0]
-        self.assertIn(f"needs {branch.PAYROLL} in coin", report)
-        self.assertEqual((branch.BLOCK, branch.BUFFER), (4, 20))  # Written out as words
-        self.assertIn(f"of {branch.SWORDS} swords", orders)
-        self.assertIn(f"pays {branch.bid(branch.BUFFER - 1)}, not {branch.bid(branch.BUFFER)},", orders)
-        self.assertIn(f"pays {branch.PRICE} for a late one", orders)
+        """Most are written out as words, so nobody would find them after a change of the rules."""
+        words = {4: "fourth", 5: "five", 6: "six", 30: "thirty", 600: "Six hundred"}
+        for name, sentence in (
+                ("SIReportText", f"every {words[branch.PAYDAYS]} morning at eight. {branch.CUSHION} always stay"),
+                ("SIForemanWaitsText", f"{words[branch.PAYROLL]} before eight"),
+                ("SIClerkOfferText", f"{words[branch.FEE]} are yours"),
+                ("SITrailRackText", f"finish {words[branch.CRAFT]} a day, and {words[branch.SWORDS]} of those"),
+                ("SITrailShopText", f"gave her {words[branch.OLD_TOOL]}.")):
+            self.assertIn(sentence, TEXTS[name][0])
 
     def test_everything_fits_on_the_screen(self):
         """Measured in the game's font, a letter takes about 8 of 1,280 units and a line about 45 letters."""
@@ -355,88 +495,9 @@ class TextTests(unittest.TestCase):
 
     def test_last_button_leaves(self):
         """The scripts go on until a button at or beyond this number is chosen."""
-        for name, text, last in (("SITeller", "SICounterText", 7), ("SIForgeBook", "SIOrdersText", 7)):
+        for name, text, last in (("SITeller", "SICounterText", 7), ("SIForgeBook", "SIOrdersText", 6)):
             self.assertIn(f"choice < {last}\n", (SOURCES / f"{name}.psc").read_text(encoding="ascii"))
             self.assertEqual((TEXTS[text][1][last], len(TEXTS[text][1])), ("Leave", last + 1))
-
-
-class TourTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.mod = build(SITE, invented(), COMPILED)
-        cls.files = test_plugins.tour(scripts(test_plugins.TOUR_SCRIPTS), SITE, cls.mod[NAME])
-
-    def test_tour_points_into_the_mod(self):
-        found = Contents(self.files)
-        given = found.script("SITourQuest").properties
-        self.assertEqual(given["Titles"], ["counter", "smithy"])
-        self.assertEqual(given["Anchors"], [0x01000000 | number(name) for name in ("VaultBox", "MineNotice")])
-        self.assertEqual(given["Things"], [0x01000000 | number(name) for name in
-                                           ("ExitDoor", "AccountBook", "ForgeBox", "Stack2", "Stack1")])
-        self.assertEqual(given["ThingStops"], [0, 0, 1, 1, 1])
-        self.assertEqual(given["ReadLast"], 0x01000000 | number("AccountBook"))
-        other = test_plugins.tour(scripts(test_plugins.TOUR_SCRIPTS), SITE, self.mod[NAME], "OrderBook")
-        self.assertEqual(Contents(other).script("SITourQuest").properties["ReadLast"], 0x01000000 | number("OrderBook"))
-        self.assertEqual((given["Townsman"], given["ClerkAt"]), (test_plugins.TOWNSMAN, [-60, 0, 0, 90]))
-        self.assertEqual(found.starts, {"SITourQuest", "SITourErrand"})
-
-    LOG = """tour,branch,1,1200,20,2
-tour,coin,10
-tour,clerk,1,-58,3,2
-tour,in,0,-500,4,1
-tour,out,5100,6000,4,0
-tour,gate,1,3
-tour,thing,0,1,0,0,-600,0
-tour,thing,1,1,0,50,0,60
-tour,stop,0,0,-400,2
-0|picture|counter
-tour,thing,2,1,0,5350,6000,0
-tour,thing,3,0,1,5400,6000,0
-tour,thing,4,1,0,5390,6000,0
-tour,stop,1,5300,5900,1
-tour,walk,10,4000
-tour,walk,20,150
-tour,done,2"""
-
-    def test_everything_in_its_place(self):
-        checks = list(tour.met(SITE, self.LOG))
-        self.assertEqual([title for title, held, _ in checks if not held], [])
-        self.assertEqual(len(checks), 15)
-
-    def test_people_of_a_later_release_decide_nothing(self):
-        """What they do is reported either way."""
-        clerk, walk = "a clerk {} behind the counter", "somebody walking from the smithy {} the bank"
-        for old, new, title in (
-                ("clerk,1,-58,3,2", "clerk,1,-58,3,2", clerk.format("stands still")),
-                ("clerk,1,-58,3,2", "clerk,1,-58,300,2", clerk.format("does NOT stay")),
-                ("tour,clerk,1,-58,3,2", "", clerk.format("does NOT stay")),
-                ("walk,20,150", "walk,20,150", walk.format("reaches")),
-                ("walk,20,150", "walk,20,3000", walk.format("does NOT reach"))):
-            checks = {name: held for name, held, _ in tour.met(SITE, self.LOG.replace(old, new))}
-            self.assertTrue(checks[f"For later: {title}"])
-            self.assertTrue(all(checks.values()))
-
-    def test_each_fault_is_named(self):
-        for old, new, title in (
-                ("tour,branch,1,1200,", "tour,branch,1,0,", "The branch opened"),
-                ("tour,done,2", "", "The tour reached its end"),
-                ("tour,coin,10", "tour,coin,0", "The optional plugin gives coin its weight"),
-                ("tour,in,0,-500,4,1", "tour,in,0,-500,4,0", "The door leads in"),
-                ("tour,in,0,-500,4,1", "", "The door leads in"),
-                ("tour,out,5100,6000,4", "tour,out,5000,6000,4", "The door leads out"),
-                ("tour,gate,1,3", "tour,gate,0,3", "The strongroom shuts and locks itself"),
-                ("tour,gate,1,3", "tour,gate,1,1", "The strongroom shuts and locks itself"),
-                ("tour,gate,1,3", "", "The strongroom shuts and locks itself"),
-                ("tour,stop,1,5300,5900,1", "tour,stop,1,5300,5900,-900", "The player can stand at stop 1"),
-                ("tour,stop,1,5300,5900,1", "", "The player can stand at stop 1"),
-                ("tour,thing,1,1,0", "tour,thing,1,0,0", "AccountBook is in its place"),
-                ("tour,thing,1,1,0", "tour,thing,1,1,1", "AccountBook is in its place"),
-                ("tour,thing,2,1,0,5350", "tour,thing,2,1,0,5450", "ForgeBox is in its place"),
-                ("tour,thing,4,1,0,5390,6000,0", "", "Stack1 is in its place")):
-            with self.subTest(title, new=new):
-                failed = [found for found, held, _ in tour.met(SITE, self.LOG.replace(old, new)) if not held]
-                self.assertEqual(len(failed), 1)
-                self.assertTrue(failed[0].startswith(title), failed)
 
 
 if __name__ == "__main__":

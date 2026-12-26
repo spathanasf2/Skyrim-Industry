@@ -10,8 +10,9 @@ from unittest.mock import patch
 from integration import pex
 from integration.build_counter import OUTPUT, installed_game
 from integration.fake_game import (AT_ONCE, CLASSES, DYING, Activator, Actor, ActorBase, Cell, Container, Debug, Door,
-                                   FakeGame, FormList, Game, GlobalVariable, Math, Message, MiscObject, Move,
-                                   ObjectReference, Quest, ReferenceAlias, Utility, Weapon, WorldSpace)
+                                   FakeGame, Flora, FormList, Furniture, Game, GlobalVariable, Keyword, Math, Message,
+                                   MiscObject, Move, ObjectReference, Quest, ReferenceAlias, Static, Utility, Weapon,
+                                   WICourierScript, WorldSpace)
 from integration.pex import Property, Variable
 from integration.vm import Fault, Thing, native
 from tests.test_integration_vm import function, script, single
@@ -189,6 +190,37 @@ class EngineFunctions(World):
         self.assertTrue(self.box.opened)
         self.assertEqual(self.ask(self.box, "GetBaseObject"), self.chest)
 
+    def test_something_that_is_carried_counts_as_deleted_until_it_is_dropped(self):
+        """A script has to ask before it switches off a sword that a player can have taken home."""
+        sword = self.game.add(ObjectReference("Sword", self.game.add(Weapon("Sword type")), self.room))
+        for carried in (False, True, False):
+            sword.carried = carried
+            self.assertEqual(self.ask(sword, "IsDeleted"), carried)
+
+    def test_a_thing_appears_and_disappears_with_the_one_that_it_follows(self):
+        """A bedroll is there as long as its mark is. No script can do that to the bedroll itself."""
+        self.box.follows = self.lever
+        for change, gone in (("Disable", True), ("EnableNoWait", False), ("DisableNoWait", True), ("Enable", False)):
+            self.ask(self.lever, change)
+            self.assertEqual([self.ask(thing, "IsDisabled") for thing in (self.lever, self.box, self.other)],
+                             [gone, gone, False], change)
+            self.refused("Box .* appears and disappears with Lever", self.box, change)
+
+    def test_a_place_on_the_map_is_found_from_nearby_and_then_one_can_travel_to_it(self):
+        spot = self.game.add(Static("Spot"))
+        place, arrival = (self.game.add(ObjectReference(name, spot, self.room, (east, 0.0, 0.0)))
+                          for name, east in (("Place", 0.0), ("Arrival", 900.0)))
+        place.marker, place.links[None] = 500, arrival
+        for there, found in ((arrival, False), (self.lever, True), (arrival, True)):  # Whoever leaves it still knows it
+            self.ask(self.player, "MoveTo", there)
+            self.assertEqual([self.ask(place, name) for name in ("IsMapMarkerVisible", "CanFastTravelToMarker")],
+                             [found, found])
+        self.ask(self.player, "MoveTo", self.box)
+        hours = self.game.clocks["game"]
+        self.ask(Game, "FastTravel", place)
+        self.assertEqual(self.player.position, arrival.position)
+        self.assertAlmostEqual(float(self.game.clocks["game"] - hours), 900 / 370 * 20 / 3600, places=3)
+
     def test_places_and_distances(self):
         self.assertEqual(self.ask(self.box, "GetDistance", self.lever), 5.0)
         self.assertFalse(self.ask(self.box, "Is3DLoaded"))
@@ -231,6 +263,9 @@ class EngineFunctions(World):
         self.game.clocks["real"] = 50
         self.game.saves.append(self.game.save())
         self.game.clocks["real"] = 70
+        self.game.safe = True
+        self.refused("in god mode", self.game.player, "Kill")
+        self.game.safe = False
         self.ask(self.game.player, "Kill")
         self.assertTrue(self.game.over and self.game.dead)
         again = self.game.revive()
@@ -260,6 +295,30 @@ class EngineFunctions(World):
         self.assertEqual([row for row in heard if row[0] in ("Far", "Off")], [
             ("Far", "OnCellAttach"), ("Far", "OnLoad"), ("Off", "OnCellAttach")])
         self.assertEqual(heard.count(("Near", "OnCellDetach")), 1)
+
+    def test_fixed_things_stay_where_a_plugin_has_put_them(self):
+        """As a floor did in Skyrim. A script that is to move something one day needs another kind of thing."""
+        for kind in (Static, Furniture, Flora, Container):
+            base = self.game.add(kind(f"{kind.__name__} type"))
+            ours = self.game.add(ObjectReference(f"Our {kind.__name__}", base, self.room, (1.0, 2.0, 3.0)))
+            for name, args in (("SetPosition", (5.0, 6.0, 7.0)), ("SetAngle", (0.0, 0.0, 90.0)),
+                               ("MoveTo", (self.lever,))):
+                before = ours.position, ours.heading
+                if kind is Container:
+                    self.ask(ours, name, *args)
+                    self.assertNotEqual((ours.position, ours.heading), before)
+                else:
+                    self.refused(f"Our {kind.__name__} .* is fixed and cannot be moved", ours, name, *args)
+                    self.assertEqual((ours.position, ours.heading), before)
+        self.refused("what activating Our Furniture .* does", self.game.find("Our Furniture"), "Activate", self.player)
+        seat = self.ask(self.lever, "PlaceAtMe", self.game.find("Furniture type"))  # What a script has placed is free
+        self.ask(seat, "SetPosition", 5.0, 6.0, 7.0)
+        self.assertEqual(seat.position, (5.0, 6.0, 7.0))
+        marker = self.game.add(Static("Marker type"))
+        marker.fixed = False  # rehearse.py knows them by a flag of their record
+        marker = self.game.add(ObjectReference("Marker", marker, self.room))
+        self.ask(marker, "MoveTo", self.lever)
+        self.assertEqual(marker.position, self.lever.position)
 
     def test_quests_start_once_and_count_their_stages(self):
         other = self.game.add(Quest("Other quest", running=False, stages=(5,)))
@@ -392,32 +451,71 @@ class EngineFunctions(World):
 class ListsAndLinks(World):
     def setUp(self):
         super().setUp()
-        self.bread, self.cheese, self.sword = (self.game.add(MiscObject(name)) for name in ("Bread", "Cheese", "Sword"))
-        self.food = self.game.add(FormList("Food", [self.bread, self.cheese]))
+        self.bread, self.cheese, self.apple, self.sword = (
+            self.game.add(MiscObject(name)) for name in ("Bread", "Cheese", "Apple", "Sword"))
+        self.food = self.game.add(FormList("Food", [self.bread, self.cheese, self.apple]))
+
+    def held(self, box):
+        """How many of each kind of food are in a box."""
+        return tuple(box.items.get(item, 0) for item in self.food.forms)
 
     def test_a_list_knows_its_forms(self):
-        self.assertEqual(self.ask(self.food, "GetSize"), 2)
-        self.assertEqual([self.ask(self.food, "GetAt", n) for n in (-1, 0, 1, 2)],
-                         [None, self.bread, self.cheese, None])
+        self.assertEqual(self.ask(self.food, "GetSize"), 3)
+        self.assertEqual([self.ask(self.food, "GetAt", n) for n in (-1, 0, 1, 2, 3)],
+                         [None, self.bread, self.cheese, self.apple, None])
 
     def test_everything_on_a_list_is_counted_together(self):
         for item, count in (self.bread, 2), (self.cheese, 3), (self.sword, 1):
             self.box.AddItem(self.game, item, count)
         self.assertEqual([self.ask(box, "GetItemCount", self.food) for box in (self.box, self.other)], [5, 0])
 
+    def test_a_keyword_counts_whatever_bears_it(self):
+        blade = self.game.add(Keyword("Blade"))
+        self.sword.words = {blade.id}  # market.py knows this of every thing that somebody sells
+        for item, count in (self.bread, 2), (self.sword, 3):
+            self.box.AddItem(self.game, item, count)
+        self.assertEqual([self.ask(box, "GetItemCount", blade) for box in (self.box, self.other)], [3, 0])
+
     def test_of_a_list_the_game_takes_so_many_of_every_kind(self):
-        """Read in SkyrimSE.exe. Whoever wants to take one meal out of a pocket has to look for one kind first."""
-        for held, count, left in (((2, 3), 1, (1, 2)), ((2, 3), 2, (0, 1)), ((1, 1), 1, (0, 0)), ((0, 4), 3, (0, 1)),
-                                  ((5, 1), 9, (0, 0)), ((4, 1), 4, (0, 0)), ((0, 0), 1, (0, 0))):
-            self.build()
+        """Whoever wants to take one meal out of a pocket has to look for one kind first."""
+        for held, count, left in (((2, 3, 1), 1, (1, 2, 0)), ((2, 3, 9), 2, (0, 1, 7)), ((1, 1, 1), 1, (0, 0, 0)),
+                                  ((0, 4, 0), 3, (0, 1, 0)), ((5, 1, 0), 9, (0, 0, 0)), ((4, 1, 2), 4, (0, 0, 0)),
+                                  ((0, 0, 0), 1, (0, 0, 0))):
             self.setUp()
             for item, some in zip(self.food.forms, held):
                 if some:
                     self.box.AddItem(self.game, item, some)
             self.ask(self.box, "RemoveItem", self.food, count, True, self.other)
-            self.assertEqual(tuple(self.box.items.get(item, 0) for item in self.food.forms), left, (held, count))
-            self.assertEqual(sum(self.other.items.values()), sum(held) - sum(left))
+            self.assertEqual((self.held(self.box), self.held(self.other)),
+                             (left, tuple(a - b for a, b in zip(held, left))), (held, count))
             self.game.audit()
+        self.box.AddItem(self.game, self.bread, 1)
+        self.refused("cannot move 0 of Bread", self.box, "RemoveItem", self.food, 0)
+
+    def test_of_a_list_the_game_adds_so_many_of_every_kind(self):
+        for count, held in ((1, (1, 1, 1)), (4, (5, 5, 5))):
+            self.ask(self.box, "AddItem", self.food, count)
+            self.assertEqual(self.held(self.box), held)
+        self.assertEqual(self.game.audit(), dict.fromkeys(self.food.forms, 5))
+        self.ask(self.box, "AddItem", self.game.add(FormList("Nothing")), 3)
+        self.assertEqual(self.held(self.box), (5, 5, 5))
+        self.food.forms.append(self.room)
+        self.refused("cannot move 1 of Room", self.box, "AddItem", self.food)
+
+    def test_the_courier_brings_what_lies_in_his_box(self):
+        """As in the stock script. While waiting is above zero he sets out, and he hands over all at once."""
+        courier, letter = self.game.add(WICourierScript("Courier", running=None)), self.game.add(MiscObject("Letter"))
+        box = self.ask(courier, "get_pCourierContainer")
+        self.assertEqual((self.ask(courier, "get_pCourierContainer"), box.items, courier.waiting), (box, {}, 0))
+        self.ask(courier, "AddItemToContainer", letter)
+        self.ask(courier, "AddItemToContainer", self.gold, 300)
+        self.assertEqual((box.items, courier.waiting), ({letter: 1, self.gold: 300}, 2))
+        self.ask(box, "RemoveItem", letter)  # A script takes back what is not needed any more
+        self.ask(courier, "decrementItemCount")
+        self.assertEqual((box.items, courier.waiting), ({self.gold: 300}, 1))
+        self.ask(courier, "GiveItemsToPlayer")
+        self.assertEqual((box.items, courier.waiting, self.player.items), ({}, 0, {self.gold: 300}))
+        self.assertEqual(self.game.audit(), {letter: 0, self.gold: 300})
 
     def test_headings_prices_and_angles(self):
         for angle, heading in (90.0, 90.0), (-90.0, 270.0), (370.0, 10.0):
@@ -444,6 +542,47 @@ class ListsAndLinks(World):
         self.ask(self.box, "SendStealAlarm", self.player)
         self.assertEqual([self.ask(self.box, name) for name in ("IsFurnitureInUse", "IsInDialogueWithPlayer")],
                          [False, False])
+
+
+class Journal(World):
+    """The lines of the player's journal, as SkyrimSE.exe keeps them."""
+
+    def setUp(self):
+        super().setUp()
+        self.errand = self.game.add(Quest("Errand", objectives=(5, 10)))
+
+    def test_every_change_of_an_objective(self):
+        """The columns are what has become of it before, from one that nothing has happened to yet."""
+        before = None, "shown", "completed", "failed", "completed unseen", "failed unseen"
+        gone = (None,) * 6
+        for name, args, after in (
+                ("Displayed", (), ("shown", "shown", "completed", "failed", "shown", "shown")),
+                ("Displayed", (True, True), ("shown",) * 6), ("Displayed", (False,), gone),
+                ("Completed", (), ("completed unseen", "completed", *before[2:])), ("Completed", (False,), gone),
+                ("Failed", (), ("failed unseen", "failed", *before[2:])), ("Failed", (False,), gone)):
+            for was, expected in zip(before, after):
+                self.errand.goals = {10: was} if was else {}
+                self.ask(self.errand, f"SetObjective{name}", 10, *args)
+                self.assertEqual(self.errand.goals.get(10), expected, (name, args, was))
+        for state, answers in zip(before, ("000", "100", "110", "101", "010", "001")):
+            self.errand.goals = {10: state} if state else {}
+            asked = [self.ask(self.errand, f"IsObjective{name}", 10) for name in ("Displayed", "Completed", "Failed")]
+            self.assertEqual(asked, [answer == "1" for answer in answers], state)
+
+    def test_an_errand_that_has_failed_can_come_back(self):
+        for name, args in (("Displayed", ()), ("Failed", ()), ("Failed", (False,)), ("Completed", (False,)),
+                           ("Displayed", (True, True)), ("Completed", ())):
+            self.ask(self.errand, f"SetObjective{name}", 10, *args)
+        self.assertEqual(self.errand.goals, {10: "completed"})
+        self.assertFalse(self.ask(self.errand, "IsObjectiveDisplayed", 5))  # Nothing has happened to the other one
+
+    def test_what_the_game_would_only_log_or_pass_over_is_refused(self):
+        for name in ("IsObjectiveDisplayed", "SetObjectiveDisplayed", "SetObjectiveCompleted", "SetObjectiveFailed"):
+            self.refused("Errand .* has no objective 7", self.errand, name, 7)
+        self.errand.running = False
+        self.refused("Errand .* is not running", self.errand, "SetObjectiveDisplayed", 5)
+        self.refused("nobody here knows how far .* Story", self.game.add(Quest("Story", None, objectives=(5,))),
+                     "IsObjectiveDisplayed", 5)
 
 
 class Events(World):

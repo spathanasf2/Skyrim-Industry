@@ -1,5 +1,5 @@
 Scriptname SIWatch extends Quest
-{The law around the branch: opening hours, the bounty for what a witness saw, and what comes back.
+{The law around the bank: opening hours, the bounty for what a witness saw, and what comes back.
 
 It moves real coin between real holders and tells nobody. SIBranch finds the coin in its box at the next
 count, as from any other visitor. No rule of the town asks this script anything.}
@@ -7,32 +7,33 @@ count, as from any other visitor. No rule of the town asks this script anything.
 Faction Property Hold Auto
 {Whiterun's crime faction. It keeps the bounty.}
 Faction Property Owners Auto
-{Owns the bank, its boxes and the token. Whoever is in it may take what he likes. It needs one member who exists
-only once and reports crimes to the hold, or the engine never looks for a witness. That member stays away: a
-member who sees the thief would only warn him the first time each day.}
+{Owns the bank, its boxes and the token. Whoever is in it may take what he likes. It needs a member who exists only
+once and tells crimes to the hold, or the engine never looks for a witness. The guard stays out of it, because a
+member who sees the thief only warns him the first time each day.}
 ObjectReference Property Token Auto
 {A priced thing of the owners in a room that nobody visits. The engine looks for witnesses on its behalf. For
 a box it would ask for a bounty of 0, because a box has no price.}
 ObjectReference[] Property Boxes Auto
+{Every box of the town. The script SIOwned on each knows its place in here.}
 MiscObject Property Gold Auto
 Cell Property Bank Auto
 ObjectReference Property BankDoor Auto
 {The bank's inner door. The street door shares its lock and its owner.}
 Actor Property Guard Auto
 Actor Property Deputy Auto
-{Comes once the guard is dead.}
+{A watchman without a name. He waits until the guard is dead.}
 Actor Property Clerk Auto
 Key Property RoomKey Auto
 {A key that was stolen from the clerk is replaced by the morning.}
-
 ObjectReference[] Property Retired Auto
 {The gate and the sign of the first release. Newer ones stand in their places.}
 
 Float Property Opens = 7.9 AutoReadOnly Hidden
-{Six minutes before the packages of the day begin. Brokk and Sigga have no key.}
+{Six minutes before the packages of the day begin. The foreman and the runner have no key.}
 Float Property Closes = 20.2 AutoReadOnly Hidden
-{Twelve minutes after they end. Ketil needs some nine seconds to the street.}
+{Twelve minutes after they end. The porter needs some nine seconds to the street.}
 
+Bool due = False ; The bank has opened or closed, and nobody has looked yet who is missing
 Int[] lost ; Coin that the player took out of each box and that has not come back
 Int worth = 0 ; Value of everything taken since the last look
 Int bounty = 0 ; The bounty in this hold at the last look
@@ -46,7 +47,7 @@ Event OnInit()
         lost = new Int[8]
     EndIf
     Int i = 0
-    While i < Retired.Length ; In an old save they may still be there
+    While i < Retired.Length ; In a save of the first release they may still be there
         If !Retired[i].IsDisabled()
             Retired[i].Disable()
         EndIf
@@ -59,36 +60,43 @@ Event OnUpdateGameTime()
     Round(True)
 EndEvent
 
-; At the start, shortly before eight, shortly after twenty and after a long wait, and also whenever the player leaves. Doing it twice
-; changes nothing. onTime is False for a visit that has just ended: whoever died in it lies there until the next change.
-Function Round(Bool onTime)
-    RegisterForSingleUpdateGameTime(0.25) ; First. Whatever happens below, the watch comes round again
+Bool Function IsOpen()
     Float now = Utility.GetCurrentGameTime()
     Float clock = (now - (now as Int)) * 24.0 + 0.01 ; The margin absorbs the rounding of the clock
-    Bool open = clock >= Opens && clock < Closes
+    Return clock >= Opens && clock < Closes
+EndFunction
+
+; On time is shortly before eight and shortly after twenty, and also at the start and after a long wait. SIOwned calls
+; this whenever the player has left a box behind. Then a door whose lock he has picked is locked again, but whoever he
+; has killed is missed only at the next opening or closing. Doing it twice changes nothing.
+Function Round(Bool onTime)
+    RegisterForSingleUpdateGameTime(0.25) ; First. Whatever happens below, the watch comes round again
+    Bool open = IsOpen()
     Bank.SetPublic(open)
     If BankDoor.IsLocked() == open
         BankDoor.Lock(!open)
     EndIf
-    If Game.GetPlayer().GetParentCell() != Bank
-        Attend(Deputy, Guard.IsDead(), onTime)
-        If Clerk && open && Clerk.GetItemCount(RoomKey) < 1
+    due = due || onTime
+    If Game.GetPlayer().GetParentCell() != Bank && due ; Nobody comes or goes before his eyes
+        due = False ; At once. Of several calls at the same time only one gets here
+        Attend(Deputy, Guard.IsDead())
+        If open && !Clerk.IsDead() && Clerk.GetItemCount(RoomKey) < 1
             Clerk.AddItem(RoomKey, 1, True)
         EndIf
     EndIf
     Sleep()
+    If open != IsOpen() ; The hour has come in the middle of this, and a later call may have been faster at the door
+        Round(True)
+    EndIf
 EndFunction
 
-; Brings people in or sends them home. A dead man without a name is replaced on time: another one stands at his
-; post. Whoever exists only once stays dead.
-Function Attend(Actor person, Bool present, Bool onTime)
-    If person.IsDead() && onTime && !person.GetActorBase().IsUnique()
+; Brings a man without a name in or sends him home. If he has died, another one comes, with a key of his own.
+Function Attend(Actor person, Bool present)
+    If person.IsDead()
         person.Disable()
         person.Reset()
     EndIf
-    If person.IsDead()
-        ; Left where he lies
-    ElseIf present && person.IsDisabled()
+    If present && person.IsDisabled()
         person.Enable()
     ElseIf !present && !person.IsDisabled()
         person.Disable()
@@ -171,7 +179,7 @@ Function Report(Int value)
 EndFunction
 
 ; SIPurse calls this for coin that left the player's purse and went to nobody. Only a fine is as large as the bounty
-; and leaves none. If the bounty has changed since the last look, the fine is not known, and the branch gets less.
+; and leaves none. If the bounty has changed since the last look, the fine is not known, and the bank gets less.
 Function Paid(Int count)
     If bounty > 0 && count == bounty && Hold.GetCrimeGold() == 0
         fine = count
@@ -180,7 +188,7 @@ EndFunction
 
 ; Whoever has paid the fine, served the time or been let off gives the coin back. Skyrim never marks coin as stolen, so
 ; its guards would leave it with the thief. A fine is taken out of the same purse and destroyed. The part that belongs
-; to the branch is made again here, so no coin is lost or won.
+; to the bank is made again here, so no coin is lost or won.
 Function Settle()
     Int now = Hold.GetCrimeGold()
     If bounty > 0 && now == 0
@@ -192,28 +200,29 @@ Function Settle()
     bounty = now
 EndFunction
 
+; Takes nothing but coin. Whatever else the player carries, he may have made or improved it himself.
 Function GiveBack()
     Utility.Wait(2.0) ; Whoever leaves the jail has his own things back by then
     Actor player = Game.GetPlayer()
     Int held = player.GetItemCount(Gold)
     Int i = 0
     While i < Boxes.Length
-        Int due = Least(lost[i], fine + held)
-        Int made = Least(due, fine)
+        Int owing = Least(lost[i], fine + held)
+        Int made = Least(owing, fine)
         lost[i] = 0
         fine -= made
-        held -= due - made
+        held -= owing - made
         If made > 0
             Boxes[i].AddItem(Gold, made, True)
         EndIf
-        If due > made
-            player.RemoveItem(Gold, due - made, False, Boxes[i]) ; Shows how much gold is gone, as for any loss
+        If owing > made
+            player.RemoveItem(Gold, owing - made, False, Boxes[i]) ; Shows how much gold is gone, as for any loss
         EndIf
         i += 1
     EndWhile
 EndFunction
 
-; Coin that is still with the thief, for tests.
+; Coin that is still with the thief
 Int Property StillMissing Hidden
     Int Function Get()
         Int total = 0

@@ -16,12 +16,13 @@ Bool Property Dearer = True Auto
 {False: what is short only gets less. No copies, no other prices, and our own swords stay in the crate.}
 FormList Property Swords Auto
 {Every sword that the lists of the merchants can bring.}
+Keyword Property SwordWord Auto
+{Marks a sword of any kind.}
 FormList Property Metal Auto
 {Ingots and ore of iron and steel.}
 FormList Property Hardware Auto
 {What else a smith makes of iron and steel: plain weapons and armour.}
 FormList Property Arrows Auto
-Keyword Property SwordWord Auto
 Int[] Property Steps Auto
 {100, 115 and so on up to 600: how dear the copies are, in percent of the ordinary value.}
 FormList Property Copies Auto
@@ -40,14 +41,15 @@ GlobalVariable Property SwordsAt Auto
 GlobalVariable Property IronAt Auto
 ObjectReference[] Property Racks Auto
 {Stock weapons that hang on the walls of a shop and are for sale there. They go one after the other.}
-Weapon Property HerPickaxe Auto
-{Hallbera's. The window offers whatever a merchant carries and does not wear.}
+Cell Property RackRoom Auto
+{That shop. Whoever buys or takes one of them still has this very thing, in his bag or on a wall of his own. There it
+is his, whatever he has made of it, so nobody may make it vanish.}
 
 ; The two prices on each of the last sixteen days, in percent
 Int[] swordDays
 Int[] ironDays
 Int lastDay = -1
-Bool[] hidden ; Weapons of the racks that this script has put away. What the player has taken does not come back
+Bool[] hidden ; Weapons of the racks that this script has put away. It brings back no others
 
 ; One talk at a time. beat shows that its thread is alive
 Bool attending = False
@@ -93,22 +95,34 @@ Function NewDay()
     If !player.HasPerk(Prices)
         player.AddPerk(Prices)
     EndIf
-    Int i = 0
-    While i < Racks.Length
-        Bool short = swordDays[lastDay % 16] >= 130 + 20 * i
-        If short && !hidden[i] && !Racks[i].IsDisabled()
-            Racks[i].Disable()
-            hidden[i] = True
-        ElseIf !short && hidden[i]
-            Racks[i].Enable()
-            hidden[i] = False
-        EndIf
-        i += 1
-    EndWhile
+    If player.GetParentCell() != RackRoom ; Nothing comes or goes before his eyes. The next look is three hours away
+        Hang(swordDays[lastDay % 16])
+    EndIf
     If attending && beat == lastBeat ; That talk was lost, for example to an update of this script
         attending = False
     EndIf
     lastBeat = beat
+EndFunction
+
+; From 130 percent on a weapon is missing on the walls, and one more every twenty percent.
+Function Hang(Int percent)
+    Int i = 0
+    While i < Racks.Length
+        Bool short = percent >= 130 + 20 * i
+        If !short && hidden[i]
+            Racks[i].Enable()
+            hidden[i] = False
+        ElseIf short && !hidden[i] && IsThere(Racks[i])
+            Racks[i].Disable()
+            hidden[i] = True
+        EndIf
+        i += 1
+    EndWhile
+EndFunction
+
+; Something that is carried counts as deleted, but goes on telling the room that it was taken from.
+Bool Function IsThere(ObjectReference thing)
+    Return thing.GetParentCell() == RackRoom && !thing.IsDeleted() && !thing.IsDisabled()
 EndFunction
 
 ; Days that nobody wrote down get today's prices.
@@ -170,9 +184,7 @@ EndFunction
 
 Function Serve(SIShopkeeper speaker)
     Actor person = speaker.GetActorReference()
-    If person.IsEquipped(HerPickaxe) ; What he wears is not for sale
-        person.UnequipItem(HerPickaxe, False, True)
-    EndIf
+    TakeOff(person)
     SIShopkeeper keeper = speaker
     If keeper.Partner
         keeper = keeper.Partner
@@ -182,7 +194,9 @@ Function Serve(SIShopkeeper speaker)
         If chest.GetItemCount(Mark) == 0
             Renew()
         EndIf
-        Lay()
+        If Lay()
+            Thin()
+        EndIf
         purse = Game.GetPlayer().GetItemCount(Gold)
         Float patience = 5.0 ; Seconds until the talk has to begin
         While patience > 0.0 && (!next || next == speaker)
@@ -192,12 +206,15 @@ Function Serve(SIShopkeeper speaker)
             EndIf
             beat += 1
             If Utility.IsInMenuMode()
-                If chest.GetItemCount(Mark) == 0
-                    Renew()
-                    Lay()
-                EndIf
                 ; He has no mark, so nothing moves. But the open window now reads everything anew. Always, because
                 ; with slow scripts it may have been open before the shelf was laid
+                If chest.GetItemCount(Mark) == 0
+                    Renew()
+                    If Lay()
+                        person.RemoveItem(Mark, 1, True) ; First what is dear. The rest takes a moment longer
+                        Thin()
+                    EndIf
+                EndIf
                 person.RemoveItem(Mark, 1, True)
                 While Utility.IsInMenuMode()
                     Exchange()
@@ -213,6 +230,19 @@ Function Serve(SIShopkeeper speaker)
             patience -= 0.1
         EndWhile
         Clear(keeper)
+    EndIf
+EndFunction
+
+; The window offers what a merchant carries, but not what he wears. The game puts his best weapon on him whenever he
+; comes into sight, and to a man with a dagger that is the pickaxe that a miner has sold him.
+Function TakeOff(Actor person)
+    If person != Branch.Merchant
+        Return
+    EndIf
+    If person.IsEquipped(Branch.HerPickaxe)
+        person.UnequipItem(Branch.HerPickaxe, False, True)
+    ElseIf person.IsEquipped(Branch.Pickaxe)
+        person.UnequipItem(Branch.Pickaxe, False, True)
     EndIf
 EndFunction
 
@@ -246,23 +276,27 @@ EndFunction
 ; if the refill falls into the middle of the work, it is gone again and Serve sees it.
 Function Renew()
     chest.AddItem(Mark, 1, True)
-    chest.RemoveItem(Copies, 999, True) ; There are none, unless the mark got lost in another way
     swordsKept = 0
     metalKept = 0
     swordsDone = False
     metalDone = False
 EndFunction
 
-; Make the shelf what the times allow. Whatever the player has sold stays where it is, so he can buy it back.
-Function Lay()
+; Make the shelf what the times allow. Whatever the player sells from then on stays where it is, so he can buy it back.
+; What he has sold since the last refill goes with the rest, a day or two before the next one would take it.
+; Returns whether everything else of iron has to get scarce as well.
+Bool Function Lay()
+    Bool scarce = metalAt >= 150 && !metalDone
+    chest.RemoveItem(Copies, 999, True) ; There are none, unless a refill has disturbed the work or a talk was lost
     If sword > 100 && !swordsDone
         Bool keep = (smith || sword < 200) && !(ours && Dearer)
         Int had = 0
         If keep ; Count by keyword. By record or by list, a kind that is sold out still counts as one
             had = chest.GetItemCount(SwordWord)
         EndIf
+        ; Twice on purpose. A kind that the refill has brought leaves an empty entry behind, and that would take the
+        ; quality from a better sword that the player sells. The second time nothing moves, and the entry is gone
         chest.RemoveItem(Swords, 999, True)
-        ; Again: an empty entry of a rolled kind would take the quality from a better sword that the player sells
         chest.RemoveItem(Swords, 999, True)
         If keep ; What is really gone. The fishing rods of the official content carry the keyword as well
             swordsKept = Least(had - chest.GetItemCount(SwordWord), 1)
@@ -279,11 +313,6 @@ Function Lay()
         ; Of ten ingots four are left at twice the price, two at three times and one at four times
         metalKept = chest.GetItemCount(Ingot) * (700 - metalAt) / (6 * metalAt)
         chest.RemoveItem(Metal, 999, True)
-        If metalAt >= 150
-            ; Of each kind one piece less at half as dear again, two at twice the price, four at four times
-            chest.RemoveItem(Hardware, metalAt / 100, True)
-            chest.RemoveItem(Arrows, metalAt / 5, True)
-        EndIf
         metalDone = True
     ElseIf metalAt == 100 && metalDone
         If metalKept > 0
@@ -311,6 +340,19 @@ Function Lay()
         EndIf
         i += 1
     EndWhile
+    Return scarce
+EndFunction
+
+; Of each kind of hardware one piece less at half as dear again, two at twice the price, four at four times. Plain ones
+; go first. Here too no empty entry may stay behind, so everything lies on the clerk's desk for a moment, and what is
+; left comes back with all its qualities.
+Function Thin()
+    ObjectReference desk = Branch.Desk
+    chest.RemoveItem(Hardware, 999, True, desk)
+    chest.RemoveItem(Hardware, 1, True) ; Nothing is left there. This only clears the entries away
+    desk.RemoveItem(Hardware, metalAt / 100, True)
+    desk.RemoveItem(Hardware, 999, True, chest)
+    chest.RemoveItem(Arrows, metalAt / 5, True)
 EndFunction
 
 ; Whoever holds a copy gets the ordinary thing for it. The purse is read first: what is missing from it

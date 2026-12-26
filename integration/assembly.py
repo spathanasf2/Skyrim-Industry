@@ -1,65 +1,104 @@
-"""The whole mod out of all plans: build it, and refuse what would not work.
+"""The finished mod: every plan and every module in one plugin, and the checks that need all of it.
 
-    python -B -m integration.assembly            compile, build and check. Writes and installs nothing
-    python -B -m integration.assembly <folder>   the same, and write the files there
+    python -B -m integration.assembly            compile, build and check. Writes nothing
+    python -B -m integration.assembly <folder>   the same, and write the files there. Installs nothing
 
-Every module learns its names first and adds its records afterwards, so any plan can use any name.
+branch_plugin.py builds the bank and the smithy. The mine, the people, their crew, the story, the law, the shops and the
+talk are modules of their own. Each first makes its names known, and adds its records once the building stands. So any
+plan can name anything, whoever makes it.
 """
+
 import json
 from pathlib import Path
 import re
 import sys
 
-from integration import branch_plugin as mod, crew, esp, law, mine, people, shops, story, talk
+from integration import branch_plugin, crew, esp, law, mine, people, shops, story, talk
+from integration.branch_plugin import MASTER, NAME, SCRIPTS, VALUES, check_scripts, stock, textures
 from integration.build_counter import installed_game
 from integration.rehearse import compiled
-from records import headers
+from records import archived, headers
+
 
 HERE = Path(__file__).resolve().parent
-# What SIBranch gets only here, because its own small builder knows no other module. All of these are Hidden, so
-# check_scripts() says nothing about a forgotten one, and the town would quietly run without people
-BRANCH = dict(PitBox="PitBox", People=["Brokk", "Asgrim", "Flavian", "Hallbera"], Meals="SICrewFood", Tools="SICrewTools",
-              Pickaxe="0E3C16", HerPickaxe="SIHallberasPickaxe", Porter="Ketil", Innkeeper="01A66E", Merchant="01A672", Store="09CAF9")
+# What SIBranch knows about the rest of the mod. branch_plugin.py cannot give it that, because it builds the town alone
+TOWN = {
+    "PitBox": "PitBox", "People": ["Brokk", "Asgrim", "Flavian", "Hallbera"], "Meals": "SICrewFood",
+    "Tools": "SICrewTools", "Pickaxe": "0E3C16", "HerPickaxe": "SIHallberasPickaxe", "Porter": "Ketil",
+    "Innkeeper": "01A66E", "Merchant": "01A672", "Store": "09CAF9"}
+
+
+def plan(name):
+    return json.loads((HERE / name).read_text(encoding="utf-8"))
 
 
 def assemble(data):
-    """A builder with every record. data is the installed Data folder."""
-    read = lambda name: json.loads((HERE / name).read_text(encoding="utf-8"))
-    site, land, plan, words = read("site.json"), read("mine.json"), read("people.json"), read("talk.json")
+    """The Builder with every record in its plugin. data is the installed Data folder."""
+    site, land, folk, words = plan("site.json"), plan("mine.json"), plan("people.json"), plan("talk.json")
     wanted = {**mine.WANTED, **crew.WANTED, **story.WANTED, **law.WANTED}
-    builder = mod.Builder(site, mod.stock(data, site, {**people.wanted(plan), **talk.wanted(words), **wanted}))
+    builder = branch_plugin.Builder(site, stock(data, site, {**people.wanted(folk), **talk.wanted(words), **wanted}))
     builder.learn([{"name": name, "cell": f"{number:06X}"} for name, (number, _) in wanted.items()
                    if not re.fullmatch("[0-9A-F]{6}", name)])
-    parts = [mine.Mine(builder, land, data), people.People(builder, plan), crew.Crew(builder, plan), story.Story(builder),
-             law.Law(builder), shops.Shops(builder, data), talk.Talk(builder, words)]
+    parts = [mine.Mine(builder, land, data), people.People(builder, folk), crew.Crew(builder, folk),
+             story.Story(builder), law.Law(builder), shops.Shops(builder, data), talk.Talk(builder, words)]
     builder.build()
     for part in parts:
         part.add()
-    builder.extend("SIBranchQuest", "SIBranch", **BRANCH)
+    builder.extend("SIBranchQuest", "SIBranch", **TOWN)
     return builder
 
 
 def build(data, scripts, pictures=False):
-    """{path below Data: bytes} without the scripts, after every check. pictures adds those on our signs, which take time."""
-    files, master = assemble(data).plugin.files() | (mod.textures() if pictures else {}), data / mod.MASTER
-    blob = files[mod.NAME]
-    esp.check(blob, master)
-    people.check(blob, master)
-    talk.check(blob, master)
-    found = esp.load(blob)
+    """The files of the mod without its scripts, {path below Data: bytes}, after every check.
+
+    scripts are the compiled ones by name. pictures adds those on our signs, which take some seconds.
+    """
+    files, master = assemble(data).plugin.files(), data / MASTER
+    files |= textures() if pictures else {}
+    for check in (esp.check, people.check, talk.check):
+        found = check(files[NAME], master)
     kinds = {form: kind for form, (kind, _) in headers(master, esp.foreign(found.records)).items()}
-    mod.check_scripts(blob, scripts, kinds)
-    quest = next(row for row in found.records if row.id & 0xFFFFFF == mod.IDS["SIBranchQuest"])
-    given = esp.read_scripts(quest.kind, quest.first(b"VMAD")).scripts[0].properties
-    if BRANCH.keys() - given.keys():
-        raise ValueError(f"SIBranch lacks {', '.join(sorted(BRANCH.keys() - given.keys()))}")
+    check_scripts(files[NAME], scripts, kinds)
+    check_town(found, scripts["SIBranch"])
+    check_looks(found, files, data)
     return files
 
 
+def check_town(found, script):
+    """Refuse a town that does not know one of its boxes, lists or people.
+
+    These properties of SIBranch are Hidden, because the test battery plays towns of mere figures. So check_scripts()
+    says nothing about a forgotten one, and the town would quietly go on without it.
+    """
+    quest = next(row for row in found.records if row.name == "SIBranchQuest")
+    given = {name.lower() for item in esp.read_scripts(quest.kind, quest.first(b"VMAD")).scripts
+             for name in item.properties}
+    forgotten = [row.name for key, row in script.properties.items() if row.variable and key not in given
+                 and row.type.lower().removesuffix("[]") not in VALUES]
+    if forgotten:
+        raise ValueError(f"nobody tells SIBranch about {', '.join(forgotten)}")
+
+
+def check_looks(found, files, data):
+    """Refuse a mesh or a picture that neither the game nor the mod has. Skyrim would show nothing there, or purple.
+
+    If the pictures on our signs are not among the files, nothing is said about them.
+    """
+    known = {path for archive in data.glob("Skyrim - *.bsa") for path in archived(archive)}
+    known |= {path.lower().replace("/", "\\") for path in files}
+    painted = any(path.startswith("Textures/") for path in files)
+    for row in found.records:
+        for tag, payload in row.fields:
+            if tag == b"MODL" or row.kind == b"TXST" and tag.startswith(b"TX"):
+                folder = "meshes" if tag == b"MODL" else "textures"
+                name = f"{folder}\\{payload[:-1].decode('cp1252')}".lower()
+                if name not in known and (painted or not name.startswith("textures\\skyrimindustry\\")):
+                    raise ValueError(f"{row} shows {name}, which neither the game nor the mod has")
+
+
 def main():
-    data = Path(installed_game()) / "Data"
-    files = build(data, compiled(mod.SCRIPTS), pictures=len(sys.argv) > 1)
-    print(len(esp.load(files[mod.NAME]).records), "records,", len(mod.SCRIPTS), "scripts. Every check holds.")
+    files = build(installed_game() / "Data", compiled(SCRIPTS), pictures=len(sys.argv) > 1)
+    print(f"{len(esp.load(files[NAME]).records)} records, {len(SCRIPTS)} scripts. Every check holds.")
     for name, content in files.items() if len(sys.argv) > 1 else ():
         path = Path(sys.argv[1]) / name
         path.parent.mkdir(parents=True, exist_ok=True)

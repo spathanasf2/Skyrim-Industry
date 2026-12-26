@@ -1,63 +1,134 @@
-# The Whiterun branch
+# The Gildergate Bank
 
-The first playable economy. A bank branch pays the miners, the miners supply the smith, and the smith arms the guard. Take enough coin out of the strongbox and the guard captain is short of swords a few days later.
+A bank in Whiterun, a mine below the city walls and the smithy between them. They share one supply of real coin and real iron. Keep your savings there, work for them, trade with them or rob them. What you do has consequences. Some take a week to arrive, and nobody announces them.
 
-**Status** · Skyrim has played this page by itself and got every figure right. Nobody has judged yet how it feels to play. [STATUS.md](STATUS.md) has the evidence.
+**Status** · This is the second release. Skyrim has run most of its parts, each by itself. All of them together have only been played offline so far. [STATUS.md](STATUS.md) has the evidence.
+
+**This page has two parts.** The first says what you can do and gives nothing else away. [The second](#for-developers) explains how the town works, day by day. Leave it for later if you want to find out for yourself.
 
 ## What you can do
 
-| Place | Object | What it offers |
-| --- | --- | --- |
-| The branch | Account book | Deposit, withdraw, read the branch's books and yesterday's ledger page |
-| The branch | Strongbox | The real coin. Anyone can add or remove it |
-| The smithy | Order book | Sell iron, buy a sword with coin or straight from your account, deliver overdue swords, ask about the mine |
-| The smithy | Crate | The real iron and finished swords |
-| The smithy | Mine's cash box | The real coin that the smith paid at noon, until the mine takes it to the branch at seven |
-| Both | Notice from the mine | Whether the crew was paid this morning, and what was missing |
+| You can | How |
+| --- | --- |
+| Keep your coin in the bank | Talk to Solveig at the counter, or open the account book beside her. At the smithy your account can pay for a sword, so you need not carry the price. |
+| Earn thirty septims | The miners are paid every fourth morning. Ask Solveig for work and carry their wages to Brokk, the foreman. |
+| Keep those wages | Nobody follows you. Your account says what you owe. |
+| Rob the bank and its people | See [what a thief should know](#what-a-thief-should-know). |
+| Trade | The order book at the smithy buys iron and swords whenever the smith is short of them. The merchants of Whiterun are open as ever. |
+| Give something away | If somebody needs a meal, some coins or a tool, you can offer it in a conversation. A pocket takes them at any time. |
+| Ask around | The people of the bank and the mine, the smiths of Warmaiden's, Hulda at the Bannered Mare, Belethor and the guard's commander can tell you how business is. The answers change with the days. |
 
-A visitor who never enters the bank can still trace a shortage back to it. The order book shows less iron, a higher bid and late swords. It also tells for how many of the five daily swords the captain had coin last evening. For as long as swords are late, the notice names the last missed payday, how much coin the strongbox lacked, how many days were lost and what the guard captain added. The notice and the order book also tell what is missing from the cash box and the crate. In the bank, a ledger page lists every movement of the day in coins, including what a count found missing.
+**Everything is real.** Coin in a box, iron in a crate, food in a pocket: whatever you take is gone, and whatever you put in is there. Nobody asks who did it.
 
 ## Where to find it
 
-- **The branch** is in the stone gate between the market and the Gildergreen. A sign with three gold discs hangs beside its door. Inside, the strongbox stands behind a barred gate across the hall. The gate has an apprentice lock and locks itself again when a visitor has left.
-- **The smithy** is Warmaiden's, just inside the city gate. The order book lies open on the workbench, with the crate beside it. The notice hangs on a porch post beside the steps, and the mine's cash box stands between the steps and the woodpile. The iron bars on the bench and the swords on the wall show what is in stock.
+- **The bank** is in the stone gate above Whiterun's market, on the stairs to the Gildergreen. A great golden septim hangs in the arch. Coming from the market, the door is inside the arch on the left, between a torch and a painted sign. It is open from eight to eight.
+- **The mine**, Stillhammer, lies below the drawbridge outside the city gate.
+- **The smithy** is Warmaiden's, just inside the city gate. The order book lies open on the workbench, with the crate for iron and swords beside it. The mine's cash box stands between the steps and the woodpile.
 
-## Try it
+The compass shows bank and mine as hollow marks when you come near, the bank from the city gate on. Once you have been there, you can travel to them.
 
-This builds the mod from your own copy of Skyrim, adds its nine files and switches it on. It needs Python 3.10 or later and the free Creation Kit from Steam, whose `Data\Scripts.zip` has to be unpacked into the Data folder. Close Skyrim first and run it from the project folder.
+On an ordinary day you will find
+
+| Who | By day | In the evening |
+| --- | --- | --- |
+| Solveig, clerk | At the counter | In the bank |
+| Skarde Cold-Supper, guard | On his round through the bank | The same, all night |
+| Sigga Two-Stairs, runner | On a bench in the bank, with a bad foot | At the Bannered Mare |
+| Brokk Ember-Lung, foreman | At the mine | At the Bannered Mare, until eleven |
+| Asgrim, Flavian and Hallbera, miners | At the rock, from eight to six | At the Bannered Mare, until eleven |
+| Ketil Half-Load, porter | At the mine, on the road, then at the smithy | At the bank, then at the Bannered Mare |
+
+## A first evening
+
+1. Go to Whiterun. If you are somewhere else, a courier will find you in the next town or village. His letter shows the way, but nothing depends on it.
+2. Say good day to Solveig and ask her for work.
+3. Open the account book and see how many mornings are left until payday.
+4. Do what you like.
+5. Go your way. Sleep, travel, earn something. Come back in a week and look around.
+
+## What a thief should know
+
+- **The strongbox is fullest on the evening before a payday.** The account book counts the mornings: 1 means that tomorrow is payday. The first payday is the morning after the mod has started, so your very first evening is such an evening.
+- **Whoever has carried the wages has already saved that payday.** That coin lies in Brokk's pocket and no longer in the strongbox.
+- By day the street door is open, and three people are inside. At night it is locked, and only the guard is awake. Street door and strongroom gate have adept locks, and some people carry a key. Whoever stays after closing time is a trespasser.
+- The mine's cash box, the crates at the smithy and at the mine, Ketil's bag on his way down and every pocket are smaller targets.
+- If somebody sees you, half of what you took is added to your bounty. If nobody does, no one will ever ask you about it. Pay the fine or serve your time, and the coin that is still missing goes back where it came from.
+- Whoever dies stays dead. The town goes on without him.
+
+## Good to know
+
+- The swords in your hands stay yours when you deliver swords. Put away any other iron sword that you have improved before you deliver all.
+- Your account is a promise. If somebody empties the strongbox, you may have to wait for a part of your coin.
+
+## Install, update, remove
+
+You need Skyrim Special Edition from Steam in version 1.7.104, its free Creation Kit, whose `Data\Scripts.zip` has to be unpacked into the Data folder, and Python 3.10 or later. SKSE is not needed.
+
+### Install
+
+Close Skyrim and run this from the project folder:
 
 ```powershell
 python -B -m integration.install
 ```
 
-The same command with `--remove` takes everything out again. If you use a mod manager, run `python -B -m integration.branch_plugin` instead. It writes `SkyrimIndustry.zip` to `build/branch` and installs nothing.
+It builds the mod from your own copy of Skyrim, because the project holds nothing of the game. Then it adds the files and switches the mod on. All of this takes about a minute. The same command with `--status` says what is installed.
 
-While any mod is on, Skyrim gives no achievements and asks about that when you load a save. Answer yes.
+If you use a mod manager, run `python -B -m integration.branch_plugin` instead. It writes `build/branch/SkyrimIndustry.zip` and installs nothing.
 
-The mod can join a game in progress. Keep a save from before, because nobody has played the mod for long yet.
+The mod joins a new game or one in progress, and suits a beginner as well as a veteran. Its own texts are in English, whatever language your Skyrim speaks. While any mod is on, Skyrim gives no achievements and asks about that when you load a save. Answer yes. If it asks about the load order, choose the current one. The saved one would switch the mod off.
 
-A short first visit:
+### Update
 
-1. Read the account book in the branch. It says how many mornings are left until payday.
-2. On the evening before, pick the lock of the gate and empty the strongbox.
-3. After eight in the morning, read the notice at the smithy. The crew has stopped digging.
-4. Come back two days later. The bench is bare and the order book lists swords that the guard still waits for.
+Save, close Skyrim and run the same command again, or build the zip again and let your mod manager replace the old one. Your account, the coin in the boxes and whatever is going on in town go on. That is also true for the first release: people are at work now, and a courier has a letter for you. Keep a save from before the update, and never load a newer save with an older version. The installer refuses a version that would take something out of the saves of the installed one. If you want to go back all the same, remove the mod first.
+
+### Remove
+
+Best remove the mod while an iron sword costs its usual price at Warmaiden's. Ulfberth then has nothing to complain about.
+
+1. Withdraw your coin, leave the bank, walk a few streets away and save. Close Skyrim.
+2. Take the mod out:
+
+   ```powershell
+   python -B -m integration.install --remove
+   ```
+
+3. Load that save. Skyrim says that something is missing. Go on without it and save again.
+
+What the stock game knows stays in your bag. The bank goes, with everything that is still in it, and so does whatever exists only in this mod, such as the letter.
+
+**If a sword was dearer than usual**, up to six weapons of the stock game can stay hidden on the walls inside Warmaiden's. The console brings them back. Open it with the key above Tab and enter these two lines:
+
+```text
+prid 001051D7
+enable
+```
+
+Do the same for `001051DA`, `001051D8`, `001051D9`, `001051DC` and `001051DB`.
+
+### Other mods
+
+None has been tried together with this one yet. Open Cities moves the streets of Whiterun into another world, so our doors would stay behind in a city that nobody enters. Mods that rebuild the gate above the market or the yard of Warmaiden's may cover our things.
+
+The build also writes `build/branch/SIHeavyCoin.zip`. It gives every coin a weight of 0.01, so a full strongbox weighs about 14. Nothing else needs it.
+
+# For developers
+
+**This part gives everything away.**
+
+[branch.py](../branch.py) holds the rules, and [SIBranch.psc](../integration/scripts/SIBranch.psc) repeats them with the same names in the same order. Change both together. [branch_one.py](../branch_one.py) keeps the rules of the first release, because its saves have to go on. [The Skyrim side](../integration/README.md) explains everything else.
+
+```powershell
+python -B branch.py 1370 --days 30
+python -B -m unittest tests.test_branch -q
+```
+
+The first command prints the days after a full robbery. Hour 0 is the midnight before the first payday. The town opens in the state to which it returns every four days. All quantities are test values.
 
 ## A day in town
 
-| Time | What happens |
-| --- | --- |
-| 07:00 | The guard captain pays ahead for late swords if [the smith is stuck](#who-keeps-it-going). |
-| 08:00 | Every fourth day the crew gets 600 in coin for four shifts, out of the strongbox. If the coin is not there, nobody works and the clerk tries again next morning. A paid crew digs 10 iron, or 14 while the smith is short. |
-| 09:00 | The mine draws its profit from the coin above 1,200. If the captain cannot pay for a day's swords, the branch lends him the rest. |
-| 12:00 | The smith buys up to 14 iron. He pays 17 each, or 20 while he holds fewer than 20. |
-| 18:00 | The captain orders five swords at 50. The smith makes up to six from two iron each. Late orders wait, but no more than 20. |
-| 19:00 | The mine banks its takings. |
-| 20:00 | Wages, the smith's profit and the captain's upkeep are spent in town and come back to the captain as taxes. |
-
-The first payroll is due on the morning after the mod starts.
-
-The same coin keeps going round. Whoever takes it out at one point is felt at the next.
+The same coin keeps going round. Whoever takes it out at one point is felt at the next, but late, because everybody has put something aside: the crew its savings, the mine a pile of iron, the smith iron and ten swords.
 
 ```mermaid
 flowchart LR
@@ -66,84 +137,103 @@ flowchart LR
     takings -- every evening --> strongbox[Strongbox]
     strongbox -- 600 every fourth morning --> crew[Miners]
     strongbox -- the mine's profit --> town[Town]
-    crew -- wages spent --> town
+    crew -- a quarter of it each evening --> inn[Inn and food]
+    inn --> town
+    smith -- profit --> town
     town -- taxes --> captain
 ```
 
-## What a robbery does
+| Hour | What happens |
+| ---: | --- |
+| 7 | **Prices.** Each sword that the rack lacks adds 10 percent to the price of a sword, each late order 5, each day on which the smith's iron ran low 10, and missing iron up to 150. Ingots follow the iron alone. A price rises by at most a quarter a day and falls by at most a twentieth. The highest is 600 percent. |
+| 8 | **Wages.** On a payday the crew gets what it has earned, out of Brokk's pocket and the strongbox. The strongbox keeps 500 for its other customers. If it is not all there, nobody gets anything, and the clerk tries again next morning. Once swords are dear enough, the captain adds what is lacking. |
+| | **Work.** If the crew has neither coin nor food for the day, it goes to look for food. Otherwise it digs up to 14 ingots, as long as fewer than 30 lie at the mine. |
+| 9 | **Profit.** While wages are paid, what the strongbox holds above 1,200 is the mine's profit. It repays the captain first, and the rest goes to town. If the captain cannot pay for a day's swords, the bank lends him the rest. |
+| 10 | **Iron.** Ketil carries up to 14 ingots to the smith, who has room for 40. A hungry Hallbera sells her pickaxe to Belethor for 5. |
+| 12 | The smith pays 17 for an ingot, or 20 while he has fewer than 20. The coin lies in the mine's cash box. |
+| 18 | **Swords.** The captain orders five. The smith makes up to six, of two ingots each, first for the guard, then for a rack of ten. Late orders wait, but no more than 20. |
+| 19 | The cash box goes to the bank. |
+| 20 | **Supper.** A paid crew spends a quarter of its coin, two thirds of that at the inn. A crew without wages buys bread for 75. Upkeep, profits and taxes go round. |
 
-The branch can lose **770 coins** without trouble. One more on the night before a payday stops the mine. From the evening of a payday until the third morning after it, 850 are harmless, because more takings are still to come. On payday itself, between 08:00 and 19:00, the box is too low for a robbery to matter.
+- **Who leaves.** On the fourth morning without work, and on every third one after it, a miner goes to Riverwood: Flavian, then Asgrim, then Hallbera. Brokk stays. After a payday one comes back each day.
+- **Who dies.** Each payday brings one new hand in place of a dead miner. If Ketil dies, somebody else carries the iron after three days. Without Brokk nobody can carry the wages, and the crew gets them from the strongbox.
+- **A visitor who does no harm.** On somebody's first visit an old family fetches 250 coins. On the evening before a payday, at least eight days later and only in a quiet town, another one fetches 870. So the town shows once what a shortage is, even if the player does nothing wrong. Whoever carries the wages before every payday softens it to 125 percent. Once after that evening the strongbox holds about a hundred coins too few for the next wages, and whoever adds those as well prevents it.
 
-What was lost comes back slowly, because the mine earns a little more than its wages. After 770 coins the strongbox is full again in 40 days, after 200 in 12.
+## After a full robbery
 
-After all coin is taken on the night before payday:
+One visitor takes all 1,370 coins on the evening before the first payday, and nobody helps. Prices are those in Ulfberth's window with Speech 15. The figures are those of eleven in the morning, the inn's those of the evening. [The tests](../tests/test_branch.py) hold this table and the two below.
 
-| Day, counted from the missed payday | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Crew paid | no | no | no | no | yes | yes | yes | yes |
-| Swords made | 5 | 5 | 0 | 0 | 6 | 6 | 6 | 6 |
-| Iron left | 10 | 0 | 0 | 0 | 2 | 4 | 6 | 8 |
-| Swords overdue | 0 | 0 | 5 | 10 | 9 | 8 | 7 | 6 |
+| Day | Sword | He asks | For sale | Late for the guard | The inn takes | What there is to see |
+| ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 0 | 100% | 78 | 10 | 0 | 62 | Four miners sit in their corner of the Bannered Mare. |
+| 1 | 100% | 78 | 10 | 0 | 0 | Brokk stands at Solveig's counter from eight to eleven and leaves with nothing. The others dig. In the evening the corner of the inn is empty. |
+| 4 | 100% | 78 | 10 | 0 | 0 | The savings are gone. Nobody digs. The three stand before the smithy with crossed arms. |
+| 5 | 125% | 102 | 10 | 0 | 0 | Asgrim hunts on the plain, and Flavian works in the fields. Hallbera's pickaxe is for sale at Belethor's. |
+| 7 | 190% | 155 | 10 | 0 | 0 | Flavian has left. Hallbera begs at the foot of the bank's stairs. In the smithy weapons are missing from the wall. |
+| 10 | 320% | 233 | 5 | 0 | 0 | The smith has no iron, and no trader has a sword. Asgrim has left. |
+| 12 | 405% | 311 | 2 | 7 | 0 | The guards complain about their old blades. |
+| 14 | 475% | 388 | 2 | 17 | 174 | The captain, who needs swords, has added 700 to the wages. Hallbera is back. She and Brokk sit in the inn. |
+| 16 | 507% | 388 | 2 | 20 | 98 | All four dig again. The guard gets the first swords. |
+| 22 | 461% | 388 | 2 | 14 | 142 | |
+| 28 | 343% | 273 | 2 | 8 | 82 | |
+| 34 | 254% | 202 | 2 | 2 | 146 | |
+| 38 | 209% | 155 | 4 | 0 | 146 | The rack fills up again. |
+| 46 | 142% | 118 | 10 | 0 | 146 | |
+| 54 | 100% | 78 | 10 | 0 | 146 | As if nothing had been. |
 
-The town is back to normal about two weeks after the missed payday. A visitor can change that story.
+The Skyforge follows one day later, Belethor and the Drunken Huntsman two. Of other iron goods the merchants have fewer, at the usual price.
 
-- Depositing 600 the same night prevents all of it.
-- Selling the smith 20 iron on the second or third morning means no sword is late. The crew still waits.
-- Delivering swords clears overdue orders at 50 each.
+**No page names a cause that its speaker cannot know.** Each person knows one link of the chain and points at the next: the smith at the porter, the miners at Brokk, Brokk at the bank, Solveig at the coin that is missing. So whoever asks around finds the cause on every day on which a sword is dear.
 
-The mine's cash box is the smaller target. It holds about 170 coins each afternoon. Five robbed afternoons in a row do no harm. After a sixth, the strongbox is too low for the next payday, although nobody touched it.
+**People forget what has done no harm.** What somebody stole from the pit, the smith's crate or the porter is over once a sword has its usual price in the morning, and what he took from the cash box once a payday has gone well without it. Else an old theft would explain a new shortage. The bank never forgets.
 
-**The cause never matters.** A theft and an ordinary withdrawal of the same amount give the same wages, iron and swords on every later day. Only the accounts differ. No rule asks whether a crime happened.
+## Other causes, same rules
 
-## Who keeps it going
+No rule asks what happened. It only finds less in a box or a pocket.
 
-The guard captain needs swords, so he spends his own coin when his suppliers are stuck.
+| What somebody does | Dearest sword | Usual price again on day |
+| --- | ---: | ---: |
+| Takes 300 from the strongbox on the first evening | 100% | |
+| Takes 500 / 700 / 870 / 1,000 / 1,200 | 125 / 160 / 220 / 330 / 387% | 10 / 17 / 26 / 39 / 44 |
+| Takes everything in the evening of day 1 / 2 / 3 / 4 | 220 / 330 / 387 / 507% | 30 / 43 / 48 / 58 |
+| Keeps the wages that he should carry | 190% | 22 |
+| Brings half of them | 125% | 10 |
+| Brings them and empties the strongbox in the same night / in the next / before the next payday | 160 / 220 / 507% | 21 / 30 / 58 |
+| Empties the mine's cash box on 3 / 4 / 6 afternoons | 125 / 160 / 270% | 14 / 21 / 37 |
+| Robs Ketil on his way down once / 3 / 5 times | 130 / 210 / 321% | 9 / 22 / 34 |
+| Empties the crate at the mine once / 4 times | 166 / 308% | 15 / 32 |
+| Empties the smith's crate one evening, iron / everything | 195 / 278% | 18 / 28 |
+| Empties the pockets of the three miners / takes their pickaxes too | 196 / 415% | 23 / 46 |
+| Buys ten swords in one evening | 192% | 18 |
+| Kills Ketil / three miners | 208 / 199% | 22 / 28 |
+| Looks in once and does nothing | 220% | 38 |
+| Is an ordinary depositor and fetches 1,370 | 507% | 54 |
 
-- If the last payroll was late or missing, he hands the crew whatever the strongbox lacks for the next one. The mine repays him from later profits.
-- If the smith cannot afford a day's iron, he pays ahead for late swords.
-- He gives up on orders beyond four days' worth. An emptied crate therefore heals within about four weeks, however long the thefts went on.
+## What help does
 
-The branch helps too. It lends the mine whatever its account lacks for the wages, as long as the coin is there.
+After a full robbery:
 
-The whole town holds 10,200 coins. It recovers by itself unless somebody carries off more than 7,000 of them. A dead town starts again when a visitor deposits 1,000, and 2,500 bring it back to full output.
+| What somebody does | Dearest sword | Usual price again on day |
+| --- | ---: | ---: |
+| Deposits 1,100 before eight on day 1 or 2 | 100% | |
+| Deposits 700 before eight on day 7 / 10 | 190 / 330% | 22 / 39 |
+| Gives Brokk all wages in the evening of day 4 / 8 | 125 / 270% | 10 / 33 |
+| Gives the crew four meals every evening / from day 5 on | 100 / 160% | – / 21 |
+| Gives each of the three 25 septims every afternoon from day 4 on | 337% | 41 |
+| Sells the smith 20 ingots every other day until day 39 | 261 to 317% | 51 to 54 |
+| Gives Hallbera her pickaxe back on day 5 | 502% | 54 |
 
-## What the branch owes you
+Whoever brings the captain every late sword sells him 36 for 5,400 coins.
 
-Your account is a promise, not a box of your own. The branch owns 1,000 itself. If more than that is stolen, the clerk holds back the rest from what he can pay you. Stealing your own deposit back therefore gains no more than that 1,000 at once.
+## What always holds
 
-From then on the mine leaves its profit to the branch until the branch owes no more than it owns. The clerk pays out the rest of your account over time, about 10 coins a day if you keep collecting. A deposit of 600 that saves a payday after a complete robbery costs you nothing, but it takes about three months until the last coin can be drawn.
+- **Coin and iron add up.** The whole town owns 10,200 coins at the start. What a visitor takes or brings is counted separately. Each evening the Jarl's steward replaces up to 25 coins of what visitors have carried off, and never more than that.
+- **The books give way.** The boxes and the pockets of the crew hold real things. They are counted before anything else happens. So a thief, a companion or another mod can move things at any time without creating or losing a coin.
+- **Nothing is final.** Every town came back in 1,200 simulated years with robbers, murderers and traders of all kinds.
+- **Nobody can milk it.** Today's trade changes only tomorrow's price. The window never asks less than 1.05 times the value and never pays more than the value. The smith buys iron from strangers only while wages are late or nobody digs, only while he has fewer than 20 ingots, and for 25 at most.
+- **The bank pays the player last.** It owns 1,000 coins itself. What is stolen beyond that is held back from his account until the mine's profit has made up for it. So stealing one's own deposit gains no more than these 1,000 at once.
+- **What the player has improved stays his.** Nothing of his is taken or changed unless he hands it over.
 
-The smith buys iron from you only while he holds fewer than 20 ingots. He fills up to 20, or to 30 while the miners are on strike. Without that limit an honest trader would push the mine out of business within months.
+## What it leaves out
 
-## Real items and written books
-
-The strongbox, the mine's cash box and the crate hold real items. All other purses, such as the crew's and the captain's, are numbers in the script. Whenever the branch wakes, it first counts all three boxes. The books always give way to the count, so a companion, another mod or a thief can move things at any moment without creating or losing a coin.
-
-Coin that a visitor takes or brings is recorded separately from coin that moves within the town. At any time the visitor's purse plus all the town's purses add up to the same total.
-
-## For developers
-
-- [branch.py](../branch.py) is the reference for the rules. [SIBranch.psc](../integration/scripts/SIBranch.psc) repeats them with the same names in the same order. Change both together.
-- With its `Tag` property set, a branch writes a journal of every outside change and its books at 20:00. [journal.py](../integration/journal.py) repeats that journal in the reference and reports the first difference.
-- A second visitor can arrive while a transfer is under way, because Skyrim may switch scripts at any call to another object. One flag admits one change at a time. It is never held while a menu is open.
-
-```powershell
-python -B branch.py --days 12
-python -B -m unittest tests.test_branch -q
-```
-
-Hour 0 is the night before a payday. `--before` moves the decision to a later hour. All quantities are provisional.
-
-## Not there yet
-
-- The bank is a door in an archway, and its hall is larger than the gate could hold. Visitors look for a building. Later it moves into a real one, Severio Pelagia's house above the market.
-- The bank has no clerk and no guards. The account book does the clerk's work.
-- Its rooms have no walk map, so a companion may not be able to move inside.
-- The mine is only a notice, a cash box and a daily delivery. Nobody carries the iron or the coin through the streets.
-
-## Open choices
-
-- Should coin have weight? The build also writes `SIHeavyCoin.esp`, which nothing else needs. At 0.1 per coin a full strongbox weighs 137, and an ordinary purse of 3,000 weighs 300. Pass another value with `--coin-weight`. See [the weight of money](ROADMAP.md#six-milestones).
-- Should the captain receive outside income? It would let a dead town recover by itself, at the price of coin that comes from nowhere.
-- Should the branch honour an account whose owner has emptied the strongbox? Today it does, at about 10 coins a day, because no rule asks who took the coin. Refusing would also cost a helper, whose deposit saved a payday, part of that deposit.
-- What are the bank and its people called?
+[The roadmap](ROADMAP.md#after-the-second-release) says what comes later and what this release already holds ready for it.

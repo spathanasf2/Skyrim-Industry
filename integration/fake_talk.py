@@ -227,6 +227,7 @@ class Talk:
     def listen(self):
         """Let time pass until the player can choose again or the talk is over, and until every function that it
         started has ended."""
+        self.game.settle()  # What an answer does begins at once, so the next list knows of it
         while self.answer or self.threads:
             if self.answer:
                 self.game.pass_time()

@@ -2,11 +2,15 @@
 
 import io
 from contextlib import redirect_stdout
+import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
+import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from integration import live, session
+from integration import live, session, session_days
 from integration.session import Result
 from integration.test_plugins import Workshop
 from tests.test_integration_branch_plugin import COMPILED, SITE, build, invented
@@ -125,6 +129,74 @@ class LiveTests(unittest.TestCase):
             raise ValueError("not started: Steam is not running")
         with patch.object(live, "files", lambda test: {}), self.assertRaisesRegex(ValueError, "not started"):
             live.play("probe", run, live.files)
+
+
+class StoryTests(unittest.TestCase):
+    """What a test can ask of the runner, and the stories that have a module of their own."""
+
+    def play(self, run, **asked):
+        test = live.Test(None, (), ("SIOne.esp", "SITwo.esp"), "SIOne", "one,done", lambda log: 0, **asked)
+        with patch.dict(live.TESTS, one=test), redirect_stdout(io.StringIO()):
+            return live.play("one", run, lambda test: {})
+
+    def test_a_story_is_found_by_the_name_of_its_module(self):
+        self.assertIs(live.find("days"), session_days.TEST)
+        self.assertIs(live.find("battery"), live.TESTS["battery"])
+
+    def test_a_test_says_where_to_begin_and_how_long_to_wait(self):
+        asked = []
+
+        def run(spec):
+            asked.append(spec)
+            return Result("one", Path("folder"), "finished")
+
+        self.assertEqual(self.play(run, limit=77, start="Somewhere", ini={"Display": {"iSize": 1}}), 0)
+        (spec,) = asked
+        self.assertEqual((spec.total, spec.cell, spec.ini), (77, "Somewhere", {"Display": {"iSize": 1}}))
+        self.assertEqual((spec.plugins, spec.log, spec.sentinel), (("SIOne.esp", "SITwo.esp"), "SIOne", "one,done"))
+
+    def test_something_can_run_beside_the_real_game(self):
+        """It gets the folder of this session's saves, and hears when the game has ended. No rehearsal calls it."""
+        with TemporaryDirectory() as folder:
+            profile, told, ready, ended = Path(folder), [], threading.Event(), threading.Event()
+
+            def during(saves, over):
+                told.append(saves)
+                ready.set()
+                if over.wait(20):
+                    ended.set()
+
+            def run(spec):
+                (profile / "SI_20261225-120000-other").mkdir()
+                (profile / "SI_20261225-120000-one").mkdir()
+                return Result("one", Path("folder"), "finished" if ready.wait(20) else "silence")
+
+            with patch.object(session, "run", run), patch.object(session, "installed", lambda: SimpleNamespace(
+                    profile=profile)):
+                self.assertEqual(self.play(run, during=during), 0)
+                self.assertTrue(ended.wait(20))
+            self.assertEqual(told, [profile / "SI_20261225-120000-one"])
+            self.assertEqual(self.play(lambda spec: Result("one", Path("folder"), "finished"), during=during), 0)
+            self.assertEqual(len(told), 1)
+
+    def test_build_starts_nothing(self):
+        with patch("sys.argv", ["live", "days", "--build"]), redirect_stdout(io.StringIO()) as screen, (
+                patch.object(live, "files", lambda test: {"SIDays.esp": bytes(5)})), patch.object(live, "play") as play:
+            self.assertEqual(live.main(), 0)
+        self.assertEqual(screen.getvalue().split(), ["5", "SIDays.esp"])
+        play.assert_not_called()
+
+    def test_an_earlier_session_can_be_judged_again(self):
+        """That saves a quarter of an hour of the game when only the judge was wrong."""
+        with TemporaryDirectory() as folder:
+            for text, code in ((BOTH, 0), (BOTH.replace("robbed,0,deposit,200", "robbed,0,deposit,201"), 1)):
+                (Path(folder) / "result.json").write_text(json.dumps({"lines": lines(text)}), encoding="utf-8")
+                with patch("sys.argv", ["live", "battery", "--judge", folder]), patch.object(live, "play") as play, (
+                        patch("integration.test_plugins.BRANCHES", BRANCHES)), redirect_stdout(io.StringIO()) as screen:
+                    self.assertEqual(live.main(), code, screen.getvalue())
+                play.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "is not the folder of a session"):
+                live.judge_again("battery", Path(folder) / "nowhere")
 
 
 if __name__ == "__main__":

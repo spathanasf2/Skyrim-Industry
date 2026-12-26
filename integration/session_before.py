@@ -29,7 +29,7 @@ from integration.test_plugins import CLOCK, KINDS, Workshop
 
 RELEASE = "town-2"  # The folder with the package of the second release
 GAMES = "robbed", "carried", "fought"
-NAME = "SIBefore.esp"
+NAME, SPARE = "SIBefore.esp", "SISpare.esp"
 STAFF = "Solveig", "Sigga", "Skarde", "Brokk", "Ketil"
 # Numbers in the second release
 OURS = {"Branch": 0x800, "Journal": 0x860, "Law": 0xD00}
@@ -58,7 +58,11 @@ def files(scripts):
         **{name: shop.stock(number) for name, (number, _) in STOCK.items()},
         "Staff": [shop.ours(PEOPLE[name]) for name in STAFF], "Away": away}))
     scripts = {**rehearse.packed(old), **scripts}
-    return {**old, **shop.finish(scripts, kinds={**KINDS, **dict(STOCK.values())}, master=esp.load(old[mod.NAME]))}
+    # A save with as many plugins as the game has now, but other ones, makes Skyrim ask for the right order, and nobody
+    # answers. With one more it only misses something, and session.py keeps it quiet about that.
+    spare = esp.Plugin(SPARE, (mod.MASTER,), "Skyrim Industry", "Holds nothing. Not part of the mod.")
+    own = shop.finish(scripts, kinds={**KINDS, **dict(STOCK.values())}, master=esp.load(old[mod.NAME]))
+    return {**old, **spare.files(), **own}
 
 
 # --- What the other sessions take from it
@@ -174,5 +178,5 @@ def prepare(made):
     ruin.disabled = ruin.follows.disabled
 
 
-TEST = live.Test(files, ("SIBefore", "SIPaydayTest", "SIAlone"), (mod.NAME, NAME), "SkyrimIndustry", "before,done",
-                 judge, 420, simulated=dict(clamp=True, classes=fake_people.CLASSES), prepare=prepare)
+TEST = live.Test(files, ("SIBefore", "SIPaydayTest", "SIAlone"), (mod.NAME, SPARE, NAME), "SkyrimIndustry",
+                 "before,done", judge, 420, simulated=dict(clamp=True, classes=fake_people.CLASSES), prepare=prepare)

@@ -1,92 +1,95 @@
-"""A game that was saved in the bank behind the arch goes on, and the bank is in its house.
+"""A day and a night in the bank's house, in a new game and with nobody at the keyboard.
 
-    python -B -m integration.live house       about four minutes
-    python -B -m integration.rehearse house   the same with a save that the simulated game makes
+    python -B -m integration.live house         about nine minutes
+    python -B -m integration.rehearse house     the same in the simulated game
 
-It needs a save of the second release that was made inside the old rooms, after the third day. saved() looks for one
-beside the package of that release and then among the sessions "takeover" that were played with it. SIMovedIn begins in
-a new game and lets it save. That save is replaced, the player dies, and Skyrim loads the old game with the new files.
-There he visits the house by day and at night and after the battle for the city, and the game saves once more.
+Everybody follows his own day, and SIHouseTest only watches. At six Ketil comes from the smithy to the counter, at seven
+Sigga leaves for the inn, and Skarde goes his round. At midnight Solveig walks to her bed, and Severio sleeps on his
+farm. Somebody empties the strongbox. Two days later Brokk waits before the closed door, and at eight he, Sigga and
+Solveig come to work. The rest is the house itself: doors and locks, compass, signs, light, and what a thief can reach
+through the bars.
 
-tour, heist and errand show the same house in a new game.
+No script knows what the crosshair holds. crosshair.py reads it from the pictures.
+
+What is not asked here: tour shows every object, heist the law, days the whole story of a robbery, moved and siege the
+games that began with an earlier release.
 """
 
+from itertools import groupby
 from math import dist
 
-from integration import assembly, branch_plugin, esp, house, journal, live, rehearse, releases, session, takeover
-from integration.branch_plugin import IDS, MASTER, NAME
-from integration.build_counter import installed_game
-from integration.session_takeover import instead, swap
-from integration.test_plugins import CLOCK, KINDS, Workshop
+from integration import assembly, crosshair, esp, fake_people, journal, live, session_days, session_heist
+from integration.branch_plugin import NAME, SCRIPTS
+from integration.test_plugins import CLOCK, KINDS
+from integration.vm import native
 
 
-RELEASE = "town-2"  # The folder with the package of the second release
-STREET_DOOR, AWAY = 0x01A6F6, 0x08AFC4  # The second is a mark in Riverwood's inn
-BATTLE_ON, BATTLE_OFF = 0x0FC90B, 0x0FC90C
-GOLD = 0x00000F
-SLACK = 40  # Units. The player settles on the floor
+PLUGIN = "SIHouseTest.esp"
+PEOPLE = "Solveig", "Sigga", "Brokk", "Ketil", "Skarde"  # In the order of the script
+# What the script needs, by its name in the mod or by its number in the stock game
+OURS = {"Branch": "SIBranchQuest", "Mover": "SIHouseQuest", "Owners": "SIBankers", "MapMark": "BankPlace",
+        "HisBed": "FarmBed", "StreetDoor": session_days.STREET_DOOR}
+STOCK = {"Post": (0x01DB52, b"REFR"), "Gold": (0x00000F, b"MISC"), "GameHour": (CLOCK["GameHour"], b"GLOB"),
+         "TimeScale": (CLOCK["TimeScale"], b"GLOB")}
 PLAN = assembly.plan("house.json")
-ROWS = {row["name"]: row for row in (*PLAN["inside"], *PLAN["street"])}
-BED, BEDROOM = (-573, 285), 200  # Beside Solveig's bed, and how far from it her room reaches
-PICTURES = {
-    "before the house": "two lanterns, banners, a sign in the gable, the opening hours right of the door",
-    "the counter": "Solveig behind the open account book",
-    "the strongbox behind the bars": "it looks towards the gate, and the gate is shut",
-    "the clerk at night": "she lies in her bed, or stands beside it because she has noticed him",
-    "the house after the battle": "it stands, with its door, and there is no rubble"}
+ROWS = {row["name"]: row for row in (*PLAN["inside"], *PLAN["farm"], *assembly.plan("people.json")["markers"])}
+AT_THE_DOOR, HALL = (23470, -7392, -3262, 20), (8, 60, 60, 300)
+# In first person the eyes are this high above the feet, measured in live pictures. The strongbox reaches from 131 to
+# 153, and the gate has a bar across at 143. So somebody of this size looks over that bar right at the box
+EYES, SIZE, BOX = 120.5, 0.66, (144, 152)
+GATE, CLOSE, CAGE, OPENED = (f"crosshair {where}" for where in (
+    "on the gate", "between the bars of the gate", "between the bars of the cage", "on the strongbox"))
+# Where the player stands and which way he looks, in the order of the story, and what has to be seen from there
+STOPS = {
+    "the house from the road": ((21900, -7584, -3550, 68), "gable, banners, and a sign beside the street"),
+    "the house from the market": ((25097, -7875, -3387, 305), "a sign on a post, with a lantern"),
+    "the door by day": (AT_THE_DOOR, "the sign in the gable, two lanterns, the opening hours right of the door"),
+    "inside from the door": ((-186, -354, 66, 0), "both counters, the cage behind them, a notice on the right"),
+    "the counter": ((-300, 60, 60, 350), "Solveig behind the open account book"),
+    "the strongroom": ((-120, 262, 69, 345), "the strongbox behind bars, turned to the gate"),
+    "the office": ((110, 470, 69, 140), "a room for somebody who is not there yet"),
+    GATE: ((-194, 415, 69, 0), ""), CLOSE: ((-192, 415, 69, 0), ""), CAGE: ((-294, 420, 69, 35), ""),
+    OPENED: ((-196, 472, 68, 3), "the strongbox under the crosshair, and red words"),
+    "the hall in the evening": (HALL, "Skarde on his round, Sigga on her bench"),
+    "Severio's bed at the farm": ((-60, 0, 68, 90), "he lies in it, or stands beside it"),
+    "the door at night": (AT_THE_DOOR, "sign, door and steps can be seen in the light of the lanterns"),
+    "the hall at night": (HALL, "nobody but Skarde and Solveig"),
+    "Solveig in her bed": ((-500, 470, 69, 205), "a candle burns beside her"),
+    "the door before eight": (AT_THE_DOOR, "Brokk waits there"),
+    "the hall in the morning": (HALL, "nobody at the counter yet")}
+ALSO = {"Ketil at the counter": "he stands before Solveig, and Skarde is on his round",
+        "everybody at work": "Brokk before the counter, Solveig behind it, Sigga on her bench"}
+SLACK = 40  # Units. The player settles on the floor
+DARK = 25  # The light at the door of the first bank was 30, and nobody could complain about that
+AT = {"VisitorSpot": 170, "BenchSpot": 200, "ClerkSpot": 200, "BedSpot": 150, "BankDoorMark": 320}  # How near is there
+COUNTER = ROWS["CounterW1"]["at"][1]  # Whoever is north of it stands behind the counters
 
 
 def files(scripts):
-    """The finished mod, and the plugin that visits the house."""
-    if not (saved() or releases.packages().get(RELEASE)):
-        raise ValueError(f"neither the second release nor a save of it is kept in .local/releases/{RELEASE}")
-    mod = assembly.build(installed_game() / "Data", scripts, pictures=True)
-    return {**mod, **watcher(scripts, mod)}
+    """The finished mod, and the plugin that watches its people."""
+    mod, contents, shop, form = session_days.beside(
+        PLUGIN, "Watches the people of the bank. Not part of the mod.", scripts)
+    room, away = shop.room("SIHouseTestRoom", 2)
+    loot = shop.put(room, shop.crate("SIHouseTestBox"), (128, 128, 0))
+    columns = zip(*(at for at, _ in STOPS.values()))
+    shop.quest("SIHouseTestQuest", esp.Script("SIHouseTest", {
+        **{name: form(what) for name, what in OURS.items()},
+        **{name: form(number) for name, (number, _) in STOCK.items()}, "Away": away, "Loot": loot,
+        "People": list(map(form, PEOPLE)), "Titles": list(STOPS),
+        **{name: list(map(float, column)) for name, column in zip(("Xs", "Ys", "Zs", "Headings"), columns)}}))
+    return {**mod, **shop.finish(scripts, kinds={**KINDS, **dict(STOCK.values())}, master=contents)}
 
 
-def watcher(scripts, mod):
-    shop = Workshop("SIMovedIn.esp", "Watches the bank move. Not part of it.", (MASTER, NAME))
-    shop.quest("SIMovedInQuest", esp.Script("SIMovedIn", dict(
-        Branch=shop.ours(IDS["SIBranchQuest"]), Mover=shop.ours(house.IDS["SIHouseQuest"]),
-        StreetDoor=shop.stock(STREET_DOOR), Away=shop.stock(AWAY), BattleOn=shop.stock(BATTLE_ON),
-        BattleOff=shop.stock(BATTLE_OFF), Gold=shop.stock(GOLD), GameHour=shop.stock(CLOCK["GameHour"]),
-        DaysPassed=shop.stock(CLOCK["GameDaysPassed"]), TimeScale=shop.stock(CLOCK["TimeScale"]))))
-    return shop.finish(scripts, kinds={**KINDS, **dict.fromkeys((AWAY, BATTLE_ON, BATTLE_OFF), b"REFR")},
-                       master=esp.load(mod[NAME]))
+def sees(folder):
+    """What the crosshair held on the pictures with that title."""
+    for path in sorted(folder.glob("*crosshair*.png")):
+        try:
+            yield f"house,crosshair,{path.stem.split('-', 1)[1].replace('-', ' ')},{crosshair.held(path)}"
+        except ValueError as error:
+            print(error)
 
 
-def saved():
-    """A save that was made in the rooms behind the arch, or None. One beside the package comes first."""
-    package = releases.packages().get(RELEASE)
-    kept = sorted(package.parent.glob("saves/*_SIWhiterunBranch_*.ess")) if package else []
-    played = sorted(session.PRIVATE.glob("*-takeover/saves/*_SIWhiterunBranch_*.ess"))
-    return (kept or played or [None])[-1]
-
-
-def during(saves, over):
-    old = saved()
-    if not old:
-        print("No save of the second release was made inside the old bank, so this can show nothing")
-        return
-    swap(saves, over, old.read_bytes())
-
-
-def simulated():
-    """Such a save for the simulated game: four days after a robbery somebody stands in the old vault."""
-    data = installed_game() / "Data"
-    old = takeover.world_of(*takeover.release(releases.packages()[RELEASE].parent, heavy=False),
-                            skyrim=data / "Skyrim.esm", clamp=True)
-    game, vault = old.game, old.forms[NAME.lower(), 0x908]
-    game.settle()
-    game.rob(vault)
-    game.wait(4 * 24)
-    game.player.arrive(game, vault.cell, (250.0, -40.0, 64.0))
-    game.settle()
-    scripts = rehearse.compiled(TEST.scripts)
-    mod = assembly.build(data, scripts)
-    new = rehearse.world({**mod, **watcher(scripts, mod)}, scripts, data / "Skyrim.esm", clamp=True)
-    return takeover.take_over(old, game.save(), new)
-
+# --- What has come of it
 
 def met(log):
     """Yields (what was checked, whether it held, detail). None in place of an answer asks somebody to look."""
@@ -95,50 +98,147 @@ def met(log):
     def numbers(name, title=None):
         """The figures of the first such line, or of the first one with that title."""
         for row in found.get(name, []):
-            if title is None or row[0] == title:
+            if title is None or row[0] == title.lower():
                 return [float(value) for value in row[title is not None:]]
         return [-1.0] * 9
 
     def words(values):
         return " ".join(f"{value:g}" for value in values)
 
-    begun = [float(days) for days, in found.get("begin", [])]
-    yield "The old save was loaded", len(begun) == 2 and begun[1] >= 3, words(begun)
-    repairs, done, seconds = numbers("moved")[:3]
-    yield ("The bank has moved, and the player was in its old rooms", done == 1 and int(repairs) & 3 == 3,
-           f"{repairs:g} after {seconds:g} seconds")
-    room, *at = numbers("where")[:4]
-    yield ("He stands in the street before the house",
-           room == 0 and dist(at[:2], ROWS["BankMark"]["at"][:2]) < SLACK, words(at))
-    things = [[row[0], *map(float, row[1:])] for row in found.get("thing", [])]
-    far = [row for row in things if row[3] > 1]
-    yield "Strongbox, book and marks are in their new places", len(things) >= 28 and not far, str(far[:3] or "")
-    wrong = [row for row in things if row[2] == 1 and row[0] != "outside" and row[4] > 2]
-    yield "And once somebody has come in they look the right way", bool(things) and not wrong, str(wrong[:3] or "")
-    for title in ("day", "battle", "again"):
-        room, *at = numbers("inside", title)[:4]
-        held = room == 1 and (title == "again" or dist(at, ROWS["HouseDoor"]["arrive"][0]) < SLACK)
-        yield f"{title}: the street door leads into the house, onto the landing of the steps", held, words(at)
-        paid, drawn, books, box = numbers("business", title)[:4]
-        yield (f"{title}: a hundred septims go in, and books and strongbox agree",  # A robbed bank may pay out less
-               paid == 100 and 0 <= drawn <= 100 and books == box > 0, words((paid, drawn, books, box)))
-        yield f"{title}: the strongroom is locked", numbers("gate", title)[:2] == [1, 3], ""
-    yield "Solveig, Sigga and Skarde are at work in the house", numbers("staff")[:4] == [3, 1, 1, 1], ""
-    asleep, *spot = numbers("sleeps")[:4]
-    yield ("At night Solveig sleeps in her room, or gets up because somebody is there",
-           asleep >= 2 and dist(spot[:2], BED) < BEDROOM, f"state {asleep:g} at {words(spot)}")
-    yield ("After the battle the house stands with its door, and there is no ruin",
-           numbers("battle")[:5] == [1, 0, 0, 1, 0], words(numbers("battle")[:5]))
-    yield "Severio's body is not in the bank", numbers("body")[:2] == [0, 1], words(numbers("body")[:2])
-    yield "The next save was loaded too", found.get("again") == [["1"]], ""
-    yield "The session reached its end", bool(found.get("done")) and "not_replaced" not in found, ""
-    for title, wanted in PICTURES.items():
-        yield f"LOOK at {title}: {wanted}", None, ""
+    yield from session_days.town_books(log)
+    repairs, done = numbers("mover")[:2]
+    yield "The bank is in its house from the start", done == 1 and repairs in (0, 32), f"{repairs:g}"
+    yield "The house stands, without a ruin and without a sheet in the arch", numbers("stands") == [0, 1, 1, 1], ""
+    yield "Nobody knows the bank before he comes near", numbers("compass", "before") == [0, 0], ""
+    yield "Then it is on the map, and one can travel to it", numbers("compass", "after") == [1, 1], ""
+    for title, shut, times in (("day", 0, (10.9, 11.2)), ("night", 1, (23.8, 24)), ("before eight", 1, (7.74, 7.9)),
+                               ("opening time", 0, (7.88, 8.02))):
+        hour, *locks = numbers("door", title)[:3]
+        yield (f"{title}: the street door is {'locked' if shut else 'open'} from both sides",
+               locks == [shut] * 2 and times[0] <= hour <= times[1], f"{words(locks)} at {hour:.2f}")
+    yield "How strong the lock of the door is, outside and inside", None, words(numbers("door", "night")[3:5])
+    for way, inside, there in (("in", 1, ROWS["HouseDoor"]), ("out", 0, PLAN["street door"]),
+                               ("in the morning", 1, ROWS["HouseDoor"])):
+        room, x, y, z, tries, trespasses = numbers("use", way)[:6]
+        yield (f"The door leads {way}, to the right place, and he is welcome",
+               (room, trespasses) == (inside, 0) and dist((x, y, z), there["arrive"][0]) < SLACK,
+               f"{words((x, y, z))} after {tries:g} tries")
+    stood = {row[0]: list(map(float, row[1:])) for row in found.get("stop", [])}
+    lost = [f"{title}: {words(stood.get(title.lower(), []))}" for title, (at, _) in STOPS.items()
+            if title.lower() not in stood or dist(stood[title.lower()][:2], at[:2]) > SLACK]
+    yield f"The player can stand at all {len(STOPS)} places", not lost, "; ".join(lost)
+    light = {title: stood.get(title.lower(), [0] * 4)[3] for title in STOPS}
+    customers = "inside from the door", "the counter"
+    yield ("Where customers go it is not dark", all(light[title] >= DARK for title in customers),
+           ", ".join(f"{title} {light[title]:.0f}" for title in customers))
+    yield "Light elsewhere", None, ", ".join(f"{title} {light[title]:.0f}" for title in (
+        "the strongroom", "the office", "Solveig in her bed", "the door at night"))
+    paid, drawn, account, books, box = numbers("business")[:5]
+    yield ("300 go in, 100 come back, and books and strongbox agree", (paid, drawn, account) == (300, 100, 200)
+           and books == box > 0, words((paid, drawn, account, books, box)))
+    yield "The strongroom is locked for adepts", numbers("gate", "at first")[:3] == [1, 3, 50], ""
+    yield "Unlocked, it opens", numbers("gate", "left open")[0] == 0 and numbers("gate", "left open")[1] in (1, 2), ""
+    yield "Left open, it shuts and locks itself after the visitor", numbers("gate", "later")[:2] == [1, 3], ""
+    yield from bars({row[0]: row[1] for row in found.get("crosshair", [])})
+    yield from ways(found.get("walk", []))
+    state, beside, *spot = numbers("sleeps")[:4]
+    yield ("Solveig, once somebody stands beside her bed", None,
+           "sleeps on" if beside == 3 else f"gets up, her state is {beside:g}")
+    before, now, home, *spot = numbers("owner")[:9]
+    far = dist(spot[:2], spot[3:5])
+    yield ("Severio is at home on his farm at half past eleven at night, in his bed or beside it",
+           home == 1 and (max(before, now) >= 2 or far < 250),
+           f"his state is {before:g} while nobody is there and then {now:g}, {far:.0f} from the bed")
+    yield "The session reached its end", found.get("done") == [["2"]], ""
+    for title, shows in {**{title: shows for title, (_, shows) in STOPS.items() if shows}, **ALSO}.items():
+        yield f"LOOK at {title}: {shows}", None, ""
+
+
+def bars(held):
+    """The claims about what a thief can reach. Without pictures they stay open, as in every rehearsal."""
+    if not held:
+        yield "What the crosshair holds", None, "only the pictures of the running game show it"
+        return
+    yield "The crosshair holds the locked gate", held.get(GATE) == "white", held.get(GATE)
+    works = held.get(OPENED) == "red"  # Then somebody small really looks at the box
+    yield ("Once the gate is open, it holds the strongbox", works or None,
+           f"{held.get(OPENED)}{'' if works else '. So a person has to try what can be reached through the bars'}")
+    for title in (CLOSE, CAGE):
+        yield f"Nobody reaches the strongbox {title[10:]}", held.get(title) != "red" if works else None, held.get(title)
+
+
+def ways(rows):
+    """The claims about the ways that people went. Each row has a title, the hour, whether Solveig sleeps, and for each
+    of PEOPLE whether he is in the house, and where."""
+    seen = [(row[0], *map(float, row[1:])) for row in rows]
+
+    def way(title, who):
+        at = 3 + 3 * PEOPLE.index(who)
+        return [(row[1], row[at], row[at + 1:at + 3]) for row in seen if row[0] == title]
+
+    def there(step, mark, inside=1):
+        return (step[1] == inside and dist(step[2], ROWS[mark]["at"][:2]) < AT[mark]
+                and (mark == "BedSpot") == (step[2][0] < session_heist.BEDROOM))
+
+    def goes(claim, title, who, start, goal, inside=1):
+        """Begins at one mark, or else anywhere inside or outside of the house, and is at the other one later."""
+        steps = way(title, who)
+        begins = bool(steps) and (there(steps[0], start, inside) if start else steps[0][1] == inside)
+        after = next((step[0] for step in steps if there(step, goal)), None)
+        last = f"at {after:.2f}" if after else f"at the end he is {'in' if steps and steps[-1][1] else 'out'}side" + (
+            f" at {steps[-1][2][0]:.0f} {steps[-1][2][1]:.0f}" if steps else "")
+        return claim, begins and after is not None, last + ("" if begins else ", and he did not begin where he should")
+
+    yield goes("At six Ketil comes from the smithy to the counter", "evening", "Ketil", None, "VisitorSpot",
+               inside=0)
+    steps = way("evening", "Sigga")
+    left = next((hour for hour, inside, _ in steps if not inside), None)
+    yield ("At seven Sigga gets up from her bench and leaves", bool(steps) and there(steps[0], "BenchSpot")
+           and not steps[-1][1] and left > 18.98, f"at {left:.2f}" if left else "she stays")
+    steps = way("evening", "Solveig")
+    yield ("Solveig stays behind the counter", bool(steps) and all(
+        inside and at[1] > COUNTER for _, inside, at in steps), f"{len(steps)} looks")
+    stops = [next((i for i, mark in enumerate(session_heist.STOPS) if dist(at, ROWS[mark]["at"][:2]) < 100), None)
+             for _, _, at in way("evening", "Skarde")]
+    stops = [stop for stop, _ in groupby(stop for stop in stops if stop is not None)]
+    follows = dict(zip(range(len(session_heist.STOPS)), (1, 2, 0)))
+    yield ("Skarde goes from the gate to the counter, from there to the street door, and so on",
+           set(stops) == set(follows) and all(b == follows[a] for a, b in zip(stops, stops[1:])), f"{stops}")
+    yield goes("At midnight Solveig walks to her bed", "night", "Solveig", None, "BedSpot")
+    asleep = [row[1] for row in seen if row[0] == "night" and row[2] >= 3]  # 4 is somebody who wakes up
+    yield "And there she sleeps", bool(asleep), f"at {asleep[0]:.2f}" if asleep else "she never slept"
+    yield goes("Brokk waits before the closed door, and at eight he comes to the counter", "morning", "Brokk",
+               "BankDoorMark", "VisitorSpot", inside=0)
+    yield goes("Sigga comes from the inn to her bench", "morning", "Sigga", None, "BenchSpot", inside=0)
+    yield goes("Solveig gets up and walks to the counter", "morning", "Solveig", "BedSpot", "ClerkSpot")
 
 
 def judge(log):
     return journal.report(met(log))
 
 
-TEST = live.Test(files, ("SIMovedIn", "SIAlone", *branch_plugin.SCRIPTS), (NAME, "SIMovedIn.esp"), "SIMovedIn",
-                 "house,done", judge, during=during, simulated=dict(clamp=True, classes=instead(simulated)))
+# --- What the simulated game needs for this
+
+class Visitor(fake_people.Actor):
+    """The player."""
+
+    scale = 1.0
+
+    @native
+    def GetLightLevel(self, game) -> "Float":
+        """Nobody here knows where it is dark."""
+        return 50.0
+
+    @native
+    def SetScale(self, game, scale: "Float"):
+        self.scale = scale
+
+
+def prepare(made):
+    """Skarde's round, as in session_heist.py. His own package knows only the first stop here."""
+    made.game.player.__class__ = Visitor
+    made.game.living.append(session_heist.Round(made.game, made.game.names["stock 0267EA"]))
+
+
+TEST = live.Test(files, ("SIHouseTest", "SIPaydayTest", "SIAlone", *SCRIPTS), (NAME, PLUGIN), "SkyrimIndustry",
+                 "house,done", judge, 900, simulated=dict(clamp=True), prepare=prepare, sees=sees)

@@ -1,96 +1,119 @@
-"""The live session "house": its judge, its save, and the visit in the simulated game."""
+"""A day and a night in the bank's house, with the simulated game in place of Skyrim."""
 
-from contextlib import redirect_stdout
-from io import StringIO
-from pathlib import Path
-import tempfile
-import threading
+from fractions import Fraction
 import unittest
 from unittest.mock import patch
 
-from integration import live, releases, session, session_house
-from integration.session_house import RELEASE, TEST, met
+from integration import esp, live, session_house
+from integration.session_heist import Round
+from integration.session_house import PEOPLE, STOPS, met
 from tests.test_integration_compile import creation_kit
-from tests.whole_mod import altered, other_words, play, without
+from tests.test_integration_session_heist import loses
+from tests.whole_mod import altered, floor, other_words, play, without
 
 
-class SaveTests(unittest.TestCase):
-    def test_a_save_beside_the_package_comes_before_those_of_a_session(self):
-        with tempfile.TemporaryDirectory() as folder:
-            kept, private = Path(folder) / "releases" / RELEASE, Path(folder) / "sessions"
-            other = private / "20261226-083129-takeover" / "saves"
-            (kept / "saves").mkdir(parents=True)
-            other.mkdir(parents=True)
-            (kept / "SkyrimIndustry.zip").write_bytes(b"")
-            with patch.multiple(releases, KEPT=kept.parent, WAITING=Path(folder) / "none"), patch.object(
-                    session, "PRIVATE", private):
-                self.assertIsNone(session_house.saved())
-                with redirect_stdout(StringIO()) as told:
-                    session_house.during(Path(folder), threading.Event())  # Says so, and does not wait for ever
-                self.assertIn("can show nothing", told.getvalue())
-                (other / "Save1_x_WhiterunWorld_000003.ess").write_bytes(b"elsewhere")
-                (other / "Autosave1_x_SIWhiterunBranch_000003.ess").write_bytes(b"played")
-                self.assertEqual(session_house.saved().read_bytes(), b"played")
-                (kept / "saves" / "Save2_x_SIWhiterunBranch_000001.ess").write_bytes(b"kept")
-                self.assertEqual(session_house.saved().read_bytes(), b"kept")
+def wider(data):
+    """The place of a package reaches further."""
+    return data[:8] + esp.numbers("I", 170)
 
 
-@unittest.skipUnless(creation_kit() and RELEASE in releases.packages(),
-                     "needs the Creation Kit and the package of the second release")
-class RehearsalTests(unittest.TestCase):
+@unittest.skipUnless(creation_kit(), "needs the installed game and the Creation Kit")
+class HouseTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.failed, cls.log, cls.game = play("house")
 
-    def test_the_visit_in_the_simulated_game(self):
+    def test_every_claim_holds_whatever_the_scripts_have_to_wait_for(self):
         self.assertEqual(self.failed, [])
-        self.assertEqual(self.log.count("|picture|"), len(session_house.PICTURES))
+        self.assertEqual(self.log.count("|picture|"), len(STOPS) + len(session_house.ALSO))
         self.assertIn("house", live.STORIES)
+        for options in (dict(frame=Fraction(16, 1000)), dict(pace=Fraction(1, 60), seed=1)):
+            with self.subTest(**options):
+                self.assertEqual(play("house", **options)[0], [])
 
-    def test_a_broken_move_is_noticed(self):
-        for title, change, complaint in (
-                ("the ruin follows the battle",
-                 altered(0x0FC8A8, b"XESP", lambda data: bytes.fromhex("0bc90f0000000000")),
-                 "After the battle the house stands"),
-                ("the gate stays open", without(0x1627, b"XLOC"), "day: the strongroom is locked"),
-                ("the door leads onto the steps", altered(
-                    0x01A6F6, b"XTEL", lambda data: data[:8] + b"\0\0\x7f\xc3" + data[12:]), "day: the street door")):
+    def test_a_broken_house_is_noticed(self):
+        for title, change, complaints in (
+                ("Solveig's place at the counter reaches to her bed", altered("SIPackCounter", b"PLDT", wider),
+                 ["Solveig gets up"]),
+                ("she never goes to bed", loses("SIClerk", "SIPackSleep"),
+                 ["At midnight Solveig", "And there she sleeps", "Solveig gets up"]),
+                ("Sigga has no bench", loses("SISigga", "SIPackBench"), ["At seven Sigga", "Sigga comes"]),
+                ("Ketil forgets the coin", loses("SIKetil", "SIPackCoin"), ["At six Ketil"]),
+                ("Brokk does not ask", loses("SIBrokk", "SIPackAsk"), ["Brokk waits"]),
+                ("the gate stays open", without(0x1627, b"VMAD"), ["Left open, it shuts"]),
+                ("anybody can pick the gate", altered(0x1627, b"XLOC", lambda data: b"\1" + data[1:]),
+                 ["The strongroom is locked for adepts"]),
+                ("the compass does not know the bank", without(0xF56, b"XMRK", b"XRDS", b"FNAM", b"TNAM"),
+                 ["Then it is on the map"])):
             with self.subTest(title):
                 failed, *_ = play("house", change)
-                self.assertTrue(any(claim.startswith(complaint) for claim in failed), failed)
+                self.assertEqual([claim[:len(complaint)] for claim, complaint in zip(failed, complaints)], complaints)
+                self.assertEqual(len(failed), len(complaints), failed)
+
+    def test_a_door_that_leads_onto_the_steps_is_noticed(self):
+        """The first arrival in the running game was 55 units further, because he slid down there."""
+        change = altered(0x01A6F6, b"XTEL", lambda data: data[:8] + esp.numbers("2f", -303, 60) + data[16:])
+        self.assertEqual({claim[:14] for claim in play("house", change)[0]}, {"The door leads"})
+
+    def test_a_guard_who_only_stands_is_noticed(self):
+        with patch.object(Round, "WAITS", (10_000,) * 3):
+            failed, *_ = play("house")
+        self.assertEqual([claim[:11] for claim in failed], ["Skarde goes"])
 
     def test_every_claim_can_fail(self):
-        log = self.log.lower()  # Skyrim keeps one spelling for each word
-        thing = next(line for line in log.splitlines() if line.startswith("house,thing,day,0,1,"))
-        away, turned = thing.split(","), thing.split(",")
-        away[5], turned[6] = "300.0", "90.0"
+        walks = [line for line in self.log.lower().splitlines() if line.startswith("house,walk,")]
+        evening, morning = (next(line for line in walks if f",{title}," in line) for title in ("evening", "morning"))
+
+        def elsewhere(line, who, *place):
+            row = line.split(",")
+            at = 5 + 3 * PEOPLE.index(who)
+            return ",".join((*row[:at], *place, *row[at + 3:]))
+
         for old, new, complaint in (
-                ("house,begin,4.", "house,begin,0.", "The old save was loaded"),
-                ("house,moved,35,", "house,moved,33,", "The bank has moved"),
-                ("house,where,0,", "house,where,2,", "He stands in the street"),
-                (thing, ",".join(away), "Strongbox, book and marks"),
-                (thing, ",".join(turned), "And once somebody has come in"),
-                ("house,inside,battle,1,", "house,inside,battle,0,", "battle: the street door"),
-                ("house,business,again,100,", "house,business,again,-1,", "again: a hundred septims"),
-                ("house,gate,day,1,", "house,gate,day,0,", "day: the strongroom is locked"),
-                ("house,staff,3,1,1,1", "house,staff,3,1,0,1", "Solveig, Sigga and Skarde"),
-                ("house,sleeps,3,-503", "house,sleeps,3,-338", "At night Solveig sleeps"),
-                ("house,sleeps,3", "house,sleeps,0", "At night Solveig sleeps"),
-                ("house,battle,1,0,0,1,0", "house,battle,1,0,1,0,1", "After the battle the house stands"),
-                ("house,body,0,1", "house,body,1,0", "Severio's body"),
-                ("house,again,1", "house,again,0", "The next save was loaded"),
-                ("house,done,1", "", "The session reached its end")):
-            with self.subTest(complaint, new=new):
-                failed = [claim for claim, held, _ in met(other_words(log, old, new)) if held is False]
+                ("house,mover,32,1", "house,mover,33,1", "The bank is in its house"),
+                ("house,stands,0,1,1", "house,stands,0,1,0", "The house stands"),
+                ("house,compass,before,0", "house,compass,before,1", "Nobody knows the bank"),
+                ("house,compass,after,1,1", "house,compass,after,1,0", "Then it is on the map"),
+                ("house,door,day,11.004861,0,0", "house,door,day,11.004861,0,1", "day: the street door"),
+                ("house,door,opening time,7.8", "house,door,opening time,8.8", "opening time: the street door"),
+                ("house,use,in,1", "house,use,in,0", "The door leads in, "),
+                ("house,use,out,0,23549", "house,use,out,0,24549", "The door leads out"),
+                ("house,stop,the office,110", "house,stop,the office,-110", "The player can stand"),
+                ("house,stop,the counter,-300.000000,60.000000,60.000000,50",
+                 "house,stop,the counter,-300.000000,60.000000,60.000000,15", "Where customers go"),
+                ("house,business,300,100,200,", "house,business,300,100,200,1", "300 go in"),
+                ("house,gate,at first,1,3,50", "house,gate,at first,1,3,25", "The strongroom"),
+                ("house,gate,left open,0,1", "house,gate,left open,0,3", "Unlocked, it opens"),
+                ("house,gate,later,1", "house,gate,later,0", "Left open"),
+                (evening, elsewhere(evening, "Ketil", "1", "-338.0", "140.0"), "At six Ketil"),
+                (evening, elsewhere(evening, "Solveig", "1", "-338.0", "140.0"), "Solveig stays"),
+                (evening, elsewhere(evening, "Sigga", "0", "-312.0", "-66.0"), "At seven Sigga"),
+                (morning, elsewhere(morning, "Brokk", "0", "12800.0", "-5960.0"), "Brokk waits"),
+                (morning, elsewhere(morning, "Sigga", "1", "-312.0", "-66.0"), "Sigga comes"),
+                (morning, elsewhere(morning, "Solveig", "1", "-338.0", "262.0"), "Solveig gets up"),
+                ("house,owner,0,0,1", "house,owner,0,0,0", "Severio is at home"),
+                ("house,done,2", "house,over,2", "The session")):
+            with self.subTest(complaint, new=new[:80]):
+                failed = [title for title, held, _ in met(other_words(self.log, old, new)) if held is False]
                 self.assertEqual(len(failed), 1, failed)
                 self.assertTrue(failed[0].startswith(complaint), failed)
 
-    def test_a_save_that_was_not_replaced_is_noticed(self):
-        with patch.object(TEST, "simulated", dict(clamp=True)):
-            failed, log, _ = play("house")
-        self.assertIn("house,not_replaced,1", log.lower())
-        self.assertIn("The old save was loaded", failed)
-        self.assertIn("The session reached its end", failed)
+    def test_an_empty_log_fails_all_that_can_fail(self):
+        claims = [(title, held) for title, held, _ in met("") if held is not None]
+        self.assertEqual([title for title, held in claims if held], ["No hour came late"])
+
+
+class PlaceTests(unittest.TestCase):
+    def test_the_player_stands_on_the_floor_of_the_house(self):
+        for title, ((east, north, height, _), _) in STOPS.items():
+            if abs(east) < 1000 and "farm" not in title:
+                with self.subTest(title):
+                    self.assertLess(abs(floor(east, north) - height), 10)
+
+    def test_somebody_small_looks_at_the_strongbox(self):
+        for title in (session_house.CLOSE, session_house.CAGE, session_house.OPENED):
+            eyes = STOPS[title][0][2] + session_house.EYES * session_house.SIZE
+            self.assertTrue(session_house.BOX[0] < eyes < session_house.BOX[1], eyes)
 
 
 if __name__ == "__main__":

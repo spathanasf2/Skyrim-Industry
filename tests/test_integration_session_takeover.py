@@ -166,6 +166,29 @@ class PartTests(unittest.TestCase):
             self.assertEqual({path.name: path.read_bytes() for path in saves.iterdir()},
                              {first.name: b"old", auto.name: b"auto"})
 
+    def test_several_games_follow_one_another_and_the_last_save_stays(self):
+        with tempfile.TemporaryDirectory() as folder:
+            saves, over = Path(folder), threading.Event()
+            coming = [("Save1_new game.ess", b"first"), ("Save2_a later one.ess", b"second"), ("Save3.ess", b"own")]
+            seen = []
+
+            def sleep(seconds):
+                """Meanwhile the game loads what it finds and saves once more."""
+
+            def wait(seconds):
+                if coming:
+                    name, data = coming.pop(0)
+                    seen.append({path.name: path.read_bytes() for path in saves.iterdir()})
+                    (saves / name).write_bytes(data)
+                return False
+
+            with patch.object(time, "sleep", sleep), patch.object(over, "wait", wait):
+                swap(saves, over, b"old", b"older")
+                wait(0)
+            self.assertEqual({path.name: path.read_bytes() for path in saves.iterdir()}, {
+                "Save1_new game.ess": b"old", "Save2_a later one.ess": b"older", "Save3.ess": b"own"})
+            self.assertEqual(seen[1], {"Save1_new game.ess": b"old"})  # Before the game has saved again
+
     def test_nothing_is_replaced_once_the_game_has_ended(self):
         with tempfile.TemporaryDirectory() as folder:
             over = threading.Event()

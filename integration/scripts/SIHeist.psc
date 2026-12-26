@@ -109,6 +109,7 @@ EndFunction
 Function Night()
     Until(1, 1.5)
     Utility.Wait(8.0) ; Or she is still on her way through the hall. While nobody is there she is in bed at once
+    Int before = Solveig.GetSleepState()
     player.MoveTo(Bed, 73.0, 185.0, 2.0)
     player.SetAngle(0.0, 0.0, 205.0)
     player.StartSneaking()
@@ -121,7 +122,7 @@ Function Night()
         EndIf
         Utility.Wait(0.5)
     EndWhile
-    String row = asleep + "," + (Utility.GetCurrentRealTime() - since)
+    String row = before + "," + asleep + "," + (Utility.GetCurrentRealTime() - since)
     Say("heist,sleeps," + row + "," + Where(Solveig))
     Picture("Solveig at night")
     ; In the strongroom, as if he had picked the lock and shut the gate behind him
@@ -227,8 +228,8 @@ Int Function Rob(String title)
     Utility.Wait(5.0)
     Gate.Lock(False) ; As if he had picked it
     Gate.SetOpen(True)
-    player.SetPosition(250.0, 0.0, 67.0)
-    player.SetAngle(0.0, 0.0, 90.0)
+    player.SetPosition(-196.0, 472.0, 69.0)
+    player.SetAngle(0.0, 0.0, 3.0)
     Utility.Wait(1.0)
     Float waited = Moment(True, 50.0)
     If waited < 0.0 ; Nobody has come by. At the counter he stands before her eyes

@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from integration import assembly, esp, rehearse
 from integration.branch_plugin import NAME, SCRIPTS
+from integration.fake_people import Actor
 from integration.vm import single
 from tests.test_integration_compile import creation_kit
 
@@ -26,20 +27,55 @@ def world(**options):
                           **{"clamp": True, **options})
 
 
+HOUSE = 0x036ED5  # The room of the bank
+
+
+@functools.lru_cache(maxsize=1)
+def ground():
+    """The triangles of the walk map of the bank's house, as three corners each."""
+    walk = assembly.plan(assembly.plan("house.json")["walk"])
+    return [[walk["corners"][i] for i in row] for row in walk["triangles"]]
+
+
+def floor(east, north):
+    """How high the floor of the bank's house is at this place. None where nobody can stand."""
+    for (ax, ay, a), (bx, by, b), (cx, cy, c) in ground():
+        whole = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+        one = ((by - cy) * (east - cx) + (cx - bx) * (north - cy)) / whole
+        two = ((cy - ay) * (east - cx) + (ax - cx) * (north - cy)) / whole
+        if min(one, two, 1 - one - two) >= -0.001:
+            return one * a + two * b + (1 - one - two) * c
+
+
 def play(name, *changes, **options):
     """A live session with the simulated game in place of Skyrim. Each change spoils the finished plugin, whose records
-    it gets by editor ID or else by number. Returns the claims that fail, the log and the game."""
+    it gets by editor ID or else by number. Returns the claims that fail, the log and the game.
+
+    The simulated game has no walls. So this refuses a session that puts the player where the house has no floor, unless
+    a change may have done that."""
     contents, games, finish = esp.load(finished()[NAME]), [], rehearse.finish
+    arrive, lost = Actor.arrive, []
+
+    def stands(self, game, cell, position):
+        arrive(self, game, cell, position)
+        ours = "SIHouseQuest" in game.names  # In an old release this is still Severio's house
+        if ours and self is game.player and cell and cell.id == HOUSE:
+            height = floor(*position[:2])
+            if height is None or abs(height - position[2]) > 25:
+                lost.append(position)
+
     for change in changes:
         change({row.name or row.id & 0xFFFFFF: row for row in contents.records})
     mod = {**finished(), NAME: esp.dump(contents)}
     with patch.object(assembly, "build", lambda *_, **__: dict(mod)), \
             patch.object(rehearse, "finish", lambda game: games.append(game) or finish(game)), \
-            redirect_stdout(StringIO()) as screen:
+            patch.object(Actor, "arrive", stands), redirect_stdout(StringIO()) as screen:
         code, log = rehearse.play(name, **options)
     failed = [line[6:].split("  [")[0] for line in screen.getvalue().splitlines() if line.startswith("FAILS ")]
     if code != bool(failed):
         raise AssertionError(screen.getvalue())
+    if lost and not changes:
+        raise AssertionError(f"{name} puts the player where the bank's house has no floor: {lost}")
     return failed, log, games[0]
 
 

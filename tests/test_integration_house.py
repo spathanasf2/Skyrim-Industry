@@ -13,9 +13,10 @@ import unittest
 from integration import assembly, esp, house, releases, takeover
 from integration.branch_plugin import NAME
 from integration.fake_game import ObjectReference
+from integration.session_heist import BEDROOM
 from integration.vm import Array, Thing
 from tests.test_integration_compile import creation_kit
-from tests.whole_mod import finished, world
+from tests.whole_mod import finished, floor, world
 
 
 PLAN = assembly.plan("house.json")
@@ -95,6 +96,16 @@ class RecordTests(unittest.TestCase):
         bed = struct.unpack_from("<3f", self.rows[0x036EF0].first(b"DATA"))
         self.assertLess(math.dist(FOLK[mark], bed), reach)
         self.assertGreater(math.dist(FOLK[mark], FOLK["ClerkSpot"]), reach)
+
+    def test_her_place_at_the_counter_is_only_behind_it(self):
+        """With a part of her own room in it she would be at work already when she gets up."""
+        package = next(row for row in assembly.plan("people.json")["packages"] if row["name"] == "SIPackCounter")
+        _, mark, reach = package["values"]["place"]
+        east, north, _ = FOLK[mark]
+        place = [(x, y) for x in range(-680, 0, 6) for y in range(180, 620, 6)
+                 if floor(x, y) is not None and math.dist((x, y), (east, north)) < reach]
+        self.assertGreater(len(place), 100)
+        self.assertEqual([at for at in place if at[0] < BEDROOM or at[1] < ROWS["CounterW1"]["at"][1]], [])
 
     def test_everything_that_a_save_keeps_has_a_mark(self):
         quest = next(iter(esp.read_scripts(b"QUST", self.names["SIHouseQuest"].first(b"VMAD")).scripts))

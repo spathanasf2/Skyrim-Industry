@@ -79,7 +79,7 @@ Function Watch()
     Branch.Tag = "town" ; From now on the books write their journal
     People()
     Say("trader", Branch.Merchant.GetItemCount(Gold) + Branch.Store.GetItemCount(Gold)) ; Can he pay for a pickaxe?
-    Look(player)
+    Look()
     String row = ""
     Int i = 0
     While i < Quests.Length
@@ -106,14 +106,14 @@ Function Watch()
             Say("late", day)
         EndIf
         Everybody()
-        Look(player)
+        Look()
     EndWhile
     Visit(player)
     Say("wall", (Game.GetForm(0x1051D7) as ObjectReference).IsDisabled() as Int) ; For the session without the mod
-    Look(player)
+    Look()
     Say("again", SIAlone.Survive("SkyrimIndustry") as Int)
     People()
-    Look(player)
+    Look()
     Places()
 EndFunction
 
@@ -128,25 +128,8 @@ Function People()
     Say("people", row)
 EndFunction
 
-; All at one moment: every figure of the books, what really lies in the five boxes, in the pockets of the four and in
-; the player's purse, and what the four have been told to do.
-Function Look(Actor player)
-    Branch.Refresh()
-    String row = Branch.Statement() + "," + Branch.VaultBox.GetItemCount(Gold) + "," + Branch.MineBox.GetItemCount(Gold)
-    row += "," + Branch.ForgeBox.GetItemCount(Branch.Iron) + "," + Branch.ForgeBox.GetItemCount(Branch.Sword)
-    row += "," + Branch.PitBox.GetItemCount(Branch.Iron)
-    Int i = 0
-    While i < 4
-        row += "," + Crew.People[i].GetItemCount(Gold)
-        i += 1
-    EndWhile
-    row += "," + player.GetItemCount(Gold)
-    i = 0
-    While i < 4
-        row += "," + (Crew.People[i].GetActorValue("Variable06") as Int)
-        i += 1
-    EndWhile
-    Say("look", row)
+Function Look()
+    Say("look", SIPaydayTest.Figures(Branch, Crew))
 EndFunction
 
 ; Is everybody where his package leads? After a jump of the clock the crew's own script puts people there, which takes

@@ -4,7 +4,7 @@
     python -m integration.live battery   ten branches on one clock, repeated in branch.py
     python -m integration.live tour      pictures of the finished mod, and what is in its place
 
-The stories (days, errand, heist, takeover, removed) live in modules of their own, session_<name>.py.
+The stories (days, errand, heist, takeover, house and so on) live in modules of their own, session_<name>.py.
 Each test is one start of the game. The first two save on the way and then let the player die. Skyrim
 loads that save by itself, and the test goes on in there. session.py starts and closes the game
 and puts every setting back. Ordinary saves are never opened. Logs and pictures stay in
@@ -69,6 +69,8 @@ class Test:
     simulated: dict = field(default_factory=dict)  # Options for the simulated game in rehearse.py
     prepare: object = None  # Adds to it what this test needs: prepare(rehearse.World), before the first script runs
     answers: tuple = ()  # The buttons that somebody presses there
+    missing: object = None  # Says what the real game still needs from another session, or None: missing()
+    sees: object = None  # What it reads out of its pictures, as more lines of the log: sees(folder of the pictures)
 
 
 TESTS = {
@@ -104,6 +106,9 @@ def _beside(test, name, over):
 def play(name, run=session.run, make=files, **choices):
     """Play a test and judge what it wrote. Returns 0 if every check held."""
     test, over = find(name), threading.Event()
+    why = test.missing() if test.missing and run is session.run else None
+    if why:
+        raise ValueError(why)
     spec = session.Session(name, make(test, **choices), test.plugins, test.log, test.sentinel, START, total=test.limit)
     if test.during and run is session.run:
         threading.Thread(target=_beside, args=(test, name, over), daemon=True).start()
@@ -118,7 +123,7 @@ def play(name, run=session.run, make=files, **choices):
         print(f"  {result.missed} of the pictures are missing or show nothing")
     if result.problems:
         print(f"Settings are not all back. Follow the message above, then run {session.RECOVER}")
-    failures = test.judge("\n".join(result.lines))
+    failures = test.judge(told(test, result.lines, result.folder))
     if failures:
         print(f"{failures} checks failed.")
     passed = result.status == "finished" and not (failures or result.problems or result.missed)
@@ -126,12 +131,18 @@ def play(name, run=session.run, make=files, **choices):
     return int(not passed)
 
 
+def told(test, lines, folder):
+    """The log of a session, with what the test reads out of its pictures."""
+    return "\n".join((*lines, *(test.sees(Path(folder) / "pictures") if test.sees else ())))
+
+
 def judge_again(name, folder):
     """Judge what an earlier session wrote, for example after a correction to the judge. Returns 0 if all of it held."""
     result = Path(folder) / "result.json"
     if not result.is_file():
         raise ValueError(f"{folder} is not the folder of a session")
-    failures = find(name).judge("\n".join(json.loads(result.read_text(encoding="utf-8"))["lines"]))
+    test = find(name)
+    failures = test.judge(told(test, json.loads(result.read_text(encoding="utf-8"))["lines"], folder))
     print(f"{failures} checks failed." if failures else "Every check held.")
     return int(bool(failures))
 

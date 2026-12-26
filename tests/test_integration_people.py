@@ -775,8 +775,9 @@ class CrewTests(Village):
             self.refuse(name, reason, change)
         self.build(with_crew(lambda plan: plan.update(food=["000812"], where={"SIPackCamp": ["berth", 700]})))
 
+    @patch.object(people, "BANK", 0x01000000 | IDS["SIWhiterunBranch"])  # The people here work in the bank's first rooms
     def test_whoever_works_in_the_bank_stays_near_a_mark_there(self):
-        """The bank will move into another house. The start of a person cannot follow it, and marks can."""
+        """The bank has moved into another house. The start of a person cannot follow it, and marks can."""
         def by_the_oven(plan):
             watch(plan)
             find(plan, "SIPackWatch")["values"].update(place=["near", "Oven", 100])

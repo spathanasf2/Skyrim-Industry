@@ -366,6 +366,7 @@ class ObjectReference(Form):
     appears and disappears, or, if against is set, one that takes its place."""
 
     owner, filters, carried, follows, against = None, (), False, None, False
+    level_of_lock = 0  # 25 for an apprentice, 50 for an adept and so on
     marker, found = None, False  # A place on the map: how near the player has to come to find it, and whether he has
 
     def __init__(self, name, base=None, cell=None, position=(0.0, 0.0, 0.0), disabled=False):
@@ -621,6 +622,11 @@ class ObjectReference(Form):
     @native
     def IsLocked(self, game) -> "Bool":
         return self.locked
+
+    @native
+    def GetLockLevel(self, game) -> "Int":
+        """Skyrim says the same whether the lock is open or not."""
+        return self.level_of_lock
 
     @native
     def SetOpen(self, game, opened: "Bool" = True):

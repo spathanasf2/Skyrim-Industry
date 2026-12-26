@@ -1,0 +1,265 @@
+Scriptname SIHouseTest extends Quest
+{A day and a night in the bank's house, in a new game. Not part of the mod.
+
+By day the player comes up from the road and from the market, goes in through the door and looks at every room. Pictures
+tell what his crosshair can reach through the bars. In the evening he watches the porter and the runner come and go, and
+the guard on his round. At night he sees the old owner on his farm and the clerk on her way to bed. In between somebody
+empties the strongbox, so two days later the foreman waits before the closed door, and at eight everybody comes to work.
+Nobody is told where to go. session_house.py judges.}
+
+Import SIPaydayTest
+
+SIBranch Property Branch Auto
+SIHouse Property Mover Auto
+Faction Property Owners Auto
+{Whoever belongs to it is no trespasser in the closed bank.}
+Actor[] Property People Auto
+{Solveig, Sigga, Brokk, Ketil and Skarde.}
+ObjectReference Property StreetDoor Auto
+ObjectReference Property Post Auto
+{Something in the street from where nobody knows the bank yet.}
+ObjectReference Property MapMark Auto
+{The place on the compass.}
+ObjectReference Property HisBed Auto
+{Severio's, at the farm.}
+ObjectReference Property Away Auto
+{In a bare room. He waits there while hours go by, because people come and go only where nobody sees it.}
+ObjectReference Property Loot Auto
+{In the same room. Whoever empties the strongbox puts the coin here.}
+String[] Property Titles Auto
+{The stops, by name.}
+Float[] Property Xs Auto
+Float[] Property Ys Auto
+Float[] Property Zs Auto
+Float[] Property Headings Auto
+{Degrees clockwise from north. No script can make a player look up or down.}
+MiscObject Property Gold Auto
+GlobalVariable Property GameHour Auto
+GlobalVariable Property TimeScale Auto
+
+Actor player
+Bool started = False
+Int today = 0
+
+Event OnInit()
+    If !started
+        started = True
+        RegisterForSingleUpdate(4.0)
+    EndIf
+EndEvent
+
+Event OnUpdate()
+    player = Game.GetPlayer()
+    Begin()
+    player.AddItem(Gold, 500, True)
+    TimeScale.SetValue(1.0)
+    Street()
+    Rooms()
+    Bars()
+    Evening()
+    Farm()
+    Night()
+    Morning()
+    Finish("house,done," + today)
+EndEvent
+
+; --- The story
+
+; Eleven in the morning. The compass, the signs, and the door from both sides.
+Function Street()
+    Until(0, 11.0)
+    Weather clear = Game.GetFormFromFile(0x10A240, "Skyrim.esm") as Weather
+    If clear
+        clear.ForceActive(True)
+    EndIf
+    Say("house,mover," + Mover.Repairs + "," + (Mover.Done as Int))
+    player.MoveTo(Post)
+    Utility.Wait(4.0)
+    Compass("before")
+    Look("the house from the road")
+    Look("the house from the market")
+    Look("the door by day")
+    Compass("after")
+    String row = (Mover.Shell.IsDisabled() as Int) + "," + (Mover.Shell.Is3DLoaded() as Int)
+    row += "," + (Mover.Ruin.IsDisabled() as Int) + "," + (Mover.Notice.IsDisabled() as Int)
+    Say("house,stands," + row)
+    Door("day")
+    Use("in", StreetDoor)
+EndFunction
+
+Function Rooms()
+    Gate("at first")
+    Look("inside from the door")
+    Look("the counter")
+    Look("the strongroom")
+    Look("the office")
+    Int got = Branch.Deposit(player, 300)
+    String row = got + "," + Branch.Withdraw(player, 100) + "," + Branch.PlayerAccount + "," + Branch.VaultCoin
+    Say("house,business," + row + "," + Mover.Strongbox.GetItemCount(Gold))
+EndFunction
+
+; What does the crosshair hold? A script cannot look down, but somebody small enough looks straight at the strongbox,
+; as others do who look down at it: his eyes are as high as the box, between the bars of the gate and above its middle.
+Function Bars()
+    Look("crosshair on the gate")
+    player.SetScale(0.66)
+    Look("crosshair between the bars of the gate")
+    Look("crosshair between the bars of the cage")
+    Mover.Bars.Lock(False) ; As if somebody had picked it
+    Mover.Bars.SetOpen(True)
+    Utility.Wait(2.0)
+    Look("crosshair on the strongbox")
+    player.SetScale(1.0)
+    Gate("left open")
+    Use("out", Mover.InnerDoor)
+EndFunction
+
+; From shortly before six until a quarter past seven. The porter brings the day's coin to the counter at six, and the
+; runner goes to the inn at seven. The guard needs about two minutes for his round.
+Function Evening()
+    Until(0, 17.9)
+    TimeScale.SetValue(30.0)
+    player.MoveTo(Mover.Counter)
+    Look("the hall in the evening")
+    Gate("later")
+    Watch("evening", 110.0) ; His way takes a minute
+    Picture("Ketil at the counter")
+    Watch("evening", 65.0)
+EndFunction
+
+; Half past eleven. Severio sleeps while nobody is there. He may get up again once he has noticed somebody.
+Function Farm()
+    Until(0, 23.5)
+    ObjectReference box = Branch.VaultBox
+    box.RemoveItem(Gold, box.GetItemCount(Gold), True, Loot)
+    Branch.Refresh()
+    Utility.Wait(8.0)
+    Actor who = Mover.OldOwner
+    Int before = who.GetSleepState()
+    player.MoveTo(Mover.FarmSpot)
+    Look("Severio's bed at the farm")
+    Int asleep = who.GetSleepState()
+    String row = before + "," + asleep + "," + ((who.GetParentCell() == Mover.FarmSpot.GetParentCell()) as Int)
+    Say("house,owner," + row + "," + Place(who) + "," + Place(HisBed))
+EndFunction
+
+; From shortly before midnight. He belongs to the bank for this hour, or guard and clerk would only look after him.
+Function Night()
+    Until(0, 23.85)
+    player.MoveTo(Mover.Before)
+    Look("the door at night")
+    Door("night")
+    player.AddToFaction(Owners)
+    player.MoveTo(Mover.Counter)
+    Look("the hall at night")
+    Watch("night", 100.0, People[0])
+    Int asleep = People[0].GetSleepState()
+    Look("Solveig in her bed")
+    Say("house,sleeps," + asleep + "," + People[0].GetSleepState() + "," + Place(People[0]))
+    player.MoveTo(Away)
+    player.RemoveFromFaction(Owners)
+    today = 1 ; Midnight has gone by itself
+EndFunction
+
+; Two days later, because by then the crew knows that there are no wages. He goes in right after the door has opened.
+Function Morning()
+    TimeScale.SetValue(20.0)
+    Until(2, 7.75)
+    player.MoveTo(Mover.Before)
+    Look("the door before eight")
+    Door("before eight")
+    Watch("morning", 3.0)
+    Float since = Utility.GetCurrentRealTime()
+    While Mover.InnerDoor.IsLocked() && Utility.GetCurrentRealTime() - since < 60.0
+        Utility.Wait(0.5)
+    EndWhile
+    Door("opening time")
+    Use("in the morning", StreetDoor)
+    Look("the hall in the morning")
+    Watch("morning", 130.0)
+    Picture("everybody at work")
+EndFunction
+
+; --- What is written down
+
+; Every three seconds or so: the hour, then for each of the five whether he is in the house (1) and where. Before that
+; whether the clerk sleeps. Ends early if somebody has been asleep for a while.
+Function Watch(String title, Float seconds, Actor sleeper = None)
+    Float since = Utility.GetCurrentRealTime()
+    Int asleep = 0
+    While Utility.GetCurrentRealTime() - since < seconds && asleep < 3
+        String row = title + "," + GameHour.GetValue() + "," + People[0].GetSleepState()
+        Int i = 0
+        While i < People.Length
+            row += "," + (Inside(People[i]) as Int) + "," + People[i].GetPositionX() + "," + People[i].GetPositionY()
+            i += 1
+        EndWhile
+        Say("house,walk," + row)
+        If sleeper && sleeper.GetSleepState() == 3
+            asleep += 1
+        EndIf
+        Utility.Wait(2.5)
+    EndWhile
+EndFunction
+
+; Stands at a stop, looks level in its direction and has a picture taken. Then come his place and the light there.
+Function Look(String title)
+    Int i = Titles.Find(title)
+    player.SetPosition(Xs[i], Ys[i], Zs[i])
+    player.SetAngle(0.0, 0.0, Headings[i])
+    Utility.Wait(2.5)
+    Say("house,stop," + title + "," + Place(player) + "," + player.GetLightLevel())
+    Picture(title)
+EndFunction
+
+; Through a door like any visitor. The game ignores him while somebody else is using it, so he tries again.
+Function Use(String way, ObjectReference between)
+    Bool before = Inside(player)
+    Int tries = 0
+    While Inside(player) == before && tries < 4 && !between.IsLocked() ; A locked one opens a menu that waits
+        between.Activate(player)
+        Utility.Wait(5.0)
+        tries += 1
+    EndWhile
+    String row = way + "," + (Inside(player) as Int) + "," + Place(player) + "," + tries
+    Say("house,use," + row + "," + (player.IsTrespassing() as Int))
+    If Inside(player) == before ; To see at least the rest
+        If before
+            player.MoveTo(Mover.Before)
+        Else
+            player.MoveTo(Mover.Counter)
+        EndIf
+        Utility.Wait(3.0)
+    EndIf
+EndFunction
+
+; Both sides of the door: how strong its lock is, and whether it is locked.
+Function Door(String title)
+    String row = title + "," + GameHour.GetValue() + "," + (StreetDoor.IsLocked() as Int)
+    row += "," + (Mover.InnerDoor.IsLocked() as Int) + "," + StreetDoor.GetLockLevel()
+    Say("house,door," + row + "," + Mover.InnerDoor.GetLockLevel())
+EndFunction
+
+Function Gate(String title)
+    String row = title + "," + (Mover.Bars.IsLocked() as Int) + "," + Mover.Bars.GetOpenState()
+    Say("house,gate," + row + "," + Mover.Bars.GetLockLevel())
+EndFunction
+
+Function Compass(String title)
+    String row = title + "," + (MapMark.IsMapMarkerVisible() as Int)
+    Say("house,compass," + row + "," + (MapMark.CanFastTravelToMarker() as Int))
+EndFunction
+
+Bool Function Inside(Actor who)
+    Return who.GetParentCell() == Mover.House
+EndFunction
+
+String Function Place(ObjectReference what)
+    Return what.GetPositionX() + "," + what.GetPositionY() + "," + what.GetPositionZ()
+EndFunction
+
+Function Until(Int day, Float hour)
+    player.MoveTo(Away)
+    Utility.Wait(1.0)
+    today = Pass(Branch, GameHour, today, day, hour)
+EndFunction

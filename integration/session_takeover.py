@@ -84,18 +84,20 @@ def watcher(scripts, mod):
     return shop.finish(scripts, kinds={**KINDS, COURIER: b"QUST"}, master=contents)
 
 
-def swap(saves, over, old):
-    """Put an old save in the place of the first one that this session makes. Skyrim reads the file again when the
-    player dies. One rename at the end, so it never sees half of it."""
-    while not over.wait(0.2):
-        for path in saves.glob("Save*.ess"):
+def swap(saves, over, *olds):
+    """Put old saves in the places of the first ones that this session makes, one after another. Skyrim reads the file
+    again when the player dies. One rename at the end, so it never sees half of it."""
+    olds, done = list(olds), set()
+    while olds and not over.wait(0.2):
+        for path in set(saves.glob("Save*.ess")) - done:
             size = path.stat().st_size
             time.sleep(1)
             if size and path.stat().st_size == size:  # The game has finished it
                 beside = path.with_name(path.name + ".new")
-                beside.write_bytes(old)
+                beside.write_bytes(olds.pop(0))
                 os.replace(beside, path)
-                return
+                done.add(path)
+                break
 
 
 def during(saves, over):
@@ -115,8 +117,8 @@ def instead(town):
     return *(kind for kind in CLASSES if kind is not fake_game.Game), Game
 
 
-def simulated():
-    """The week of the kept save with the package of the first release, taken over by this one."""
+def week():
+    """The week of the kept saves with the package of the first release, as a World in which that game stands still."""
     old = takeover.world_of(*takeover.release(RELEASE), hour=HOUR, clamp=True)
     game, player, town = old.game, old.game.player, takeover.branch_of(old.game)
     for number, count in ((GOLD, PURSE + 700 - STOLEN - 5 * 20 - 50 + 300), (IRON, 30), (SWORD, 5)):
@@ -129,11 +131,16 @@ def simulated():
     game.wait(4 * 24)
     for what, count in (("SellIron", 5), ("DeliverSwords", 1), ("Deposit", 300)):
         game.call(town, what, player, count)
-    data, scripts = installed_game() / "Data", rehearse.compiled(TEST.scripts)
+    return old
+
+
+def simulated():
+    """That game, taken over by this release."""
+    old, data, scripts = week(), installed_game() / "Data", rehearse.compiled(TEST.scripts)
     mod = assembly.build(data, scripts)
     new = rehearse.world({**mod, **watcher(scripts, mod)}, scripts, data / "Skyrim.esm", clamp=True)
     new.game.move(new.game.gold, 700, None, new.forms["skyrim.esm", STORE])  # So it can buy a miner's pickaxe
-    return takeover.take_over(old, game.save(), new)
+    return takeover.take_over(old, old.game.save(), new)
 
 
 # --- What has become of the town
@@ -143,18 +150,19 @@ COINS = [f"{who}'s coin" for who in CREW]
 SEEN = *journal.BOOKS, *(f"in {box}" for box in journal.BOXES), *COINS, "purse", *(f"what {who} does" for who in CREW)
 
 
-def looks(rows, start):
-    """For every look of the script: what it saw, the reference at that hour, and what the two disagree about."""
+def looks(rows, start, who="takeover", tag="town", purse=PURSE):
+    """For every look of a script at the town with this name: what it saw, the reference at that hour, and what the two
+    disagree about. Without a purse nobody compares it."""
     for i, row in enumerate(rows):
-        if row[:2] != ["takeover", "look"]:
+        if row[:3] != [who, "look", tag]:
             continue
-        towns, _ = journal.repeat([line for line in rows[:i] if line[0] == "town"], {"town": deepcopy(start)})
-        town, seen = towns["town"], dict(zip(SEEN, map(int, row[5:])))
+        towns, _ = journal.repeat([line for line in rows[:i] if line[0] == tag], {tag: deepcopy(start)})
+        town, seen = towns[tag], dict(zip(SEEN, map(int, row[5:])))
         town.advance_to(int(row[3]))
         held = pockets(town)
         wanted = [*(getattr(town, key) for key in branch.OPENING),
-                  *(max(0, getattr(town, box)) for box in journal.BOXES), *(held[name] for name in COINS), PURSE,
-                  *map(town.day_of, range(4))]
+                  *(max(0, getattr(town, box)) for box in journal.BOXES), *(held[name] for name in COINS),
+                  seen.get("purse") if purse is None else purse, *map(town.day_of, range(4))]
         yield seen, town, [f"day {town.hour // 24 + 1}: {key} is {seen.get(key)}, the reference says {value}"
                            for key, value in zip((*branch.OPENING, *SEEN[len(journal.BOOKS):]), wanted)
                            if seen.get(key) != value]
@@ -213,6 +221,6 @@ def judge(log):
     return journal.report(met(log))
 
 
-TEST = live.Test(files, ("SITakenOver", "SIAlone", *branch_plugin.SCRIPTS), (NAME, "SITakenOver.esp"),
+TEST = live.Test(files, ("SITakenOver", "SIPaydayTest", "SIAlone", *branch_plugin.SCRIPTS), (NAME, "SITakenOver.esp"),
                  "SkyrimIndustry", "takeover,done", judge, during=during,
                  simulated=dict(clamp=True, classes=instead(simulated)))

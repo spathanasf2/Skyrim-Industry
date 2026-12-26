@@ -285,7 +285,7 @@ class World:
         if record.first(b"XESP") and self.masters[-1] != "skyrim.esm":  # What a stock thing follows is not known here
             there, against = struct.unpack("<II", record.first(b"XESP"))
             thing.follows, thing.against = self.form(there, ObjectReference), bool(against & 1)
-        thing.locked = record.first(b"XLOC") is not None
+        thing.locked, thing.level_of_lock = record.first(b"XLOC") is not None, (record.first(b"XLOC") or b"\0")[0]
         thing.owner = self.named(record, b"XOWN", Faction)
         for keyword, there in (struct.unpack("<II", data) for tag, data in record.fields if tag == b"XLKR"):
             thing.links[self.form(keyword, Keyword) if keyword else None] = self.form(there, ObjectReference)
@@ -468,20 +468,30 @@ def finish(game, seconds=100_000):
         game = game.revive()
 
 
+def packed(files):
+    """The scripts by name that lie compiled among the files of a release."""
+    return {Path(path).stem: pex.read(data) for path, data in files.items() if path.lower().endswith(".pex")}
+
+
+def prepared(test, files, scripts, **options):
+    """The simulated game with the files of a live test, before the first script runs. A test that plays an earlier
+    release brings the scripts of that release among its files."""
+    made = world(files, {**packed(files), **scripts}, installed_game() / "Data" / "Skyrim.esm",
+                 **{**test.simulated, **options})
+    if test.prepare:
+        test.prepare(made)
+    made.game.player.values["carryweight"] = 300.0
+    made.game.choices.extend(test.answers)
+    return made
+
+
 def play(name, **options):
     """Run a live test with the simulated game in place of Skyrim. Returns its exit code and its log."""
     test, logs = live.find(name), []
     scripts = compiled(test.scripts)
 
     def run(spec):
-        made = world(spec.files, scripts, installed_game() / "Data" / "Skyrim.esm",
-                     **{**test.simulated, **options})
-        if test.prepare:
-            test.prepare(made)
-        game = made.game
-        game.player.values["carryweight"] = 300.0
-        game.choices.extend(test.answers)
-        lines = finish(game).get(spec.log.lower(), [])
+        lines = finish(prepared(test, spec.files, scripts, **options).game).get(spec.log.lower(), [])
         logs.append("\n".join(lines))
         done = bool(lines) and spec.sentinel in lines[-1].lower()
         return session.Result(spec.name, Path("simulated"), "finished" if done else "ended early", lines=lines)

@@ -139,10 +139,29 @@ class StoryTests(unittest.TestCase):
         with patch.dict(live.TESTS, one=test), redirect_stdout(io.StringIO()):
             return live.play("one", run, lambda test: {})
 
+    def test_a_session_that_needs_another_one_says_so_before_it_builds_anything(self):
+        def build(test):
+            raise AssertionError("built")
+
+        test = live.Test(None, (), ("SIOne.esp",), "SIOne", "one,done", None, missing=lambda: "play the other one first")
+        with patch.dict(live.TESTS, one=test), self.assertRaisesRegex(ValueError, "play the other one first"):
+            live.play("one", make=build)
+
+    def test_what_a_test_reads_out_of_its_pictures_belongs_to_the_log(self):
+        heard = []
+        test = live.Test(None, (), ("SIOne.esp",), "SIOne", "one,done", lambda log: heard.append(log) or 0,
+                         sees=lambda folder: [f"seen in {folder.name}"])
+        with TemporaryDirectory() as folder, patch.dict(live.TESTS, one=test), redirect_stdout(io.StringIO()):
+            live.play("one", lambda _: Result("one", Path(folder), "finished", lines=["one,done"]), lambda test: {})
+            (Path(folder) / "result.json").write_text(json.dumps({"lines": ["one,done"]}), encoding="utf-8")
+            live.judge_again("one", folder)
+        self.assertEqual(heard, ["one,done\nseen in pictures"] * 2)
+
     def test_a_story_is_found_by_the_name_of_its_module(self):
         self.assertIs(live.find("days"), session_days.TEST)
         self.assertIs(live.find("battery"), live.TESTS["battery"])
-        self.assertEqual(live.STORIES, ("days", "errand", "heist", "house", "removed", "takeover"))
+        self.assertEqual(live.STORIES, (
+            "before", "days", "errand", "heist", "house", "moved", "removed", "siege", "takeover"))
         self.assertTrue(all(isinstance(live.find(name), live.Test) for name in live.STORIES))
 
     def test_a_test_says_how_long_to_wait(self):

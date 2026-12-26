@@ -120,6 +120,18 @@ class ErrandTests(unittest.TestCase):
         self.assertEqual(failed, ["The window chose every sentence, and the answers did their work"])
         self.assertEqual(*([(row.message.name, row.numbers) for row in one.shown] for one in (game, self.game)))
 
+    def test_after_one_talk_without_an_answer_the_window_goes_on(self):
+        """In the running game the fifth talk did not begin, and nobody asked the window for the last three."""
+        def choose(self, now, real=Stranger.choose):
+            if 6 not in (self.way, *(int(words) for words in self.talk.offers if words.isdigit())):
+                real(self, now)
+
+        with patch.object(Stranger, "choose", choose):
+            failed, log, _ = play("errand")
+        self.assertEqual(failed, ["The window chose every sentence, and the answers did their work"])
+        done = [line.split(",")[3] for line in log.lower().splitlines() if line.startswith("errand,talk,")]
+        self.assertEqual(done, ["0" if way == 6 else "1" for way, *_ in TALKS])
+
     def test_a_courier_who_does_not_come_costs_one_claim(self):
         def lost(self, game):
             """He keeps what he has."""

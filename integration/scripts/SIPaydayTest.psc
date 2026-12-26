@@ -6,7 +6,7 @@ them, then half, then nothing. In the end six pieces of food lie in a miner's po
 windows choose his sentences and close the pages, see session_errand.py. What they fail to do the script does by
 itself, so that one fault does not hide the next.
 
-SIHeist uses the global functions at the end as well.}
+The global functions at the end are for the other sessions as well.}
 
 SIBranch Property Branch Auto
 SIStory Property Journal Auto
@@ -36,7 +36,7 @@ GlobalVariable Property GameHour Auto
 Actor player
 Bool started = False
 Bool running = False
-Bool chooses = True ; False once the window has failed to choose
+Int misses = 0 ; How often in a row the window has failed to choose. After two of these it is not asked again
 Int job = 0 ; What another thread does for this one
 Int talks = 0
 Int today = 0
@@ -190,11 +190,18 @@ EndFunction
 ; --- Talking
 
 ; Speaks to somebody until he answers. When the scripts asked for the talk only once, not one of eight came about, and
-; nobody knows why. Players look at whom they speak to, and those who are busy may need a moment.
+; nobody knows why. Players look at whom they speak to, and those who are busy may need a moment. Later one of five did
+; not come about in three tries. So whoever has not answered twice is gone for a moment, which ends all that he does.
 Bool Function Begins(Actor who)
     Int tries = 0
     Float since = Utility.GetCurrentRealTime()
-    While !who.IsInDialogueWithPlayer() && tries < 3
+    While !who.IsInDialogueWithPlayer() && tries < 4
+        If tries == 2
+            who.Disable()
+            Utility.Wait(1.0)
+            who.Enable()
+            Utility.Wait(3.0)
+        EndIf
         Face(who)
         who.Activate(player)
         tries += 1
@@ -215,7 +222,7 @@ Function Speak(Actor who, Int number)
     Int count = 0
     Bool done = False
     talks += 1
-    If chooses
+    If misses < 2
         Way.SetValueInt(number)
         UpdateCurrentInstanceGlobal(Way)
         Begins(who)
@@ -231,8 +238,10 @@ Function Speak(Actor who, Int number)
             done = (count > 0 || number == 2) && (Branch.PlayerAccount != before || number > 5)
         EndIf
     EndIf
-    If !done
-        chooses = False
+    If done
+        misses = 0
+    Else
+        misses += 1
         Talk.Refresh()
         count = ByHand(number)
     EndIf
@@ -358,7 +367,7 @@ Function Pocket(String title)
     Say("errand,pocket," + row + "," + Hallbera.GetItemCount(Meals) + "," + does.GetFormID() % 0x1000000)
 EndFunction
 
-; --- For both sessions
+; --- For all sessions
 
 Function Begin() Global
     SIAlone.Settle()
@@ -396,6 +405,28 @@ Function CatchUp(SIBranch town) Global
     If town.Behind
         Say("late," + town.DayNumber)
     EndIf
+EndFunction
+
+; All at one moment: every figure of the books, what really lies in the five boxes, in the pockets of the four and in
+; the player's purse, and what the four have been told to do.
+String Function Figures(SIBranch town, SICrew crew) Global
+    town.Refresh()
+    String row = town.Statement() + "," + town.VaultBox.GetItemCount(town.Gold)
+    row += "," + town.MineBox.GetItemCount(town.Gold)
+    row += "," + town.ForgeBox.GetItemCount(town.Iron) + "," + town.ForgeBox.GetItemCount(town.Sword)
+    row += "," + town.PitBox.GetItemCount(town.Iron)
+    Int i = 0
+    While i < 4
+        row += "," + crew.People[i].GetItemCount(town.Gold)
+        i += 1
+    EndWhile
+    row += "," + Game.GetPlayer().GetItemCount(town.Gold)
+    i = 0
+    While i < 4
+        row += "," + (crew.People[i].GetActorValue("Variable06") as Int)
+        i += 1
+    EndWhile
+    Return row
 EndFunction
 
 Function Say(String line) Global

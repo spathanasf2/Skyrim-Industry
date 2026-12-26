@@ -62,7 +62,7 @@ class HeistTests(unittest.TestCase):
                 ("nobody owns the bank", nobody_owns_the_bank,
                  ["day: a witness", "again: the watch", "Skarde stops", "fine: all", "jail: all"]),
                 ("the gate stays open", without(places["CageGate"], b"VMAD"), ["The gate has shut"]),
-                ("Solveig never goes to bed", loses("SIClerk", "SIPackSleep"), ["Solveig sleeps in her room"]),
+                ("Solveig never goes to bed", loses("SIClerk", "SIPackSleep"), ["Solveig is in her room"]),
                 ("the watchman has no key", loses("SIWatchman", "SIStrongroomKey"),
                  ["evening: a watchman", "next day: a watchman", "another one: a watchman"]),
                 ("nobody buries the guard", nobody_buries_the_guard, ["A day later the body is gone"])):
@@ -99,7 +99,7 @@ class HeistTests(unittest.TestCase):
                 ("heist,door,closing time,20.2", "heist,door,closing time,21.2", "closing time: the door"),
                 ("heist,leaves,0,1", "heist,leaves,1,1", "The locked door"),
                 ("heist,round,1,", "heist,round,2,", "Skarde walks"),
-                ("heist,sleeps,3", "heist,sleeps,1", "Solveig sleeps"),
+                ("heist,sleeps,3,3,0.500000,-503", "heist,sleeps,3,3,0.500000,-338", "Solveig is in her room"),
                 ("heist,theft,night,700,0,", "heist,theft,night,700,350,", "night: so it costs"),
                 ("heist,theft,day,420,210", "heist,theft,day,420,209", "day: a witness"),
                 ("heist,theft,night,700,0,700,", "heist,theft,night,700,0,700,-", "night: nobody looks"),

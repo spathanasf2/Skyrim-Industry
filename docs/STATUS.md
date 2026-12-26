@@ -15,15 +15,32 @@ This page keeps three kinds of evidence apart: what was [simulated](#simulated),
 | Simulated | Saves of both earlier releases, from quiet days and after a robbery, by day and at night, from the counter, the vault, Severio's house and elsewhere. Every place, every heading and every property is that of a new game afterwards. 40 towns with business under way lived another six days with the old files and with the new ones, and no figure differed. The tests repeat that with five. 96 more moves, in which the scripts interrupted each other at random moments, ended the same. All live sessions hold in the rehearsal, with the house in place of the arch. |
 | Measured and drawn offline | From the street everybody finds his way to counter, office, bench, bed, strongbox and to every stop of the guard. The signs can be read from the street and from the market, by day and at night. |
 
-**Only the game can tell** whether a save of the second release moves in as the simulated one does, whether the strongbox turns before anybody notices, whether Skarde walks his new round, whether Solveig lies down while nobody is there, and whether the new inner door locks together with the stock street door. `house` asks all of this in one start, but it needs a save that was made inside the old bank with the second release. The last session `takeover` of that release has left one. Better copy one into `.local/releases/town-2/saves`, beside the package.
+**Only the game can tell** whether a save of the second release moves in as the simulated one does, whether the strongbox turns before anybody notices, whether Skarde walks his new round, whether Solveig lies down while nobody is there, and whether the new inner door locks together with the stock street door. Four new sessions ask all of this. Every one of them holds in the rehearsal, and their judges have been tried with broken builds and with wrong words in the log.
+
+| Session | Minutes | What it shows | If it fails |
+| --- | ---: | --- | --- |
+| `before` | 2 | Plays the second release from its package in `.local/releases/town-2` and saves three games in the middle of trouble. `moved` and `siege` need them and find them by themselves. | Those two refuse to start. |
+| `moved` | 5 | A robbed bank of the first release, a thief with loot and bounty in the old vault, and somebody with the wages in the closed bank at night. In each game people, strongbox, law, errand and every coin arrive in the house, and five more days equal the reference. | No release without it. |
+| `siege` | 4 | The battle for the city after the move, before the move and in an older game. House, door and strongbox stand, no ruin, no body. | No release without it. |
+| `house` | 9 | A new game: door and locks from both sides, compass, signs, light, what the crosshair reaches through the bars, and the way of Ketil, Sigga, Brokk, Solveig, Skarde and Severio through their own days. 20 pictures. | A wrong place or hour: correct the plan. |
+
+Play them in this order. The first four and `takeover` protect every save, the others can follow at any time.
 
 ```powershell
 python -B -m integration.live battery
+python -B -m integration.live before
+python -B -m integration.live moved
+python -B -m integration.live siege
 python -B -m integration.live takeover
 python -B -m integration.live house
-python -B -m integration.live tour
 python -B -m integration.live heist
+python -B -m integration.live tour
+python -B -m integration.live errand
+python -B -m integration.live days
+python -B -m integration.live removed
 ```
+
+Writing them has found four mistakes offline. In `heist` the thief stood outside the walls of the house, because one place still belonged to the old vault. Now no session can put the player where the house has no floor without a test noticing. A strip of Solveig's bedroom counted as her place at the counter. A test about people who stay near their start still asked about the old rooms. And after one conversation that did not begin, `errand` never used its window again.
 
 ## Next action
 

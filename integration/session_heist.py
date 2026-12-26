@@ -31,7 +31,7 @@ STOCK = {"Hold": (0x0267EA, b"FACT"), "Gold": (0x00000F, b"MISC"), "Errands": (0
 # When the script looks at the door: the hours between which that has to be, and whether it is locked then
 DOOR = {"evening": (19.4, 19.8, 0), "closing time": (20.19, 20.35, 1), "before eight": (7.6, 7.9, 1),
         "opening time": (7.88, 8.02, 0)}
-BED, BEDROOM = (-573, 285), 200  # Beside Solveig's bed, and how far from it her room reaches
+BEDROOM = -415  # Whoever is west of this in the house is in Solveig's room. The wall fills the next 65 units
 POST = 150  # Units. The watchman's own place is 133 away from the first stop
 PICTURES = {
     "closing time": "Skarde somewhere on his round",
@@ -82,10 +82,10 @@ def met(log):
     yield ("Skarde walks from the gate to the counter, from there to the street door, and so on",
            set(stops) == set(range(len(STOPS))) and all(b == (a + 1) % len(STOPS) for a, b in zip(stops, stops[1:])),
            ", ".join(f"{row[0]} after {float(row[1]):.0f} s" for row in found.get("round", ())))
-    state, seconds, *spot = numbers(5, "sleeps")
-    yield ("Solveig sleeps in her room, or gets up because somebody is there",
-           state >= 2 and math.dist(spot[:2], BED) < BEDROOM,
-           f"state {state:g} after {seconds:.0f} seconds")
+    before, state, seconds, *spot = numbers(6, "sleeps")
+    yield "Solveig is in her room at night", spot[0] < BEDROOM, f"{spot[0]:.0f} {spot[1]:.0f}"
+    yield ("She sleeps, or she has noticed that somebody is there", None,  # house looks at somebody who may be there
+           f"state {before:g} while nobody was there, then {state:g} at most in {seconds:.0f} seconds")
     taken = [-int(row[3]) for row in session_days.town_rows(log) if row[2] == "vault" and int(row[3]) < 0]
     for i, title in enumerate(("night", "day", "again")):
         count, bounty, missing, waited, stop, far = numbers(6, "theft", title)

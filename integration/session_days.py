@@ -97,14 +97,15 @@ def with_journal(data):
     return esp.dump(found)
 
 
-def beside(name, description, scripts, pictures=True):
-    """For a session with a plugin of its own beside the mod: the finished mod with a town that keeps a journal, its
-    contents, a Workshop for the plugin, and a function that gives a form by its name in the mod or by its number in the
-    stock game."""
+def beside(name, description, scripts, pictures=True, named=True):
+    """For a session with a plugin of its own beside the mod: the finished mod, its contents, a Workshop for the
+    plugin, and a function that gives a form by its name in the mod or by its number in the stock game. The town keeps a
+    journal, unless named is False."""
     from integration import assembly  # Imports rehearse.py, which imports live.py
 
     whole = assembly.build(installed_game() / "Data", scripts, pictures)
-    whole[mod.NAME] = with_journal(whole[mod.NAME])
+    if named:
+        whole[mod.NAME] = with_journal(whole[mod.NAME])
     contents = esp.load(whole[mod.NAME])
     rows = {row.id & 0xFFFFFF: row for row in contents.records}
     names = {**{row.name: number for number, row in rows.items() if row.name}, **plans()}

@@ -197,6 +197,9 @@ python -B -m integration.live heist
 python -B -m integration.live errand
 python -B -m integration.live removed
 python -B -m integration.live house
+python -B -m integration.live before
+python -B -m integration.live moved
+python -B -m integration.live siege
 python -B -m integration.live probe
 ```
 
@@ -206,13 +209,16 @@ Each is one start of the game, and nobody has to touch the keyboard. Many save o
 - **Takeover** puts a kept save of the first release in the place of its own. That game goes on with the new version. **Removed** goes on from there without the mod.
 - **Days** plays the whole robbery in the finished mod. At each stop it compares people, pockets, boxes, books and the ordinary shop windows with the reference, and takes pictures. It says what each of them should show, but somebody has to look.
 - **Tour** begins like somebody who knows nothing, at the city gate and in the street, and asks what the compass shows. Then it goes from stop to stop by day, in the rain and at night, uses both doors of the bank, travels to bank and mine by map, checks that every object stands where the plan puts it, and takes a picture at each stop. [tour.py](tour.py) does the comparing. Somebody still has to look at the pictures. The last one shows an open page. Add `--read OrderBook`, for example, for another one. The game shows only one page until somebody answers it.
-- **House** goes on with a save that was made in the bank behind the arch. It looks at where people, strongbox and player have come, by day, at night and after the battle for the city.
+- **House** spends a day and a night in the bank's house, in a new game. Everybody follows his own day, and it watches: the porter and the runner come and go, the guard makes his round, clerk and old owner go to bed, and two days later everybody comes to work. It tries doors and locks, asks the compass, measures the light, and reads from its pictures what the crosshair holds between the bars ([crosshair.py](crosshair.py)).
+- **Before** is the only one that plays an earlier release, with the package in `.local/releases/town-2`. It gets that game into trouble three times and saves it each time. **Moved** and **siege** go on with these saves and refuse to start without them. They find the newest ones by themselves.
+- **Moved** goes on in three older games, one after another in one start: a robbed bank of the first release, a thief with a price on his head, and somebody with the wages in his bag. It looks at where the move has brought everybody and everything, lets him pay or deliver, and follows the books for five more days.
+- **Siege** lets the battle for the city come after the move, before the move, and in an older game after the move. The bank has to stand and work each time.
 - **Heist** plays a thief before the law, and **errand** the letter, the wages and a hungry miner.
 - **Probe** asks the engine what its files could not settle: whether boxes in unvisited rooms can be counted, whether they keep their coin for thirty-five days, whether a jump in time reaches the timers, and whether a waiting script survives a save.
 
 No key reaches the game while the PC is locked. So `days` and `errand` bring test copies of the game's own windows, which buy and choose by themselves. [robot.py](robot.py) makes that of the shops. They are made anew each time from the installed ones and never enter the package or the repository.
 
-A new test is a module `session_<name>.py` with a `TEST` in it: the files it builds, its scripts and plugins, its log, the last line of that log, and a judge that returns the number of failed claims. [live.py](live.py) and [rehearse.py](rehearse.py) find it by the name of its file.
+A new test is a module `session_<name>.py` with a `TEST` in it: the files it builds, its scripts and plugins, its log, the last line of that log, and a judge that returns the number of failed claims. If it needs the saves of another session, `missing` says so before anything starts. [live.py](live.py) and [rehearse.py](rehearse.py) find it by the name of its file.
 
 [session.py](session.py) keeps the player's setup safe. Before its first change it writes the original bytes of every file to `.local/sessions`. It refuses to start while Skyrim or another Steam game is running. Saves go to a new folder, so ordinary saves are never opened. The [installed mod](#install-the-mod-without-a-mod-manager) is out of the game during a test and comes back afterwards, byte for byte. No test starts if one of its files is missing or changed, or while it is being installed or removed. A worktree shares the `.local` folder of its main checkout, so its tests find the installed mod as well. If the PC loses power, this command puts everything back:
 

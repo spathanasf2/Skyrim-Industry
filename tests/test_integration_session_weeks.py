@@ -12,8 +12,20 @@ from tests.test_integration_compile import creation_kit
 from tests.whole_mod import other_words
 
 
+BOARDS = "as many rooms are boarded up as homes are gone"
+
+
 def failures(log):
     return [title for title, held, _ in met(log) if held is False]
+
+
+def poor_streets(log):
+    """The claims about those streets of the plan where rooms have to be boarded up in the land of this log."""
+    first = next(row for row in log.lower().splitlines() if row.startswith("weeks,land,"))
+    joined, luck, _ = map(int, first.split(",")[2:])
+    shown = boards(lived(joined, luck), set(range(LAST + 1)))
+    return [f"{session_weeks.title(i)}: {BOARDS}" for i, (kind, *_) in enumerate(PLAN)
+            if kind in TOWNS and 0 not in shown[TOWNS.index(kind), session_weeks.day_of(i)]]
 
 
 class RuleTests(unittest.TestCase):
@@ -92,13 +104,14 @@ class SessionTests(unittest.TestCase):
                 (other(after, (5, "0")), "Day 2 the Mare after the load: Mare"),
                 (other(f"loaded,{inn + 1},", (3, "0")), "Day 2 the Mare after the load: a save"),
                 (other(street, (3, "9"), (4, "9"), (5, "3"), (6, "3")), "Day 1 the street of Whiterun: as many"),
-                (other(street, (4, "0")), "Day 1 the street of Whiterun: as many"),
+                (other(street, (4, str(int(line(street).split(",")[4]) + 1))), "Day 1 the street of Whiterun: as many"),
                 (other(window, (4, "0")), "Day 2 the window of Hulda: the window opened"),
                 (other(window, (13, "40")), "Day 2 the window of Hulda: as many lie there"),
                 (other(window, (14, "11")), "Day 2 the window of Hulda: as many lie there"),
                 (other(window, (8, "-3")), "Day 2 the window of Hulda: buys Ale"),
                 (other("journey,", (4, "5000.0")), "Day 2 to Riften: the way takes hours"),
                 (other("dealt,", (3, "0")), "The shops have counted"),
+                (other(f"ready,{inn},", (5, "0")), "Day 2 the Mare: the usher was done"),
                 (other("done,", (2, "3")), "The session reached its end")):
             with self.subTest(complaint, new=new[:40]):
                 failed = failures(other_words(self.log, old, new))
@@ -111,7 +124,8 @@ class SessionTests(unittest.TestCase):
 @unittest.skipUnless(creation_kit(), "needs the installed game and the Creation Kit")
 class FaultTests(unittest.TestCase):
     def test_a_part_that_nobody_tells_about_the_evening_is_noticed(self):
-        """What only the whole can show: each part works by itself, but the street does not know two of them."""
+        """What only the whole can show: each part works by itself, but the street does not know two of them. Then no
+        room is ever boarded up. Which streets show it follows from the land with which every game begins."""
         def forgotten(rows):
             quest = rows["SIStreetQuest"]
             attached = esp.read_scripts(quest.kind, quest.first(b"VMAD"))
@@ -120,12 +134,14 @@ class FaultTests(unittest.TestCase):
             script = esp.write_scripts(quest.kind, attached)
             quest.fields = [(tag, script if tag == b"VMAD" else data) for tag, data in quest.fields]
 
-        failed, *_ = whole_mod.play("weeks", forgotten)
+        failed, log, _ = whole_mod.play("weeks", forgotten)
+        poor = poor_streets(log)
+        self.assertTrue(poor, "no street of the plan has empty homes, so the session would not notice it")
         shelf = "as many lie there as the price allows, and each good has one price"
         for complaint in (f"Day 2 the window of Hulda: {shelf}", f"Day 3 the window of Balimund: {shelf}",
-                          "Day 1 the street of Whiterun: as many rooms are boarded up as homes are gone",
                           "The shops have counted what was bought"):
             self.assertIn(complaint, failed)
+        self.assertEqual([claim for claim in failed if BOARDS in claim], poor)
         self.assertEqual([claim for claim in failed if "Mare" in claim or "Bee" in claim or "numbers" in claim], [])
 
 

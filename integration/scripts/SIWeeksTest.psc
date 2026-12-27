@@ -232,18 +232,29 @@ Int Function Inside()
 EndFunction
 
 ; Somebody who has waited until the evening comes in a little later. How long until as many are there as the land says?
+; On 27 December 2026 all of them were there, and four seconds later, when the player came in, two or three were back in
+; the closed room. So this waits until the usher is done, and writes down every change until then.
 Function Ready(Int i)
     Int want = 0
     While want < Ranks.Length && Ranks[want] <= Signs[inn].GetValueInt()
         want += 1
     EndWhile
     Float began = Utility.GetCurrentRealTime()
+    Int before = -1
     Int there = Inside()
-    While there != want && Utility.GetCurrentRealTime() - began < 20.0
-        Utility.Wait(0.5)
-        there = Inside()
+    Bool waits = True
+    While waits
+        If there != before
+            Say("inside," + i + "," + (Utility.GetCurrentRealTime() - began) + "," + there)
+            before = there
+        EndIf
+        waits = (there != want || !Usher.Settled) && Utility.GetCurrentRealTime() - began < 60.0
+        If waits
+            Utility.Wait(0.5)
+            there = Inside()
+        EndIf
     EndWhile
-    Say("ready," + i + "," + there + "," + (Utility.GetCurrentRealTime() - began))
+    Say("ready," + i + "," + there + "," + (Utility.GetCurrentRealTime() - began) + "," + (Usher.Settled as Int))
 EndFunction
 
 ; Each guest who is there or wants to be: the place, whether they are there, what they are about (1 the inn, 2 home, 0
@@ -281,7 +292,10 @@ Function Again(Int i)
     Say("loaded," + i + "," + (loaded as Int) + "," + (Usher.Heard - heard))
     Utility.Wait(3.0)
     Guests(i, 0)
-    Utility.Wait(6.0) ; The usher looks at everybody
+    While !Usher.Settled && Utility.GetCurrentRealTime() - began < 60.0
+        Utility.Wait(0.5)
+    EndWhile
+    Utility.Wait(9.0) ; Whoever had to come in by the door looks for a seat
     Guests(i, 2)
     Picture(i)
 EndFunction

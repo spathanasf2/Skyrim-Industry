@@ -5,7 +5,11 @@ news, and after midnight every quarter of an hour until the last one is at home.
 
 All of them decide by themselves whether they go to the inn tonight. Their packages compare the rank of each with one
 number of the land. This script knows neither that number nor a reason. It only asks what they want to do, and never
-moves anybody whom the player can see.}
+moves anybody whom the player can see.
+
+People whom nobody sees take their time to choose, and some whom it had just carried to the inn were back in the closed
+room a few seconds later. So after anything that can change their minds it looks several times, asks anew each time, and
+goes on until everybody is where they want to be. In an ordinary hour it looks once.}
 
 Actor[] Property People Auto
 ObjectReference[] Property Places Auto
@@ -29,30 +33,41 @@ Float Property Gap = 7.0 AutoReadOnly Hidden
 {Days until somebody else has the place of a dead guest.}
 Float Property Late = 4.0 AutoReadOnly Hidden
 {Hours after a wait in which the land may still be working off what was missed. After three months it needs that long.}
+Int Property Least = 4 AutoReadOnly Hidden
+{So many looks at least after something new. Whoever has not chosen yet looks like somebody who wants to stay.}
+Int Property Most = 8 AutoReadOnly Hidden
+{And so many at most. The rest has to wait for the next hour.}
+Float Property Pause = 3.0 AutoReadOnly Hidden
+{Seconds between two of them.}
 Int Property Heard = 0 Auto Hidden
 {How often the land has had news. Before the first time nobody goes out.}
-Int Property Looks = 0 Auto Hidden
-{How often this script has looked at everybody and was done with it.}
+Bool Property Settled = False Auto Hidden
+{It has looked often enough since the last piece of news or the last full hour.}
 
 Float lookedAt = 0.0 ; In hours, like the next one
 Float missedAt = -99.0 ; When hours had gone by at once and the land had not said yet what they brought
 Float[] died
-Bool looking = False
-Bool asked = False
-Bool unseen = False
+Bool[] leaving ; Who wanted to go home at the last look
+Bool unsure = False ; Whether there was somebody at the last look who wants to go home and has to be asked again
+; Since it was last done:
+Bool unseen = False ; Hours went by at once
+Bool fresh = False ; There was something new
+Int holder = 0 ; The caller who looks now
 
 Event OnInit()
     RegisterForSingleUpdateGameTime(0.05)
 EndEvent
 
 Event OnUpdateGameTime()
+    Settled = False
     Float now = Hours()
     NextHour(now)
     Bool jumped = now - lookedAt > 1.5
     If jumped
         missedAt = now
     EndIf
-    Ask(jumped)
+    Int hour = (now as Int) % 24
+    Ask(jumped, jumped || hour == 20 || hour == 0) ; When the evenings begin and when they end
 EndEvent
 
 ; Three minutes after every full hour, because people whom nobody sees choose what to do at full hours.
@@ -67,61 +82,79 @@ EndFunction
 
 ; Sets the hour as well. Or after somebody has turned the calendar back, nobody would look until that day comes again.
 Event OnUpdate()
+    Settled = False
     Heard += 1
     Float now = Hours()
     NextHour(now)
     Bool jumped = now - missedAt < Late
     missedAt = -99.0
-    Ask(jumped)
+    Ask(jumped, True)
 EndEvent
 
 Float Function Hours()
     Return Utility.GetCurrentGameTime() * 24.0
 EndFunction
 
-; Only one at a time. Whoever comes second goes away, and the first one looks again before stopping. One who has not
-; begun again for so long is dead, as after an update of the script.
-Function Ask(Bool jumped)
-    asked = True
+; Only one at a time. Whoever comes later takes over, and the one before stops at the next person. So nobody has to find
+; out whether the one before is dead, as after an update of the script. jumped: hours went by at once, so nobody saw who
+; came and who went. news: they may think otherwise than before. Returns how many were carried.
+Int Function Ask(Bool jumped, Bool news)
+    Settled = False
+    holder += 1
+    Int me = holder
     unseen = unseen || jumped
-    If looking && Math.abs(Hours() - lookedAt) < 1.5
-        Return
-    EndIf
-    looking = True
-    While asked
-        asked = False
-        Bool before = unseen
-        unseen = False
-        Look(before)
-    EndWhile
-    looking = False
-EndFunction
-
-; jumped: hours went by at once, so nobody saw who came and who went. Returns how many were carried.
-Int Function Look(Bool jumped)
+    fresh = fresh || news
     lookedAt = Hours()
     If !died
         died = new Float[64]
+    EndIf
+    If !leaving
+        leaving = new Bool[64]
     EndIf
     If Heard == 0
         Return 0
     EndIf
     Int i = People.Length
-    While i > 0
+    While i > 0 && holder == me
         i -= 1
         People[i].EvaluatePackage()
     EndWhile
     Utility.Wait(1.0) ; They choose at their next turn
+    Int carried = 0
+    Int looks = 0
+    Bool again = True
+    While again && holder == me
+        Int now = Look(me)
+        carried += now
+        looks += 1
+        again = looks < Most && (now > 0 || unsure || (fresh && looks < Least))
+        If again
+            Utility.Wait(Pause)
+        EndIf
+    EndWhile
+    If holder == me
+        unseen = False
+        fresh = False
+        Settled = True
+    EndIf
+    Return carried
+EndFunction
+
+; Asks everybody once what they want now. Returns how many were carried.
+Int Function Look(Int me)
+    lookedAt = Hours()
     Actor player = Game.GetPlayer()
     Cell closed = Lodge.GetParentCell()
     Float hour = Hours() - (Utility.GetCurrentGameTime() as Int) * 24.0
+    Bool jumped = unseen
     Bool over = jumped || (hour >= 4.0 && hour < 19.0) ; By four even those who got stuck on the way are at home
     Int carried = 0
     Int out = 0
     Int each = People.Length / Inns.Length
     Bool shut = False
-    i = People.Length
-    While i > 0
+    unsure = False
+    Int i = People.Length
+    While i > 0 && holder == me
         If i % each == 0
             shut = Inns[i / each - 1].IsLocked()
         EndIf
@@ -129,14 +162,19 @@ Int Function Look(Bool jumped)
         Actor who = People[i]
         If died[i] > 0.0 || who.IsDead()
             Bury(i, player)
-        ElseIf (!shut && Bring(i, closed, player, jumped)) || TakeHome(i, closed, player, over, shut)
-            carried += 1
-        ElseIf who.GetParentCell() != closed
-            out += 1
+        Else
+            Cell here = who.GetParentCell()
+            Package wish = who.GetCurrentPackage()
+            Bool moved = !shut && Bring(i, here, wish, closed, player, jumped)
+            If moved || TakeHome(i, here, wish, closed, player, over, shut)
+                carried += 1
+            ElseIf here != closed
+                out += 1
+            EndIf
         EndIf
     EndWhile
-    Looks += 1
-    If out > 0 && hour < 4.0 ; Or half of them would stand behind a stranger's door for an hour, in everybody's way
+    If out > 0 && hour < 4.0 && holder == me
+        ; Or half of them would stand behind a stranger's door for an hour, in everybody's way
         RegisterForSingleUpdateGameTime(0.25)
     EndIf
     Return carried
@@ -145,13 +183,12 @@ EndFunction
 ; Everybody who wants to be at the inn sets out from a door and walks. Two sorts are at their places at once: those for
 ; whom the hours went by unseen, and those who would come through the gate while the player is outside the walls. But
 ; never before the player's eyes. Then the door has to do, and if the player is there as well, the next hour.
-Bool Function Bring(Int i, Cell closed, Actor player, Bool jumped)
+Bool Function Bring(Int i, Cell here, Package wish, Cell closed, Actor player, Bool jumped)
     Actor who = People[i]
-    If Evenings.Find(who.GetCurrentPackage()) < 0 || Sees(player, who)
+    If Evenings.Find(wish) < 0 || Sees(player, who)
         Return False
     EndIf
     ObjectReference goal = Doors[i]
-    Cell here = who.GetParentCell()
     If jumped || (Gates.Find(goal) >= 0 && Sees(player, goal))
         Cell inn = Places[i].GetParentCell()
         If here == inn
@@ -163,20 +200,30 @@ Bool Function Bring(Int i, Cell closed, Actor player, Bool jumped)
     If goal == Doors[i] && (here != closed || Sees(player, goal)) ; On the way already, or an hour late
         Return False
     EndIf
+    leaving[i] = False
     who.MoveTo(goal)
     who.EvaluatePackage()
     Return True
 EndFunction
 
 ; Whoever goes home vanishes behind that door. If the evening is over, from anywhere. Those with other business stay.
+; One answer is not enough, because somebody who has just been carried may not have chosen anew. It takes two looks.
 ; shut: while the inn is locked everybody is at home, or they would walk through a battle or stand before that door.
-Bool Function TakeHome(Int i, Cell closed, Actor player, Bool over, Bool shut)
+Bool Function TakeHome(Int i, Cell here, Package wish, Cell closed, Actor player, Bool over, Bool shut)
     Actor who = People[i]
-    If who.GetParentCell() == closed || Sees(player, who)
+    Bool before = leaving[i]
+    leaving[i] = here != closed && Homes.Find(wish) >= 0
+    If here == closed || Sees(player, who)
         Return False
-    ElseIf !shut && (Homes.Find(who.GetCurrentPackage()) < 0 || (!over && !SIPlace.Near(who, Doors[i], 900.0)))
-        Return False
+    ElseIf !shut
+        If !leaving[i] || (!over && !SIPlace.Near(who, Doors[i], 900.0))
+            Return False
+        ElseIf !before
+            unsure = True
+            Return False
+        EndIf
     EndIf
+    leaving[i] = False
     who.MoveToMyEditorLocation()
     Return True
 EndFunction

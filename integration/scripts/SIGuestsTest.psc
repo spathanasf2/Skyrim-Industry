@@ -138,10 +138,12 @@ Function Word(Int before)
         silent = True
         Usher.News()
     EndIf
-    Int looks = -1
-    While looks != Usher.Looks ; A look takes up to six seconds
-        looks = Usher.Looks
-        Pass(8.0)
+    since = Utility.GetCurrentRealTime()
+    While Usher.Heard <= before && Utility.GetCurrentRealTime() - since < 10.0
+        Pass(0.5)
+    EndWhile
+    While !Usher.Settled && Utility.GetCurrentRealTime() - since < 90.0 ; Half a minute, because it looks several times
+        Pass(1.0)
     EndWhile
 EndFunction
 
@@ -194,7 +196,7 @@ EndFunction
 Function Fill(Int town, Int many)
     Signs[town].SetValue(many as Float)
     Float since = Utility.GetCurrentRealTime()
-    Int carried = Usher.Look(True)
+    Int carried = Usher.Ask(True, True)
     Say("guests,fill," + town + "," + many + "," + carried + "," + (Utility.GetCurrentRealTime() - since))
 EndFunction
 
@@ -289,7 +291,7 @@ Function Closing()
     Signs[1].SetValue(0.0)
     player.MoveTo(Quiet)
     Utility.Wait(2.0)
-    Usher.Look(True)
+    Usher.Ask(True, True)
     Int home = 0
     Int i = 0
     While i < 2 * Each

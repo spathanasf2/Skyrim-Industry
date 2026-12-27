@@ -224,8 +224,12 @@ def met(log):
         for name, asleep in (("reckoning", "alone"), ("absence", "away")):
             slow = [max(talks[other][i] for other in ("quiet", "before", asleep)) for i in (0, 1)]
             answer, shelf, _ = talks[name]
-            yield (f"{name}: the smith answers and lays his shelf as soon as without the land",
-                   0 <= answer <= slow[0] + 0.5 and 0 <= shelf <= slow[1] + 0.75, f"{answer:.2f} s, {shelf:.2f} s. "
+            # After days away the bank works off every hour of them, and his shelf has to wait for it, land or no land. The
+            # two talks meet it at different moments: with the land asleep the counter was the one that had to wait
+            patience = 0.75 if name == "reckoning" else 12
+            yield (f"{name}: the smith answers and lays his shelf as soon as without the land"
+                   + ("" if name == "reckoning" else ", or once the bank has caught up"),
+                   0 <= answer <= slow[0] + 0.5 and 0 <= shelf <= slow[1] + patience, f"{answer:.2f} s, {shelf:.2f} s. "
                    f"With the land asleep {talks[asleep][0]:.2f} s, {talks[asleep][1]:.2f} s")
         answer, _, since = talks["soon"]
         yield ("Whoever speaks to him again at once waits for the rest of Skyrim's five seconds, with nothing to reckon",

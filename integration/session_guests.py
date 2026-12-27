@@ -1,6 +1,6 @@
 """The two inns with thirty-four, seventeen and four guests by the number of the land, with nobody at the keyboard.
 
-    python -B -m integration.live guests         about nine minutes
+    python -B -m integration.live guests         about twelve minutes
     python -B -m integration.rehearse guests     the same in the simulated game
 
 First the guests stand in rows in a bright room, for somebody to look at their faces. Then the clock jumps to the
@@ -34,7 +34,7 @@ PULPIT = 75, -273
 BRYNJOLF, CITY = 0x020545, 0x01A26F
 PICTURES = 4 + 4 * len(STEPS) + 4
 NUMBER = re.compile(r"-?\d{1,9}(\.\d+)?")  # And not a row of nineteen places
-TABLE = 35, 25  # Half of what nobody can stand in, a little less than it is
+HIGH = 90  # The floors are at 64 to 71, a bench at 98 and a table at 131
 # Where the street door of the Mare leads, and the one behind the kitchen. And how far one gets before a look
 ENTRANCES, STEPS_IN = ((-125, -1102), (-1152, -576)), 350
 
@@ -66,13 +66,12 @@ def files(scripts):
 
 def troubles(t, here):
     """Who of the guests in an inn is where nobody should be. here is {place in the list: (sits, x, y, z)}."""
-    tables = [row["at"] for row in INNS[t]["furniture"][:1]]
     for i, (sits, *at) in here.items():
         others = [other[1:3] for j, other in here.items() if j != i and other[0] != 3]
-        if not 40 < at[2] < 125:
-            yield i, "at a wrong height"
-        elif sits != 3 and any(abs(at[0] - x) < TABLE[0] and abs(at[1] - y) < TABLE[1] for x, y, _ in tables):
-            yield i, "inside the table"
+        if not 40 < at[2] < HIGH:
+            yield i, f"at the height of {at[2]:.0f}, on a table or below the floor"
+        elif not sits and any(guests.within(row, *at[:2], -10) for row in INNS[t]["furniture"]):
+            yield i, "inside a table or a bench"
         elif sits != 3 and any(dist(at[:2], other) < 18 for other in others):
             yield i, "inside somebody"
         elif dist(at[:2], INNS[t]["guests"][i]["at"][:2]) > 420:
@@ -89,9 +88,10 @@ def visit(t, number, looks):
     here = {i: row[2:] for i, row in last.items() if row[0]}
     seats = {i for i in wanted if INNS[t]["guests"][i]["does"] == "sits"}
     without = [i + 1 for i in sorted(seats) if here.get(i, [0])[0] != 3]
-    yield f"{name}: at least three of four who want a seat have one", 4 * len(without) <= len(seats), (
+    yield f"{name}: everybody who wants a seat has one", not without, (
         f"{len(seats) - len(without)} of {len(seats)}, without one {without}")
-    found = [f"{i + 1} is {why}" for i, why in troubles(t, here)]
+    climbs = [f"{i + 1} was at the height of {row[5]:.0f}" for i, row in first.items() if row[0] and row[5] >= HIGH]
+    found = climbs + [f"{i + 1} is {why}" for i, why in troubles(t, here)]
     yield f"{name}: nobody is stuck", not found and len(here) >= len(wanted), "; ".join(found)
 
 

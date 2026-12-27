@@ -7,13 +7,19 @@ two homes.
 
 inns.json has both inns. Its keys:
 
-room       the inn, which gets the furniture for good. With four guests the long table is still empty
+room       the inn
+furniture  stands there for good, and only the guests sit on it. With four guests the long table is still empty
 crime      hears of crimes against these guests. citizens are the town's people
 door       its stock door to the street. While that is locked nobody goes there
 gate       a stock mark outside the gate of the town. Every other guest comes from there, the rest from house
 house      a stock room of the town. behind is the place inside its door
 guests     in the order of ranks. does says whether somebody sits near that place or stands there with a mug. faces
            are borrowed, and the game rolls one of them for each life
+
+Whoever sits takes any free seat of the furniture within SEARCH of the own place. So each place reaches seats enough for
+everybody who could be there first. In the Mare those are only our own, because nine people of the stock game and the
+four of the mine need the others. Nor does the way to a place from any door lead across a table. In the Mare that is so
+by the choice of the places, in the Bee only by the box that cuts the table out of the walk map.
 
 By day they stand in a closed room that nobody can enter. SIUsher.psc carries them from there to a door and back. The
 rest of the way they walk.
@@ -23,7 +29,7 @@ rest of the way they walk.
     guests.add()  # The land has to be part of the same plugin
 """
 
-from math import radians
+from math import cos, radians, sin
 
 from integration import esp, land
 from integration.esp import numbers, text
@@ -34,12 +40,20 @@ from integration.people import AUTO_STATS, BODY, FACE, SEX, borrows_face, packag
 SCRIPTS = ("SIUsher",)
 # 1D00 to 1DFF belong to the guests. number() has the numbers of each inn
 IDS = {"SIUsherQuest": 0x1D00, "SIGuests": 0x1D01, "SIGuestLodge": 0x1D02, "GuestLodgeMark": 0x1D03}
-FIRST = {"way": (0x1D04, 4), "house": (0x1D0C, 1), "floor": (0x1D10, 9), "furniture": (0x1D20, 8)}
+FIRST = {"way": (0x1D04, 4), "house": (0x1D0C, 1), "floor": (0x1D10, 9), "furniture": (0x1D20, 8),
+         "cut": (0x1D30, 8)}
 SEATS, SORTS = 20, ("person", "faces", "guest", "place")  # From 1D40 on, twenty of each sort for each inn
 WAYS = "SIGuestSits", "SIGuestStands", "SIToTheGate", "SIToTheHouse"
 OPENS, HOURS = 20, 4  # The books of the land close at seven, and people whom nobody sees choose at full hours
-# How far from their places people look for a seat, and how far those with a mug stroll. Seen in the running game
-SEARCH, STROLL = 170, 130
+# How far from their places people look for a seat, and how far those with a mug stroll. Seen in the running game. The
+# middle of the furniture counts there, not the seat
+SEARCH, STROLL = 150, 130
+# How many can sit there, then half the width, the front and the back edge, and whether it is a table. Measured on the
+# shapes at which people stop
+FURNITURE = {"0B0104": (6, 107, -95, 95, True), "0B0105": (3, 107, -52, 95, True), "02E6CF": (3, 84, -16, 16, False)}
+# An invisible box on the layer that cuts it out of the walk map. The stock game has 441 of them, five around tables of
+# this sort. Its height and that of its middle are the same as there
+BOX, CUTS, TALL, RAISED = "000021", 49, 54, 44
 CITIZEN = "01326B"  # A class
 OUT_OF_EVENTS = "0ABDAE"  # Whoever is in this stock faction gets no part in a random event
 UNSEEN, STANDING = "00003B", "097539"  # A mark, and one at which people stand and drink
@@ -64,6 +78,14 @@ def number(sort, inn, i=0):
     return first + many * inn + i
 
 
+def within(row, x, y, more=0):
+    """Whether a place lies in a piece of furniture, or no farther than more from it."""
+    turn, (_, half, front, back, _) = radians(row["heading"]), FURNITURE[row["form"]]
+    east, north = x - row["at"][0], y - row["at"][1]
+    return abs(east * cos(turn) - north * sin(turn)) <= half + more and (
+        front - more <= east * sin(turn) + north * cos(turn) <= back + more)
+
+
 def names(plan):
     """Everything that a plan or a script can name, with its number."""
     found = {**IDS, **{f"GuestFloor{i + 1}": number("floor", 0, i) for i in range(FIRST["floor"][1])}}
@@ -72,7 +94,10 @@ def names(plan):
             raise ValueError(f"{inn['name']} needs a guest for each rank, and at most {SEATS}")
         found.update((f"{way}{inn['name']}", number("way", t, i)) for i, way in enumerate(WAYS))
         found[f"BehindTheDoor{inn['name']}"] = number("house", t)
-        found.update((f"GuestFurniture{inn['name']}{i + 1}", number("furniture", t, i)) for i in range(len(inn["furniture"])))
+        for i, row in enumerate(inn["furniture"]):
+            found[f"GuestFurniture{inn['name']}{i + 1}"] = number("furniture", t, i)
+            if FURNITURE[row["form"]][-1]:
+                found[f"GuestCut{inn['name']}{i + 1}"] = number("cut", t, i)
         for i in range(len(inn["guests"])):
             found.update((f"{sort.title()}{inn['name']}{i + 1:02}", number(sort, t, i)) for sort in ("guest", "place"))
     return found
@@ -108,9 +133,21 @@ class Guests:
         self.plugin.place(room, IDS["GuestLodgeMark"], self.raw(ARRIVAL), (0, 0, 8), persistent=True)
 
     def furniture(self, t, inn):
+        """It belongs to the guests, so nobody else sits down there. The walk map of the stock game knows nothing of it.
+        Without the box people would take the short way over the table."""
+        room = self.raw(inn["room"])
         for i, row in enumerate(inn["furniture"]):
-            self.plugin.place(self.raw(inn["room"]), number("furniture", t, i), self.raw(row["form"]), row["at"],
-                              (0, 0, radians(row["heading"])), persistent=True)
+            (x, y, z), turn = row["at"], radians(row["heading"])
+            self.plugin.place(room, number("furniture", t, i), self.raw(row["form"]), (x, y, z), (0, 0, turn),
+                              persistent=True, extra=[esp.owner(self.raw("SIGuests"))])
+            _, half, front, back, table = FURNITURE[row["form"]]
+            if table:
+                off = (front + back) / 2
+                self.plugin.place(
+                    room, number("cut", t, i), self.raw(BOX), (x + off * sin(turn), y + off * cos(turn), z + RAISED),
+                    (0, 0, turn), persistent=True, extra=[
+                        (b"XPRM", numbers("3f3ffI", half, (back - front) / 2, TALL, 1, 1, 0, 0.15, 1)),
+                        (b"XTRI", numbers("I", CUTS))])
 
     def ways(self, t, inn):
         """Two packages that lead to the inn, for all who sit and all who stand, and two that lead home."""

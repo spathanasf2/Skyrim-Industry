@@ -1,6 +1,6 @@
 """Two weeks in Whiterun and Riften with everything that the land shows, with nobody at the keyboard.
 
-    python -B -m integration.live weeks         about ten minutes
+    python -B -m integration.live weeks         about twelve minutes
     python -B -m integration.rehearse weeks     the same in the simulated game
 
 The other sessions of the land look at one part each and mostly set its numbers themselves. Here a new game begins, and
@@ -158,6 +158,9 @@ def met(log):
             for name, rows in journal.told(log, "weeks").items() if "|" not in name}
     at = {name: {int(row[0]): row[1:] for row in told.get(name, [])} for name in (
         "stop", "street", "ready", "rooms", "window", "journey", "loaded")}
+    inside = {}
+    for i, *row in told.get("inside", []):
+        inside.setdefault(int(i), []).append(row)
     looks = {}
     for i, look, k, *row in told.get("guest", []):
         looks.setdefault(int(i), {}).setdefault(int(look), {})[int(k)] = row
@@ -192,8 +195,9 @@ def met(log):
         if kind in INNS:
             many[kind][int(day)] = sum(row[0] == 1 for row in here.get(0, {}).values())
             pace[kind][int(day)] = 1000 * frame
-            there, took = at["ready"].get(i, (0, 0))
-            yield f"{name}: how long after the news until all were there", None, f"{there:g} after {took:.1f} s"
+            _, took, settled = at["ready"].get(i, (0, 0, 0))
+            yield (f"{name}: the usher was done before the player came in", settled == 1, f"after {took:.1f} s, inside "
+                   + ", ".join(f"{there:g} after {seconds:.1f} s" for seconds, there in inside.get(i, [])))
         elif kind in TOWNS:
             t = TOWNS.index(kind)
             yield (f"{name}: as many rooms are boarded up as homes are gone",
@@ -282,5 +286,5 @@ def judge(log):
 
 
 TEST = live.Test(files, tuple(dict.fromkeys((PLUGIN, "SIAlone", *branch_plugin.SCRIPTS))),
-                 (branch_plugin.NAME, f"{PLUGIN}.esp"), LOG, "weeks,done", judge, 720, simulated=dict(clamp=True),
+                 (branch_plugin.NAME, f"{PLUGIN}.esp"), LOG, "weeks,done", judge, 900, simulated=dict(clamp=True),
                  prepare=prepare)

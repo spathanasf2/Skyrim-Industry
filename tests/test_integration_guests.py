@@ -4,14 +4,17 @@ In most tests the land keeps silent, and the test says how many sit at the inns.
 
 from fractions import Fraction
 import functools
+import heapq
 import math
 import random
 import struct
 import unittest
 from unittest.mock import patch
 
-from integration import assembly, branch_plugin, esp, guests, land, live, people, rehearse, session_guests, takeover
+from integration import (assembly, branch_plugin, esp, guests, land, live, navmesh, people, rehearse, session_guests,
+                         takeover)
 from integration.branch_plugin import NAME, SCRIPTS
+from integration.fake_people import Actor
 from records import iter_records
 from tests import whole_mod
 from tests.test_integration_compile import creation_kit
@@ -26,6 +29,13 @@ KNOWN = {"worldspace": (b"WRLD",)}  # Until branch_plugin.py has it
 # Where people of stock scenes in the Bee and Barb stand or go: Maramal, who preaches there when the player first comes
 # in, the two whom he scolds, and Brynjolf in the evening
 SCENES = 0x05CE28, 0x05CE2D, 0x05CE2C, 0x020F18
+# Where one comes in: from the street, and by the back door
+DOORS = ((-128, -1075), (-1152, -576)), ((125, 330), (-205, -590))
+# How many of the stock game may sit in the evening on what our guests can reach there. Talen-Jei goes everywhere in the
+# Bee, and Marcurio stays at the second bench. In the Mare Sigurd, Sinmir, Olfrid, Brenuin, Ulfberth, Carlotta, Mikael
+# and Ysolda can take any seat between eight and midnight, Brill from ten on, and on their payday four miners eat there
+OTHERS = {0x0BEB0B: 1, 0x0BEB0C: 2, 0x0BEB0F: 1, 0x0BEC2E: 0}
+SITS = 0x40  # The highest byte of MNAM: people sit there, and do not lean or sleep
 
 
 def assembled(data, real=assembly.assemble):
@@ -69,6 +79,126 @@ def play(*changes, **options):
 def world(files=None, **options):
     return rehearse.world(files or finished(), rehearse.compiled(OURS), creation_kit() / "Data" / "Skyrim.esm",
                           clamp=True, **options)
+
+
+@functools.lru_cache(maxsize=1)
+def rooms():
+    """What the stock game has in the two inns: {number of the room: (seats, walk map)}. seats has {number: (east,
+    north, how many can sit there, whether it belongs to somebody)}."""
+    skyrim, wanted = creation_kit() / "Data" / "Skyrim.esm", {int(inn["room"], 16) for inn in INNS}
+    sits = {}
+    for row in iter_records([skyrim], {b"FURN"}):
+        marks = int.from_bytes(row.fields.get(b"MNAM", [b""])[0], "little")
+        if marks >> 24 == SITS:
+            sits[int(row.key[-8:], 16)] = bin(marks & 0xFFFFFF).count("1")
+    found, here = {}, None
+    for row in iter_records([skyrim], {b"CELL", b"REFR", b"NAVM"}):
+        number = int(row.key[-8:], 16)
+        if row.kind == b"CELL":
+            if len(found) == len(wanted) and number not in wanted:
+                return found
+            here = found.setdefault(number, [{}, None]) if number in wanted else None
+        elif here and row.kind == b"NAVM":
+            here[1] = navmesh.decode(row.fields[b"NVNM"][0])
+        elif here and int.from_bytes(row.fields[b"NAME"][0], "little") in sits:
+            east, north, up = struct.unpack_from("<3f", row.fields[b"DATA"][0])
+            many = sits[int.from_bytes(row.fields[b"NAME"][0], "little")]
+            if up < 130:  # Downstairs
+                here[0][number] = east, north, many, b"XOWN" in row.fields
+
+
+class Floor:
+    """The ground floor of an inn as squares on which one can walk, and the shortest ways over them. taken says of a
+    place whether something stands there."""
+
+    STEP = 16
+
+    def __init__(self, walk, taken=lambda *_: False):
+        self.free = set()
+        for a, b, c, *_ in walk.tris:
+            a, b, c = corners = [walk.verts[i] for i in (a, b, c)]
+            if not 30 < sum(corner[2] for corner in corners) / 3 < 100:
+                continue
+            low, high = ([side(corner[k] for corner in corners) for k in (0, 1)] for side in (min, max))
+            for i in range(math.floor(low[0] / self.STEP), math.ceil(high[0] / self.STEP) + 1):
+                for j in range(math.floor(low[1] / self.STEP), math.ceil(high[1] / self.STEP) + 1):
+                    x, y = i * self.STEP, j * self.STEP
+                    turns = [(q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0])
+                             for p, q in ((a, b), (b, c), (c, a))]
+                    if (min(turns) >= 0 or max(turns) <= 0) and not taken(x, y):
+                        self.free.add((i, j))
+
+    def near(self, place):
+        """The free square next to a place, which has to be close by."""
+        spot = tuple(part / self.STEP for part in place)
+        found = min(self.free, key=lambda square: math.dist(square, spot))
+        if math.dist(found, spot) * self.STEP > 30:
+            raise AssertionError(f"nobody can stand at {place}")
+        return found
+
+    def clear(self, one, other):
+        many = max(abs(a - b) for a, b in zip(one, other)) * 2 or 1
+        return all((round(one[0] + (other[0] - one[0]) * k / many), round(one[1] + (other[1] - one[1]) * k / many))
+                   in self.free for k in range(many + 1))
+
+    def ways(self, door):
+        """From a door to everywhere, as {square: the corner before it}. Each corner sees the next one."""
+        start = self.near(door)
+        before, long, todo, done = {start: start}, {start: 0}, [(0, start)], set()
+        while todo:
+            _, here = heapq.heappop(todo)
+            if here in done:
+                continue
+            done.add(here)
+            for i, j in ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)):
+                there = here[0] + i, here[1] + j
+                if there not in self.free or there in done:
+                    continue
+                corner = before[here] if self.clear(before[here], there) else here
+                far = long[corner] + math.dist(corner, there)
+                if far < long.get(there, math.inf):
+                    before[there], long[there] = corner, far
+                    heapq.heappush(todo, (far, there))
+        return before
+
+    def steps(self, ways, goal):
+        """The places on the way to a goal, every four units."""
+        here = self.near(goal)
+        if here not in ways:
+            raise AssertionError(f"no way leads to {goal}")
+        while ways[here] != here:
+            there, far = ways[here], math.dist(here, ways[here]) * self.STEP
+            for k in range(int(far / 4) + 1):
+                yield tuple((a + (b - a) * 4 * k / far) * self.STEP for a, b in zip(here, there))
+            here = there
+
+
+def reach(inn, guest):
+    """The places in the plan of the furniture on which a guest looks for a seat."""
+    return {k for k, row in enumerate(inn["furniture"]) if math.dist(row["at"][:2], guest["at"][:2]) <= guests.SEARCH}
+
+
+def behind(row):
+    """Where people stand before they sit down: at a table behind its benches, otherwise in front."""
+    many, _, front, back, table = guests.FURNITURE[row["form"]]
+    x, y, turn = *row["at"][:2], math.radians(row["heading"])
+    sides = ([back + 30] if table else []) + ([front - 30] if not table or many == 6 else [])
+    return [(x + u * math.cos(turn) + v * math.sin(turn), y - u * math.sin(turn) + v * math.cos(turn))
+            for v in sides for u in (-55, 0, 55)]
+
+
+def slow(late, seconds):
+    """A patch: these people take so many seconds to choose something new while nobody sees them."""
+    choose, since = Actor._choose, {}
+
+    def later(who, game):
+        play = game.clocks["play"]
+        if who in late and not game.near(who) and play - since.setdefault(who, play) < seconds:
+            who.told = True  # And looks again at the next picture
+            return
+        since.pop(who, None)
+        choose(who, game)
+    return patch.object(Actor, "_choose", later)
 
 
 def come(number):
@@ -141,7 +271,8 @@ class RecordTests(unittest.TestCase):
     def test_the_numbers_stay_where_they_are(self):
         """A save knows people and places by these. The last ones are free for more guests."""
         self.assertEqual({form & 0xFFFFFF for form in self.mine}, {
-            *range(0x1D00, 0x1D0E), *range(0x1D10, 0x1D19), *range(0x1D20, 0x1D23), *range(0x1D28, 0x1D2B),
+            *range(0x1D00, 0x1D0E), *range(0x1D10, 0x1D19), *range(0x1D20, 0x1D25), *range(0x1D28, 0x1D2B), 0x1D30,
+            0x1D38,
             *(first + i for first in range(0x1D40, 0x1DE0, 20) for i in range(EACH))})
         self.assertEqual([self.own(sort, 1, 18).id & 0xFFFFFF for sort in guests.SORTS],
                          [0x1DA2, 0x1DB6, 0x1DCA, 0x1DDE])
@@ -221,12 +352,106 @@ class RecordTests(unittest.TestCase):
         stock, _, _ = rehearse.stock(self.skyrim, {*SCENES})
         marks = [struct.unpack_from("<2f", row.first(b"DATA")) for row in stock.records if row.id in SCENES]
         self.assertEqual(len(marks), len(SCENES))
-        bee, half = INNS[1], (62, 92)
-        table = bee["furniture"][0]["at"]
         for mark in marks:
-            for guest in bee["guests"]:
+            for guest in INNS[1]["guests"]:
                 self.assertGreater(math.dist(mark, guest["at"][:2]), 70, guest)
-            self.assertTrue(any(abs(a - b) > size + 25 for a, b, size in zip(mark, table, half)), mark)
+            for row in INNS[1]["furniture"]:
+                self.assertFalse(guests.within(row, *mark, 25), (mark, row))
+
+
+@unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
+class RoomTests(unittest.TestCase):
+    """Seats and ways in the two inns, by what Skyrim.esm says of their rooms. The simulated game knows neither."""
+
+    def test_everybody_who_sits_has_a_seat_even_if_all_others_come_first(self):
+        for inn in INNS:
+            stock, _ = rooms()[int(inn["room"], 16)]
+            sitting = {i: reach(inn, guest) for i, guest in enumerate(inn["guests"]) if guest["does"] == "sits"}
+            self.assertEqual((len(sitting), EACH - len(sitting)), (14, 5))  # More would look overfull
+            for i, mine in sitting.items():
+                at = inn["guests"][i]["at"][:2]
+                near = {number for number, (*place, _, owned) in stock.items()
+                        if not owned and math.dist(place, at) <= guests.SEARCH}
+                if inn["name"] == "Mare":
+                    self.assertEqual(near, set(), (i, "the people of the stock game need these"))
+                seats = sum(guests.FURNITURE[inn["furniture"][k]["form"]][0] for k in mine)
+                seats += sum(stock[number][2] for number in near)
+                rivals = sum(OTHERS[number] for number in near)
+                for j, others in sitting.items():
+                    there = inn["guests"][j]["at"][:2]
+                    rivals += j != i and bool(others & mine or any(
+                        math.dist(stock[number][:2], there) <= guests.SEARCH for number in near))
+                self.assertGreater(seats, rivals, f"guest {i} of the {inn['name']} at {at}")
+
+    def test_with_four_guests_the_long_table_is_empty(self):
+        for inn in INNS:
+            self.assertTrue(guests.FURNITURE[inn["furniture"][0]["form"]][-1])
+            for guest in inn["guests"][:4]:
+                self.assertNotIn(0, reach(inn, guest))
+
+    def test_no_way_from_a_door_leads_across_a_table(self):
+        """In the Mare not even on the walk map of the stock game, but for a corner. In the Bee the table stands in the
+        middle of the hall, and from one door or the other nearly everybody would climb over it without the box."""
+        for inn, doors in zip(INNS, DOORS):
+            _, walk = rooms()[int(inn["room"], 16)]
+            tables = [row for row in inn["furniture"] if guests.FURNITURE[row["form"]][-1]]
+
+            def taken(x, y):
+                return any(guests.within(row, x, y, 4) for row in tables)
+
+            floors = [(Floor(walk, taken), -8)] + ([(Floor(walk), -16)] if inn["name"] == "Mare" else [])
+            for floor, corner in floors:  # Half a square, and less than half a person
+                for door in doors:
+                    ways = floor.ways(door)
+                    goals = [(i, guest["at"][:2]) for i, guest in enumerate(inn["guests"])]
+                    goals += [(f"seat {k}", place) for k, row in enumerate(inn["furniture"]) for place in behind(row)]
+                    for who, goal in goals:
+                        for place in floor.steps(ways, goal):
+                            for row in inn["furniture"]:  # A bench is lower. Nobody minds its edge
+                                more = corner if row in tables else -12
+                                self.assertFalse(guests.within(row, *place, more), (inn["name"], door, who, place, row))
+            floor, corner = floors[-1]
+            for guest in inn["guests"]:  # And from there to every seat that they may choose
+                if guest["does"] == "sits":
+                    ways = floor.ways(guest["at"][:2])
+                    for k in reach(inn, guest):
+                        for goal in behind(inn["furniture"][k]):
+                            for place in floor.steps(ways, goal):
+                                self.assertFalse(any(guests.within(row, *place, corner) for row in tables), guest)
+
+    def test_whoever_strolls_with_a_mug_does_not_come_to_a_table_or_a_bench(self):
+        for inn in INNS:
+            for guest in inn["guests"]:
+                if guest["does"] == "stands":
+                    for row in inn["furniture"]:
+                        self.assertFalse(guests.within(row, *guest["at"][:2], guests.STROLL * 0.9), (guest, row))
+
+    def test_nobody_is_put_into_somebody_or_into_furniture(self):
+        for inn in INNS:
+            for i, guest in enumerate(inn["guests"]):
+                for other in inn["guests"][:i]:
+                    self.assertGreater(math.dist(guest["at"], other["at"]), 36, (guest, other))
+                self.assertFalse(any(guests.within(row, *guest["at"][:2]) for row in inn["furniture"]), guest)
+
+    def test_only_the_guests_sit_on_their_furniture_and_every_table_is_cut_out_of_the_walk_map(self):
+        rows = {row.id & 0xFFFFFF: row for row in esp.load(finished()[NAME]).records if row.id >> 24}
+        for t, inn in enumerate(INNS):
+            for i, row in enumerate(inn["furniture"]):
+                piece = rows[guests.number("furniture", t, i)]
+                self.assertEqual(piece.number(b"XOWN") & 0xFFFFFF, guests.IDS["SIGuests"])
+                cut = rows.get(guests.number("cut", t, i))
+                self.assertEqual(cut is not None, guests.FURNITURE[row["form"]][-1])
+                if cut:
+                    self.assertEqual((cut.number(b"NAME"), cut.number(b"XTRI")), (0x21, 49))
+                    x, y, z, *turn = struct.unpack("<6f", cut.first(b"DATA"))
+                    half, deep, tall, *_ = struct.unpack("<3f3ffI", cut.first(b"XPRM"))
+                    box = {"form": row["form"], "at": [x, y], "heading": math.degrees(turn[2])}
+                    self.assertEqual(guests.FURNITURE[row["form"]][1], half)
+                    for edge in guests.FURNITURE[row["form"]][2:4]:  # Both ends are on the edge of the box
+                        turned = math.radians(row["heading"])
+                        end = [a + edge * way for a, way in zip(row["at"], (math.sin(turned), math.cos(turned)))]
+                        self.assertAlmostEqual(math.dist(end, box["at"]), deep, 3)
+                    self.assertTrue(z - tall < row["at"][2] and z + tall > row["at"][2] + 63)
 
 
 @unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
@@ -299,6 +524,94 @@ class EveningTests(unittest.TestCase):
         inns.news(34, 22)
         inns.game.play(0.05)
         self.assertEqual(inns.inside(), (EACH, come(22)))
+
+    def test_those_who_choose_late_come_as_well(self):
+        """People whom nobody sees take their time. Whoever looked at them once left them in the closed room for an
+        hour, and after midnight at the inn."""
+        for seconds in (3, 9):
+            inns = Evenings()
+            late = {inns.people[i] for i in (0, 9, 11, 12, EACH, EACH + 7)}
+            with slow(late, seconds), self.subTest(seconds=seconds):
+                inns.at(12)
+                inns.game.wait(9)
+                inns.news(34, 34)
+                inns.game.play(0.15)  # 27 seconds
+                self.assertEqual(inns.inside(), (EACH, EACH))
+                inns.game.wait(5)
+                inns.game.play(0.15)
+                self.assertEqual(inns.home(), 2 * EACH)
+
+    def test_whoever_is_back_in_the_closed_room_is_carried_again(self):
+        """That happened on 27 December 2026, some seconds after they had come to the Mare. The cause is not known."""
+        inns = Evenings()
+        inns.at(12)
+        inns.game.wait(9)
+        inns.news(34, 34)
+        inns.game.play(0.02)
+        self.assertEqual(inns.inside(), (EACH, EACH))
+        for i in (9, 11, 12):
+            inns.people[i].MoveToMyEditorLocation(inns.game)
+        inns.game.play(0.13)
+        self.assertEqual(inns.inside(), (EACH, EACH))
+
+    def test_one_wrong_answer_takes_nobody_home(self):
+        """Somebody who has just come to the inn may still say for a moment that they are on their way home."""
+        inns, answered = Evenings(), []
+        inns.at(12)
+        inns.game.wait(9)
+        inns.news(34, 34)
+        inns.game.play(0.02)
+        ask, who, lodge = Actor.GetCurrentPackage, inns.people[11], inns.game.find("SIGuestLodge")
+
+        @functools.wraps(ask)
+        def once(one, game):
+            if one is who and not answered:
+                answered.append(one)
+                return game.find("SIToTheHouseMare")
+            return ask(one, game)
+
+        with patch.object(Actor, "GetCurrentPackage", once):
+            for _ in range(24):
+                inns.game.play(Fraction(1, 180))
+                self.assertIsNot(who.cell, lodge)
+        self.assertEqual(answered, [who])
+
+    def test_in_an_ordinary_hour_everybody_is_asked_once(self):
+        """And after news never more often than Most says, also if somebody never gets to where they want to be."""
+        inns, asked = Evenings(), []
+        ask, people = Actor.GetCurrentPackage, inns.people
+
+        @functools.wraps(ask)
+        def counted(one, game):
+            if one in people:  # The crew of the mine is asked as well
+                asked.append(one)
+            return ask(one, game)
+
+        with patch.object(Actor, "GetCurrentPackage", counted):
+            for hour in (9, 15, 22):
+                inns.at(hour)
+                if hour == 15:
+                    inns.at(19.3)
+                    inns.news(34, 34)
+                    inns.at(22)
+                asked.clear()
+                inns.game.play(1)
+                with self.subTest(hour=hour):
+                    self.assertEqual(len(asked), 2 * EACH)
+            inns.at(12)
+            inns.game.wait(9)
+            home = Actor.MoveTo
+
+            @functools.wraps(home)
+            def never(one, game, *more):
+                if one is not people[5]:
+                    home(one, game, *more)
+
+            with patch.object(Actor, "MoveTo", never):
+                asked.clear()
+                inns.news(34, 34)
+                inns.game.play(0.5)
+            self.assertEqual(asked.count(people[5]), 8)
 
     def test_whoever_waits_at_the_inn_sees_them_come_through_the_door(self):
         inns = Evenings()
@@ -493,8 +806,7 @@ class SessionTests(unittest.TestCase):
                     "Mare, 4 in the land: all of them are there when the player comes in",
                     "Mare: the more come, the more sit"}),
                 ("half of the Bee's guests have no home in the evening", whole_mod.altered(
-                    "SIToTheHouseBee", b"PSDT", ends_at_noon), {
-                    "On the first evening as many are at both inns as the land says",
+                    "SIToTheHouseBee", b"PSDT", ends_at_noon), {  # On the first evening nobody was there before
                     "Bee, 17 in the land: all of them are there when the player comes in",
                     "Bee, 4 in the land: all of them are there when the player comes in"})):
             with self.subTest(title):

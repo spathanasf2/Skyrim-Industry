@@ -13,6 +13,8 @@ Int Property Inside = 0 Auto Hidden
 {Coins of the bag that belong into this pocket.}
 Int Property Lies = 0 Auto Hidden
 {So many of them have really been put there.}
+Bool Property Pays = False Auto Hidden
+{From the moment when they have the bag until the evening, also if it is empty.}
 Int Property Stolen = 0 Auto Hidden
 {Coins of the bag that the player has taken since they were last written into the books,}
 Int Property Brought = 0 Auto Hidden
@@ -26,6 +28,7 @@ EndFunction
 Function Fill(Int coins)
     Inside = coins
     Lies = 0
+    Pays = True
     Put()
 EndFunction
 
@@ -70,6 +73,7 @@ Function Empty()
     Int left = Lies
     Inside = 0
     Lies = 0
+    Pays = False
     If them && left > 0
         If left > them.GetItemCount(Gold)
             left = them.GetItemCount(Gold)
@@ -80,9 +84,10 @@ Function Empty()
     EndIf
 EndFunction
 
-; From somebody's hand into the bag. While there is none, the coin is a gift to a person and no business of the farm.
+; From somebody's hand into the bag, also after somebody has emptied it. On other days the coin is a gift to a person and
+; no business of the farm.
 Event OnItemAdded(Form item, Int count, ObjectReference ref, ObjectReference source)
-    If item == Gold && source && source == Game.GetPlayer() && Lies > 0
+    If item == Gold && source && source == Game.GetPlayer() && Pays
         Inside += count
         Lies += count
         Brought += count

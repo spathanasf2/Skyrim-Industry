@@ -280,6 +280,9 @@ Int Function Like(Int vI, Int vJ)
     Int vRow
     Int vX
     Int vN
+    If vJ < 224
+        Return 0
+    EndIf
     vRow = (mTown[vI] * 13)
     If vRow < 0
         vRow = (mTown[vJ] * 13)
@@ -454,7 +457,7 @@ Int Function Part()
                 Payday(vF)
                 Return 1
             ElseIf sHere == 1 && vK >= 0 && vK < 7
-                Ready(vF)
+                Ready(vF, (sDays + 1))
                 vN = vN + 1
             EndIf
             vF = vF + 1
@@ -559,16 +562,16 @@ Int Function Part()
     Return 1
 EndFunction
 
-Function Ready(Int vF)
-    ; Tomorrow a week's work is owed. Tonight its master counts out the coin for it, from the till and the strongroom, and keeps it by him until his hands come. If it does not reach, and what his shelf brings in half a week would fill the gap, he puts them off by a day, three times at most.
+Function Ready(Int vF, Int vDay)
+    ; On that day, mostly tomorrow, a week's work is owed. Its master counts out the coin for it, from the till and the strongroom, and keeps it by him until his hands come. If it does not reach, and what his shelf brings in half a week would fill the gap, he puts them off by a day, three times at most.
     Int vN
     Int vX
     Int t1
     vN = 0
     vX = mBoss.Find(vF, 224)
     While vX >= 0
-        If mAway[vX] <= (sDays + 1)
-            vN = vN + ((mWage[vF] * ((sDays + 1) - mSeen[vX])) / 7)
+        If mAway[vX] <= vDay
+            vN = vN + ((mWage[vF] * (vDay - mSeen[vX])) / 7)
         EndIf
         vX = mBoss.Find(vF, (vX + 1))
     EndWhile
@@ -5113,6 +5116,16 @@ Function Renew()
         mLies[t1] = 0
         mFame[vI] = -1
         vI = vI + 1
+    EndWhile
+    vF = mPayon.Find(vToday, 16)
+    While vF >= 0 && vF < 224
+        If mKind[vF] >= 0 && mKind[vF] < 7
+            Ready(vF, vToday)
+        EndIf
+        vF = vF + 1
+        If vF < 224
+            vF = mPayon.Find(vToday, vF)
+        EndIf
     EndWhile
 EndFunction
 

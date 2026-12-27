@@ -53,6 +53,8 @@ TOWNS = (
 HOUSE = "0FC1A3"  # LocTypePlayerHouse, which every house that a player can own bears
 UNSEEN = "00003B"
 CLOSED = ("SIWhiterunBranch", "Room")  # The bank's first rooms and its house, with the strongroom below
+# WIRemoveItem02, 03 and 05. The thing that was dropped is their first alias. 01 is about weapons, and 04 only talk
+FINDERS = "018965", "01BE4D", "035B67"
 PIECES = b"roadchunk", b"roadstraight", b"roadcurve", b"roadscurve"  # How the stock game's pieces of road are called
 
 # The spell. Each effect lowers a value of the person and gives it back at the end
@@ -104,7 +106,7 @@ class Heap:
         keeper = script(
             "SIHeap", Books="SIFabricBooks", Visitor=VISITOR, Gold="Gold", Shapes=[name for name, *_ in SHAPES],
             Mark=UNSEEN, Roads="SIHeapRoads", Towns=towns, GateX=list(map(float, east)),
-            GateY=list(map(float, north)), Home=HOUSE, Closed=list(CLOSED))
+            GateY=list(map(float, north)), Home=HOUSE, Closed=list(CLOSED), Finders=list(FINDERS))
         keeper.properties["Marks"] = [AliasOf(quest, i + 1) for i in range(PLACES)]
         player = script("SIHeapPlayer", Keeper="SIHeapQuest", Gold="Gold", Burden="SIHeapBurden", Scale="HeapScale")
         mark = script("SIHeapMark", Keeper="SIHeapQuest")

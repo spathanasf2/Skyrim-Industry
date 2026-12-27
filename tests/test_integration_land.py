@@ -471,6 +471,25 @@ class OldLandTests(unittest.TestCase):
             tried += 1
         self.assertGreater(tried, 5)
 
+    def test_while_everybody_is_taken_to_another_day(self):
+        """After the calendar was turned back, or after months away. The old script moves one row after the other. If the rows were
+        renewed among them, whole towns kept a payday that never comes."""
+        old, tried = self.grown(day=30), 0
+        old.settle()
+        old.evening()
+        with listening({"later"}) as heard:
+            old.game.day -= 9
+            old.game.clocks["game"] -= 9 * 24
+            old.game.start(old.clock, "Wake")
+            while len(heard) < 12:
+                old.game.turn() or old.game.pass_time()
+                if len(heard) == (1, 5, 12)[tried]:
+                    rows, tried = len(heard), tried + 1
+                    with self.subTest(rows=rows):
+                        self.check(old)
+                    del heard[rows:]  # What the save has done after its load
+        self.assertEqual(tried, 3)
+
 
 # What could go wrong in the scripts, and which test says so
 BROKEN = {
@@ -496,8 +515,11 @@ BROKEN = {
     "a land from its first moment keeps them": (
         "SIFabricClock", "Version == 1 || Purse > 0 && Old()", "Version == 1", OldLandTests,
         "test_from_the_first_moment_until_it_has_joined"),
+    "rows are renewed while the old script moves them": (
+        "SIFabricClock", "While other && Version", "While False && Version", OldLandTests,
+        "test_while_everybody_is_taken_to_another_day"),
     "somebody moves a land that is on its way": (
-        "SIFabricClock", "(Version == Newest || !Known)", "Version == Newest", OldLandTests,
+        "SIFabricClock", "While other && Version", "While False && Version", OldLandTests,
         "test_from_the_first_moment_until_it_has_joined")}
 
 

@@ -384,6 +384,31 @@ class TheftTests(Played):
         one.evening()
         self.assertEqual((one.bag["Paid"], one.books["mGave"][CHILL]), (owed, 2))
 
+    def test_whoever_gives_a_stolen_bag_back_has_the_hands_paid(self):
+        one = Farm().at(12).go().at(12.2)
+        one.game.rob(one.payer)
+        self.assertEqual(one.gold(one.payer), 0)
+        one.at(17.2)
+        one.game.move(one.game.gold, one.gold(one.game.player), one.game.player, one.payer)
+        self.after_all_are_paid(one)
+
+    def test_whoever_gives_coin_to_a_master_without_any_has_the_hands_paid(self):
+        one = Farm()
+        one.books["mCoin"][CHILL] = one.books["mLaid"][CHILL] = 0
+        one.bag["Day"], one.bag["Stage"] = -1, 0
+        one.at(12).go().at(12.2)
+        one.game.move(one.game.gold, sum(one.hands().values()), None, one.game.player)
+        one.game.move(one.game.gold, one.gold(one.game.player), one.game.player, one.payer)
+        self.after_all_are_paid(one)
+
+    def after_all_are_paid(self, one):
+        due = sum(one.hands().values())
+        one.at(18.6)
+        self.assertEqual(one.told(), [2] * len(one.crew()))
+        self.assertEqual((sum(map(one.gold, one.crew())), one.bag["Paid"]), (due, due))
+        one.evening()
+        self.assertEqual((one.gold(one.payer), one.books["mGave"][one.farm]), (0, 2))
+
     def test_a_theft_from_a_hand_is_none_from_the_bag(self):
         one = Farm().at(17).go()
         one.at(18.5)
@@ -469,11 +494,74 @@ class TroubleTests(Played):
         self.undisturbed(one, change)
 
     def test_nobody_is_paid_before_the_walls_while_the_battle_lasts(self):
-        one = Farm().at(17).go()
+        """The stock game locks the inn only when somebody comes into the city. The battle begins at the farms, so the
+        quest has to do."""
+        for spoil in (self.locks, self.fights):
+            with self.subTest(spoil.__name__):
+                one = Farm().at(17).go()
+                spoil(one)
+                one.at(18.6)
+                self.assertEqual(one.line["Many"], 0)
+                self.undisturbed(one)
+
+    def locks(self, one):
         one.game.find("stock 01A6F4").locked = True
+
+    def fights(self, one, stages=(1,)):
+        siege = one.game.find("stock 0954E1")
+        siege.running, siege.done = True, set(stages)
+
+    def test_a_battle_that_nobody_has_joined_or_that_is_over_stops_nobody(self):
+        for stages in ((0,), (0, 1, 255)):
+            with self.subTest(stages):
+                one = Farm().at(17).go()
+                self.fights(one, stages)
+                one.at(18.6)
+                self.assertEqual(one.told(), [2] * len(one.crew()))
+
+    def test_the_battle_ends_the_line(self):
+        for hour in (17.8, 18.05):
+            with self.subTest(hour):
+                one = Farm().at(17).go()
+                one.at(hour)
+                self.fights(one)
+                one.at(18.4)
+                self.assertFalse(one.line["Paying"])
+                self.assertEqual((one.bag["Stage"], {one.works_with(who) for who in one.crew()}), (6, {None}))
+                self.undisturbed(one)
+
+    def test_nobody_walks_to_the_bank_through_the_battle(self):
+        for hour in (7.2, 8.2, 9.6):  # Before they set out, on the way there, and on the way back
+            with self.subTest(hour):
+                one = Farm().at(7).go()
+                one.at(hour)
+                self.fights(one)
+                one.at(hour + 0.4)
+                self.assertIsNone(one.works_with(one.payer))
+                one.at(17)
+                self.assertEqual((one.works_with(one.payer), one.bag["Stage"]), (None, 3))
+                self.undisturbed(one)
+
+    def test_whoever_was_not_paid_yesterday_does_not_wait_there_today(self):
+        """The player waits a day beside those who grumble. They have been at home meanwhile."""
+        one = Farm().at(12).go().at(12.2)
+        one.game.rob(one.payer)
         one.at(18.6)
-        self.assertEqual(one.line["Many"], 0)
-        self.undisturbed(one)
+        crew = one.crew()
+        self.assertEqual((one.line["Sour"], one.works_with(crew[0])), (len(crew), "SIPackGrumbles"))
+        one.game.wait(24)
+        one.game.play(Fraction(1, 5))
+        self.assertEqual(one.line["Sour"], 0)
+        self.assertEqual({(one.works_with(who), who.values["variable06"]) for who in crew}, {(None, 0.0)})
+
+    def test_nobody_grumbles_in_a_battle(self):
+        one = Farm().at(12).go().at(12.2)
+        one.game.rob(one.payer)
+        one.at(18.6)
+        self.assertEqual(one.line["Sour"], len(one.crew()))
+        self.fights(one)
+        one.evening()
+        self.assertEqual((one.line["Sour"], {one.works_with(who) for who in one.crew()}), (0, {None}))
 
     def test_who_does_not_come_has_another_turn_and_then_the_books_pay(self):
         one = Farm().at(17).go()
@@ -528,6 +616,21 @@ class TroubleTests(Played):
         one.game.move(one.game.gold, 30, one.game.player, who)
         one.game.play(Fraction(1, 60))
         self.assertIn(who.current.name, ("SIGuestSitsMare", "SIGuestStandsMare"))
+
+    def test_whoever_has_gone_to_the_inn_does_not_come_back_to_grumble(self):
+        one = Farm().at(12).go().at(12.2)
+        one.game.rob(one.payer)
+        one.at(18.6)
+        who = one.crew()[0]
+        one.at(19.9)
+        mug = int(one.game.find("SIMug").value)
+        one.game.move(one.game.gold, mug - one.gold(who), one.game.player, who)
+        one.at(20.9)
+        self.assertGreater(math.dist(who.position[:2], one.plan["desk"][:2]), 2000)
+        one.at(22.4)
+        self.assertLess(one.gold(who), mug)
+        self.assertIsNone(one.works_with(who))
+        self.assertEqual(one.works_with(one.crew()[1]), "SIPackGrumbles")
 
 
 class RecordTests(Played):
@@ -722,8 +825,23 @@ BROKEN = {
     "whoever does not come holds everybody up": (
         "SIPayline", "                left -= 1\n", "", TroubleTests,
         "test_who_does_not_come_has_another_turn_and_then_the_books_pay"),
+    "whoever pays walks to the bank through a battle": (
+        "SIPayBag", "        ElseIf battle || !Around()\n", "        ElseIf !Around()\n", TroubleTests,
+        "test_nobody_walks_to_the_bank_through_the_battle"),
+    "whoever is on the way walks on through the battle": (
+        "SIPayBag", "    If battle && (Stage == 2 || Back)", "    If False", TroubleTests,
+        "test_nobody_walks_to_the_bank_through_the_battle"),
+    "the unpaid still wait a day later": (
+        "SIPayBag", " || stale || Battle()", " || Battle()", TroubleTests,
+        "test_whoever_was_not_paid_yesterday_does_not_wait_there_today"),
+    "whoever was at the inn comes back to the desk": (
+        "SIPayBag", "            Line.Excuse()\n", "", TroubleTests,
+        "test_whoever_has_gone_to_the_inn_does_not_come_back_to_grumble"),
+    "an empty bag stays empty": (
+        "SIPayer", "source == Game.GetPlayer() && Pays", "source == Game.GetPlayer() && Lies > 0", TheftTests,
+        "test_whoever_gives_a_stolen_bag_back_has_the_hands_paid"),
     "the line begins although nobody is there": (
-        "SIPayBag", "    If InnDoor.IsLocked() || !Line.Watched(Line.Sight)\n", "    If False\n", DayTests,
+        "SIPayBag", "    If Battle() || !Line.Watched(Line.Sight)\n", "    If False\n", DayTests,
         "test_the_land_is_the_same_whether_somebody_saw_it_or_not")}
 
 
@@ -754,7 +872,13 @@ class BrokenTests(Played):
             self.assertEqual((found.testsRun, found.failures, found.errors), (1, [], []))
 
     def test_every_mistake_is_noticed(self):
-        for title, (script, old, new, tests, name) in BROKEN.items():
+        self.noticed(list(BROKEN.items())[::2])
+
+    def test_every_other_mistake_is_noticed(self):
+        self.noticed(list(BROKEN.items())[1::2])
+
+    def noticed(self, mistakes):
+        for title, (script, old, new, tests, name) in mistakes:
             with self.subTest(title), patch.dict(SPOILED, {script: broken(script, old, new)}):
                 found = unittest.TestResult()
                 tests(name).run(found)

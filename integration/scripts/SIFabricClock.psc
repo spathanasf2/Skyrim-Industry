@@ -92,24 +92,34 @@ EndFunction
 ; Only one at a time. Whoever comes second goes away, because the first one looks at the calendar again before they stop.
 ; If the first one does not move for five seconds, they are dead or stand still in a menu, and the new one goes on where
 ; they stopped. These are fifty looks, not one, or somebody who opens the menu of the game would make everybody look dead.
-; After an update nobody waits: a save can hold somebody in the middle of a day with the old instructions, who would go on
-; before Migrate() has seen the rows. Only the move of a land to its first day is never left half done, by nobody.
+; After an update the new one always takes over: a save can hold somebody in the middle of a day with the old
+; instructions, who would go on before Migrate() has seen the rows.
 Function CatchUp()
     Int seen = beat
     Int looks = 50
-    While running && looks > 0 && (Version == Newest || !Known)
+    While running && looks > 0 && Version == Newest
         Utility.WaitMenuMode(0.1)
         looks -= 1
-        If Version == Newest && (!running || beat != seen)
+        If !running || beat != seen
             Return
-        ElseIf beat != seen
-            seen = beat
-            looks = 50
         EndIf
     EndWhile
+    Bool other = running
     running = True
     holder += 1
     Int me = holder
+    looks = 20
+    While other && Version < Newest && looks > 0 && Books.sPhase == 4
+        ; The old instructions stop at their next step, because they have lost their place. Only if they are taking everybody
+        ; to another day, as on the first one of a land, they go on to the end of that. No row may be read before. That
+        ; happens between two days alone
+        seen = beat
+        Utility.WaitMenuMode(0.1)
+        looks -= 1
+        If beat != seen
+            looks = 20
+        EndIf
+    EndWhile
     Migrate()
     If !Known && holder == me
         Join()

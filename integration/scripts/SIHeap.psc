@@ -26,6 +26,8 @@ Cell[] Property Closed Auto
 {The rooms of our bank. As in the player's houses, nobody comes by there.}
 SIHeapMark[] Property Marks Auto
 {Sixteen places at once}
+Quest[] Property Finders Auto
+{Of the stock game. In them somebody brings back what the player has dropped, asks for it or fights over it.}
 
 Int[] Property Lies Auto Hidden
 {Coins at each place}
@@ -542,7 +544,20 @@ Bool Function Gone(ObjectReference coin)
         Return False
     EndIf
     coin.Disable()
-    Return coin.IsDisabled() && !coin.IsDeleted()
+    If !coin.IsDisabled() || coin.IsDeleted()
+        Return False
+    EndIf
+    ; Whoever wanted to bring it back or to have it goes on with their day. As in the stock game when the player picks a
+    ; thing up again. If not, the script of WIRemoveItem02 would put this very coin into the player's bag all the same
+    Int i = Finders.Length
+    While i > 0
+        i -= 1
+        ReferenceAlias found = Finders[i].GetAlias(0) as ReferenceAlias
+        If found && Finders[i].IsRunning() && found.GetReference() == coin
+            Finders[i].Stop()
+        EndIf
+    EndWhile
+    Return True
 EndFunction
 
 ; A coin falls to the ground and tells how high that is. Nobody can pick it up

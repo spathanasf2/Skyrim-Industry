@@ -25,7 +25,9 @@ ObjectReference Property Counter Auto
 ObjectReference[] Property Fields Auto
 {Where the hands come from. From the desk nobody sees them there.}
 ObjectReference Property InnDoor Auto
-{The battle for Whiterun locks it. Nobody is paid before the walls then.}
+{The battle for Whiterun locks it, as soon as somebody comes into the city.}
+Quest Property Siege Auto
+{That battle. It begins at the farms, while the door is still open.}
 WorldSpace Property City Auto
 
 ; Hours of payday
@@ -40,6 +42,8 @@ Float Property Closes = 18.7 AutoReadOnly Hidden
 {Later nobody begins any more.}
 Float Property Evening = 19.2 AutoReadOnly Hidden
 {The books pay what is left.}
+Float Property Gone = 20.4 AutoReadOnly Hidden
+{Whoever has coin for a mug after all is on the way to the inn by then.}
 Float Property Night = 23.0 AutoReadOnly Hidden
 
 Int Property Day = -1 Auto Hidden
@@ -96,10 +100,18 @@ Function Look()
     EndIf
     If Line.Sour > 0
         Float now = TimeOfDay()
-        If now >= Night || now < Comes - 2.0
+        Bool stale = Line.Hours() - Line.SourAt > 12.0 ; It was yesterday
+        If now >= Night || now < Comes - 2.0 || stale || Battle()
             Line.Release()
-        ElseIf Day < 0
-            Wake(Night - now)
+        Else
+            Line.Excuse()
+            If now < Gone
+                Wake(Gone - now)
+            ElseIf now + 0.4 < Night
+                Wake(0.4)
+            Else
+                Wake(Night - now)
+            EndIf
         EndIf
     EndIf
     If Day < 0 || Stage == 6
@@ -108,7 +120,20 @@ Function Look()
     If Payer.IsDead() || Payer.IsDisabled()
         Stage = 6
         Line.Close()
+        Line.Send(0)
         Return
+    EndIf
+    Bool battle = Battle()
+    If battle && (Stage == 2 || Back) ; Whoever is on the way turns round, and nobody sees how the bag comes
+        If Stage == 2
+            Stage = 1
+        EndIf
+        Back = False
+        Line.Send(0)
+    ElseIf battle && Stage >= 4 ; The hands run home
+        Stage = 5
+        Line.Close()
+        Line.Release()
     EndIf
     Float at = Hour()
     If at >= Evening ; News() comes soon
@@ -119,7 +144,7 @@ Function Look()
             Take()
         ElseIf at < Leaves
             Wake(Leaves - at)
-        ElseIf !Around()
+        ElseIf battle || !Around()
             Wake(Counted - at)
         Else
             Stage = 2
@@ -188,7 +213,8 @@ Function Begin()
     If owner < 0 || owner != Master || Payer.IsDead()
         Stage = 6
     ElseIf Books.mLaid[Farm] == 0
-        Stage = 3 ; Nothing to fetch. The hands come all the same
+        Stage = 3 ; Nothing to fetch. The hands come all the same, and somebody may still give their master coin for them
+        Line.Purse().Fill(0)
     EndIf
 EndFunction
 
@@ -229,10 +255,16 @@ Bool Function Around()
     Return Line.Watched(15000.0)
 EndFunction
 
+; Nobody walks to the bank or is paid before the walls while the battle lasts. It has begun as soon as the player has
+; said that they will be there.
+Bool Function Battle()
+    Return InnDoor.IsLocked() || (Siege.IsRunning() && Siege.GetStageDone(1) && !Siege.GetStageDone(255))
+EndFunction
+
 ; The hands come from behind the house or the mill. If the player is right there, they come from farther away. Whoever
 ; is loaded already walks from where they are.
 Function Call()
-    If InnDoor.IsLocked() || !Line.Watched(Line.Sight)
+    If Battle() || !Line.Watched(Line.Sight)
         Return
     EndIf
     Line.Many = 0 ; Nobody is there yet

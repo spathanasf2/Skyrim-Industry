@@ -9,6 +9,7 @@ import functools
 import itertools
 import math
 import random
+import struct
 import unittest
 from unittest.mock import patch
 
@@ -30,6 +31,9 @@ TOWNS = [land.TOWNS[inn.town] for inn in lodging.INNS]
 VISITOR, SOMEBODY = 510, 230  # In the books of the land
 RIVERWOOD = "stock 0133C6"  # The room of the Sleeping Giant Inn
 INSIDE = (-128, -1060, 74), (-205, -590, 70)
+# Where people also go all the time: behind the counter, and through a door into a back room
+CENTRES = ((336, -416), (-128, 360)), ((658, -215), (-150, 64))
+BODY = 12  # Half of the width that somebody takes up who lies there. The bedroll itself is low
 RENT, BED, LIES_THERE = "I'd like to rent a room. ({})", "Would you give me your bed? ({} gold)", 3
 
 
@@ -236,15 +240,29 @@ class RecordTests(unittest.TestCase):
 
 # --- Where they lie. The simulated game knows neither walls nor furniture
 
-def covers(kit, x, y, more=0, sack=True):
-    """Whether a place lies in a bedroll or in the sack beside it, or no farther than more from them."""
-    turn = math.radians(kit.heading)
-    east, north = x - kit.at[0], y - kit.at[1]
+def off(x, y, middle, turn, wide, long):
+    """How far a place is from a turned box on the floor, given by half its size. Nought within it."""
+    east, north, turn = x - middle[0], y - middle[1], math.radians(turn)
     east, north = east * math.cos(turn) - north * math.sin(turn), east * math.sin(turn) + north * math.cos(turn)
-    if abs(east) <= lodging.WIDE + more and abs(north) <= lodging.LONG + more:
-        return True
-    half = max(lodging.SACK[:2]) + more
-    return sack and all(abs(a - b) <= half for a, b in zip((east, north), lodging.SACK_AT))
+    return math.hypot(max(abs(east) - wide, 0), max(abs(north) - long, 0))
+
+
+def spot(kit, east, north):
+    """A place in the room, seen from the middle of a bedroll whose head lies to the north."""
+    (x, y, _), turn = kit.at, math.radians(kit.heading)
+    return x + east * math.cos(turn) + north * math.sin(turn), y - east * math.sin(turn) + north * math.cos(turn)
+
+
+def covers(kit, x, y, more=0):
+    """Whether a place lies in a bedroll or in the sack beside it, or no farther than more from them."""
+    return off(x, y, kit.at, kit.heading, lodging.WIDE, lodging.LONG) <= more or bool(
+        kit.sack and off(x, y, *sack(kit)) <= more)
+
+
+def sack(kit):
+    """The sack beside a bedroll, as off() wants it."""
+    *middle, turn, size = kit.sack
+    return middle, turn, *(size * half for half in lodging.SACK[:2])
 
 
 def known(floor, place):
@@ -255,25 +273,33 @@ def known(floor, place):
         return None
 
 
+def stairs(walk):
+    """Where the stairs of an inn meet its ground floor."""
+    high = [sum(walk.verts[i][2] for i in tri[:3]) / 3 for tri in walk.tris]
+    return [[(walk.verts[tri[k]][i] + walk.verts[tri[(k + 1) % 3]][i]) / 2 for i in (0, 1)]
+            for tri, up in zip(walk.tris, high) if 30 < up < 100 for k in range(3)
+            if 0 <= tri[3 + k] < len(high) and not 30 < high[tri[3 + k]] < 100]
+
+
 def kits(inn):
-    """The bedrolls of an inn with whether a sack stands beside each."""
-    return [(kit, i > 0) for i, kit in enumerate(lodging.KITS[lodging.EACH * inn:lodging.EACH * (inn + 1)])]
+    """The bedrolls of an inn."""
+    return lodging.KITS[lodging.EACH * inn:lodging.EACH * (inn + 1)]
 
 
 class PlaceTests(unittest.TestCase):
     def test_no_bedroll_lies_where_somebody_sits_stands_or_lies(self):
         for inn, row in enumerate(INNS):
-            for kit, sack in kits(inn):
+            for kit in kits(inn):
                 for guest in row["guests"]:
-                    self.assertFalse(covers(kit, *guest["at"][:2], 12, sack), (kit, guest))
+                    self.assertFalse(covers(kit, *guest["at"][:2], 12), (kit, guest))
                 for piece in row["furniture"]:
                     x, y = piece["at"][:2]
                     within = itertools.product((-42, -21, 0, 21, 42), range(-88, 89, 22))
-                    corners = [lodging.spot(kit, *at) for at in within]
+                    corners = [spot(kit, *at) for at in within]
                     self.assertFalse(any(guests.within(piece, *corner) for corner in corners), (kit, piece))
-                    self.assertFalse(covers(kit, x, y, 0, sack), (kit, piece))
-                for other, more in kits(inn):
-                    self.assertTrue(other is kit or not covers(other, *kit.at[:2], 50, more), (kit, other))
+                    self.assertFalse(covers(kit, x, y), (kit, piece))
+                for other in kits(inn):
+                    self.assertTrue(other is kit or not covers(other, *kit.at[:2], 50), (kit, other))
 
     @unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
     def test_every_door_stair_seat_and_counter_can_still_be_reached(self):
@@ -281,19 +307,21 @@ class PlaceTests(unittest.TestCase):
         their middle. The first bench of the guests stood at the foot of the stairs, and only the running game told."""
         for inn, row in enumerate(INNS):
             seats, walk = rooms()[int(row["room"], 16)]
-            high = [sum(walk.verts[i][2] for i in tri[:3]) / 3 for tri in walk.tris]
-            stairs = [[(walk.verts[tri[k]][i] + walk.verts[tri[(k + 1) % 3]][i]) / 2 for i in (0, 1)]
-                      for tri, up in zip(walk.tris, high) if 30 < up < 100 for k in range(3)
-                      if 0 <= tri[3 + k] < len(high) and not 30 < high[tri[3 + k]] < 100]
 
             def furniture(x, y, row=row):
                 return any(guests.within(piece, x, y, 24) for piece in row["furniture"])
 
             def taken(x, y, inn=inn):
-                return furniture(x, y) or any(covers(kit, x, y, 24, sack) for kit, sack in kits(inn))
+                return furniture(x, y) or any(covers(kit, x, y, 24) for kit in kits(inn))
 
-            before, now = Floor(walk, furniture), Floor(walk, taken)
-            goals = [*stairs, *DOORS[inn], *(place[:2] for place in seats.values()), *(
+            def barred(x, y, inn=inn):
+                """A bedroll is low, so only whoever lies there and the sacks are in the way."""
+                return furniture(x, y) or any(
+                    off(x, y, kit.at, kit.heading, BODY, 75) <= 24 or kit.sack and off(x, y, *sack(kit)) <= 24
+                    for kit in kits(inn))
+
+            before, now, open_ = Floor(walk, furniture), Floor(walk, taken), Floor(walk, barred)
+            goals = [*stairs(walk), *DOORS[inn], *(place[:2] for place in seats.values()), *(
                 guest["at"][:2] for guest in row["guests"])]
             for door in DOORS[inn]:
                 was, ways = before.ways(door), now.ways(door)
@@ -303,8 +331,50 @@ class PlaceTests(unittest.TestCase):
                         self.assertTrue(there in ways, (row["name"], door, goal))
                         self.assertLess(math.dist([part * Floor.STEP for part in there], goal), 24 + math.dist(
                             [part * Floor.STEP for part in before.near(goal)], goal) + Floor.STEP, (row["name"], goal))
-                lost = set(was) & now.free - set(ways)
-                self.assertLess(len(lost), 8, (row["name"], door))
+                lost = set(was) & open_.free - set(open_.ways(door))
+                self.assertLess(len(lost), 8, (row["name"], door, lost))
+
+    @unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
+    def test_no_way_that_everybody_goes_leads_over_somebody_or_into_a_sack(self):
+        """The walk map knows nothing of what lies there, so people walk as if the floor were free. At first somebody
+        slept across the threshold of the Bee and Barb, and a sack stood in the way from the street to the stairs."""
+        for inn, row in enumerate(INNS):
+            _, walk = rooms()[int(row["room"], 16)]
+            floor = Floor(walk, lambda x, y, row=row: any(
+                guests.within(piece, x, y, 20) for piece in row["furniture"] if guests.cuts(piece)))
+            goals = [*DOORS[inn], *stairs(walk), *CENTRES[inn]]
+            for start, goal in itertools.combinations(goals, 2):
+                for place in floor.steps(floor.ways(start), goal):
+                    for kit in kits(inn):
+                        what = row["name"], start, goal, [round(part) for part in place], kit
+                        self.assertGreater(off(*place, kit.at, kit.heading, BODY, 75), 20, what)
+                        if kit.sack:
+                            self.assertGreater(off(*place, *sack(kit)), 20, what)
+
+    @unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
+    def test_everybody_can_walk_to_their_own_bedroll(self):
+        for inn, row in enumerate(INNS):
+            _, walk = rooms()[int(row["room"], 16)]
+            floor = Floor(walk, lambda x, y, inn=inn, row=row: any(
+                guests.within(piece, x, y, 24) for piece in row["furniture"]) or any(
+                kit.sack and off(x, y, *sack(kit)) <= 24 for kit in kits(inn)))
+            ways = floor.ways(DOORS[inn][0])
+            for kit in kits(inn):
+                feet = spot(kit, 0, -lodging.LONG)  # Only from there it is open on all sides
+                self.assertTrue({floor.near(kit.at[:2]), known(floor, feet)} & set(ways), (row["name"], kit))
+
+    def test_every_sack_is_cut_out_of_the_walk_map_while_it_stands_there(self):
+        rows = {row.id & 0xFFFFFF: row for row in esp.load(whole_mod.finished()[NAME]).records if row.id >> 24}
+        for t, i in itertools.product(range(len(INNS)), range(1, lodging.EACH)):
+            bundle, cut = (rows[NUMBERS[f"{name}{i}{lodging.INNS[t].name}"]] for name in ("Sack", "Cut"))
+            middle, turn, *half = sack(kits(t)[i])
+            self.assertEqual((cut.number(b"NAME"), cut.number(b"XTRI")), (int(guests.BOX, 16), guests.CUTS))
+            for found, wanted in zip(struct.unpack_from("<2f", cut.first(b"XPRM")), half):
+                self.assertAlmostEqual(found, wanted, 3)
+            self.assertEqual(cut.first(b"XESP"), bundle.first(b"XESP"))  # Both come and go with the bedroll
+            for piece in (bundle, cut):
+                east, north, _, *turned = struct.unpack("<6f", piece.first(b"DATA"))
+                self.assertEqual(([east, north], round(math.degrees(turned[2]))), (middle, turn))
 
     @unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
     def test_a_way_leads_from_the_street_to_the_bed_for_rent(self):
@@ -538,6 +608,19 @@ class RoomTests(unittest.TestCase):
             self.now.game.play(Fraction(2399, 100))
             self.now.tell(MARE, 3, 0, 9)
             self.now.wait(5)
+
+    def test_a_bed_that_goes_back_a_moment_late_is_not_paid_twice(self):
+        """RentRoomScript and ours look at the same hour, and nobody knows which one comes first."""
+        self.now.tell(MARE, 3, 0, 9)
+        self.now.enter(MARE)
+        self.now.say(self.now.keeper(MARE), RENT.format("9 gold"))
+        books = self.now.land() + self.now.lodging["Owed"][MARE]
+        self.now.game.living[:] = [one for one in self.now.game.living if not isinstance(one, fake_inns.Rent)]
+        self.now.game.play(Fraction(2401, 100))
+        self.now.tell(MARE, 3, 0, 9)
+        self.now.wait(5)
+        self.assertIs(self.now.bed(MARE).owner, self.now.game.player.base)
+        self.assertEqual(self.now.land() + self.now.lodging["Owed"][MARE], books)
 
     def test_a_story_that_needs_these_beds_has_them(self):
         self.now.tell(MARE, 3, 3, 9, 4)

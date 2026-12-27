@@ -30,10 +30,11 @@ ELSEWHERE = 0x08AFC4  # Something that stands in the Sleeping Giant Inn
 TALKERS = 0x020545, 0x03BE26  # Brynjolf and Maul
 UNDERSTAND = 0x0DBA21  # A recorded line, "I understand." or the like
 # Where the player stands, and what they look at: the bed for rent and the two bedrolls of each inn. The view of a
-# player whom a script turns stays level, so what lies on the floor has to be 300 units away
+# player whom a script turns stays level, so what lies on the floor has to be 300 units away. The kitchen of the Bee is
+# not that long
 VIEWS = (
-    ((115, 285, 324), (-80, 242)), ((-130, -545, 70), (-202, -878)), ((-60, -270, 70), (-122, 50)),
-    ((480, -60, 322), (512, -256)), ((190, -60, 66), (142, 270)), ((80, -270, 66), (-10, -600)))
+    ((115, 285, 324), (-80, 242)), ((-225, -800, 70), (75, -830)), ((-165, 330, 70), (118, 323)),
+    ((480, -60, 322), (512, -256)), ((440, -130, 66), (420, -434)), ((545, -630, 66), (337, -694)))
 PICTURES = 12
 NEAR, BESIDE = 90, 130  # So far from the middle of a bed somebody may be who lies in it. SIUsher puts them beside it
 

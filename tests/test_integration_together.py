@@ -180,6 +180,59 @@ class TogetherTests(unittest.TestCase):
             did |= {" ".join(word for word in row.split() if not word.isdigit()) for row in visitor.did}
         self.assertGreater(len(did), 8, did)
 
+    def at_the_desk(self):
+        """A visitor among the hands of Chillfurrow on payday, one of whom has the pay by now."""
+        visitor = Visitor(beginning().save(), 0)
+        visitor.farm.evening()
+        visitor.farm.at(17.4)
+        visitor.farm.go()
+        visitor.farm.at(18.5)
+        return visitor, next(who for who in visitor.farm.crew() if visitor.farm.gold(who))
+
+    def told(self, visitor):
+        """The books after the pockets have told what the visitor did: (robberies, harm, all holdings)."""
+        game, books = visitor.game, visitor.farm.books
+        game.call(game.find("SIPocketsQuest"), "Before")
+        return books["mTries"][0], books["mHarm"][0], [list(books[name]) for name in ("mCoin", "mTie", "mBond", "mDrain")]
+
+    def test_what_he_slips_to_somebody_and_takes_back_is_neither_a_gift_nor_a_robbery(self):
+        """Nor does it keep the books busy, whatever a fortune it is."""
+        visitor, who = self.at_the_desk()
+        before = self.told(visitor)
+        self.assertEqual(visitor.move(who, -9000), -9000)
+        self.assertEqual(visitor.move(who, 9000), 9000)
+        self.assertEqual(self.told(visitor), before)
+        self.assertEqual(visitor.lost(), 0)
+
+    def test_a_fortune_out_of_one_pocket_is_one_robbery(self):
+        visitor, who = self.at_the_desk()
+        visitor.move(who, -9000)
+        tries, harm, _ = self.told(visitor)
+        took = visitor.move(who, 10 ** 9)
+        self.assertGreater(took, 9000)
+        self.assertEqual(self.told(visitor)[:2], (tries + 1, harm + took))
+        self.assertEqual(visitor.lost(), 0)
+
+    def test_who_is_out_tonight_is_robbed_and_not_who_shares_the_face(self):
+        visitor = Visitor(beginning().save(), 0)
+        game, books = visitor.game, visitor.farm.books
+        pockets = game.instance(game.find("SIPocketsQuest"), "SIPockets")
+        homes = {}
+        for i, face in enumerate(pockets["Face"]):
+            if face >= 0:
+                homes.setdefault(face, []).append(224 + i)
+        face, (first, *_, last) = next(row for row in homes.items() if len(row[1]) > 1)
+        for home in homes[face]:
+            books["mTonight"][home], books["mCoin"][home] = 40 * (home == last), 500
+        visitor.start, visitor.worth = visitor.purse, visitor.land()
+        who = visitor.farm.people[face]
+        game.move(game.gold, max(0, 30 - visitor.farm.gold(who)), None, who)  # Whatever tonight brought, it is enough
+        visitor.move(who, 30)
+        self.told(visitor)
+        self.assertGreaterEqual(books["mCoin"][first], 500)
+        self.assertLess(books["mCoin"][last], 500)
+        self.assertEqual(visitor.lost(), 0)
+
     def test_what_one_part_forgets_or_two_parts_book_is_noticed(self):
         for script, old, new in (
                 ("SIStreet", "k == 2 && Pockets", "k == 9 && Pockets"),

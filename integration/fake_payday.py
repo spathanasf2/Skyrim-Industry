@@ -2,10 +2,11 @@
 
 A script puts somebody into an alias and takes them out again. As long as they are in there, the packages of the alias
 come before their own, those of the more important quest first. A gesture is only accepted from somebody who is loaded
-and alive, as in Skyrim (land-payday, 27 December 2026). Nobody here knows what it looks like.
+and alive, as in Skyrim (land-payday, 27 December 2026). Nobody here knows what it looks like. And the battle for
+Whiterun has not begun, as long as a test does not say so.
 """
 
-from integration import fake_forms as ff, fake_pockets, rehearse  # noqa: F401. It empties the pockets of new guests
+from integration import fake_forms as ff, fake_pockets, payday, rehearse  # noqa: F401. It empties new pockets
 from integration.fake_people import Actor
 from integration.vm import native
 
@@ -27,6 +28,17 @@ def ForceRefTo(self, game, reference: "ObjectReference"):  # noqa: N802
 @native
 def Clear(self, game):  # noqa: N802
     self.reference = None
+
+
+@native
+def GetStageDone(self, game, stage: "Int") -> "Bool":  # noqa: N802
+    return stage in self.known().done
+
+
+def begin(self, *args, **options):
+    _begin(self, *args, **options)
+    if siege := self.forms.get(("skyrim.esm", int(payday.SIEGE, 16))):
+        siege.running = False
 
 
 @native
@@ -62,6 +74,8 @@ def StopCombatAlarm(self, game):  # noqa: N802
 ff.ObjectReference.aliases = getattr(ff.ObjectReference, "aliases", ())
 _there, Actor._there = Actor._there, there
 ff.ReferenceAlias.ForceRefTo, ff.ReferenceAlias.Clear = ForceRefTo, Clear
+ff.Quest.GetStageDone = GetStageDone
+_begin, rehearse.World.__init__ = rehearse.World.__init__, begin
 for _one in (PlayIdle, SetLookAt, ClearLookAt, StopCombatAlarm):
     setattr(Actor, _one.__name__, _one)
 rehearse.SIMPLE.setdefault(b"IDLE", Idle)

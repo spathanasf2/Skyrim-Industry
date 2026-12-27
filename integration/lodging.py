@@ -17,8 +17,10 @@ leaves the faction JobRentRoomFaction and RentRoomScript stays, so quests that n
 holds beds for rent, both inns are as in the stock game.
 
 The six people come over the gap that nobody can walk like the guests, with an SIUsher of their own. Each has a place
-in KITS: a bedroll, a seat on it and a sack beside its head, at places where every door, stair, bed and counter can
-still be reached. They come and go with the bedroll, which lies there only when somebody needs it.
+in KITS: a bedroll, a seat on it and a sack beside it. The walk map of the stock game knows nothing of them, and
+people take the shortest way without a look at the floor. So all lie beside the ways that everybody goes: from door to
+door, to the stairs and to the counter. A sack bars the way like a table, so a box cuts it out of the walk map. All of
+this comes and goes with the bedroll, which lies there only when somebody needs it.
 
     lodging = Lodging(builder)  # Learns the names. The land has to be part of the same plugin
     builder.build()
@@ -26,9 +28,9 @@ still be reached. They come and go with the bedroll, which lies there only when 
 """
 
 from collections import namedtuple
-from math import cos, radians, sin
+from math import radians
 
-from integration import esp, land
+from integration import esp, guests, land
 from integration.branch_plugin import CAN_OWN
 from integration.esp import Alias, Form, Script, bounds, model, numbers, text
 from integration.law import RESPAWNS
@@ -47,14 +49,17 @@ INNS = (
     Inn("Bee", "Riften", "016BDF", "044361", "013365", "019DC8", (499, -115, 321), "042279", "0E732E", "02816B",
         "028186"))
 
-# Where they lie: the middle of the bedroll, on the floor, the way to its head, and the way somebody on it looks. The
-# first of each inn is for the lodger who has sold the bed. It has neither seat nor sack
-Kit = namedtuple("Kit", "at heading looks")
+# Where they lie: the middle of the bedroll, on the floor, the way to its head, the way somebody on it looks, and the
+# sack: its middle, how it is turned and how large it is. The first of each inn is for the lodger who has sold the bed,
+# with neither seat nor sack
+Kit = namedtuple("Kit", "at heading looks sack")
 KITS = (
-    Kit((60, 56, 68), 0, 0), Kit((-202, -878, 69), 0, 90), Kit((-122, 50, 70), 0, 180),
-    Kit((462, -338, 65), 0, 0), Kit((142, 270, 66), 90, 180), Kit((-10, -600, 65), 0, 0))
+    Kit((-21, -1012, 69), 0, 0, None), Kit((75, -830, 69), 0, 300, (63, -950, 0, 1)),
+    Kit((118, 323, 70), 90, 270, (8, 331, 90, 0.6)),  # Behind the low table
+    Kit((-262, 67, 65), 270, 0, None),  # Above the cellar
+    Kit((420, -434, 65), 0, 0, (356, -506, 10, 1)), Kit((337, -694, 65), 270, 60, (301, -621, 90, 1)))  # The kitchen
 ROLL, WIDE, LONG, THICK = "036ED3", 42, 89, 12  # Bedroll01. Half its width, half its length, and what one steps over
-SACK, SACK_AT = (22, 30, 28), (-66, 55)  # Half its size, and where it stands seen from the middle of the bedroll
+SACK = 22, 30, 28  # Half its size
 
 # Who they are, in the order of KITS. The game rolls one of the faces for each life. No face is twice at an inn, not
 # even among its guests, so those of the Mare come from the Bee's list and the other way round
@@ -91,7 +96,7 @@ IDS = {"SILodgingQuest": 0x1F00, "SILodgers": 0x1F01, "SILodgersRest": 0x1F02, "
 OWN = ("BesideTheBed", "SILodgerSleeps", "SILodgerLies", "SIStrangerLeaves", "SIStrangerSits1", "SIStrangerSits2",
        "SIStrangerLies1", "SIStrangerLies2", "Roll0", "Roll1", "Roll2", "Seat1", "Seat2", "Sack1", "Sack2", None,
        "SIStranger0", "SIStranger1", "SIStranger2", "SIStrangerFaces0", "SIStrangerFaces1", "SIStrangerFaces2",
-       "Stranger0", "Stranger1", "Stranger2", None, "SIRoomTaken", "SIWithoutRoom")
+       "Stranger0", "Stranger1", "Stranger2", None, "SIRoomTaken", "SIWithoutRoom", "Cut1", "Cut2")
 FIRST, BLOCK = 0x1F20, 0x20
 
 
@@ -99,12 +104,6 @@ def names():
     """Everything that another plan or a script can name, with its number."""
     return {**IDS, **{f"{name}{inn.name}": FIRST + BLOCK * t + i for t, inn in enumerate(INNS)
                       for i, name in enumerate(OWN) if name}}
-
-
-def spot(kit, east, north):
-    """A place in the room, seen from the middle of a bedroll whose head lies to the north."""
-    (x, y, _), turn = kit.at, radians(kit.heading)
-    return x + east * cos(turn) + north * sin(turn), y - east * sin(turn) + north * cos(turn)
 
 
 class Lodging:
@@ -173,7 +172,7 @@ class Lodging:
         self.plugin.place(room, IDS["LodgersRestMark"], self.raw(ARRIVAL), (0, 0, 8), persistent=True)
 
     def kits(self, inn, kits):
-        """Bedrolls, seats and sacks. All are gone until a script shows the bedroll."""
+        """Bedrolls, seats and sacks. All are gone until a script shows the bedroll, also the boxes around the sacks."""
         room, ours = self.raw(inn.room), [esp.owner(self.raw("SILodgers"))]
         self.plugin.place(room, self.numbers[f"BesideTheBed{inn.name}"], self.raw(UNSEEN), inn.beside, persistent=True)
         for i, kit in enumerate(kits):
@@ -185,9 +184,15 @@ class Lodging:
                 x, y, z = kit.at
                 self.plugin.place(room, self.numbers[f"Seat{i}{inn.name}"], self.raw(SITS), (x, y, z + THICK),
                                   (0, 0, radians(kit.looks)), persistent=True, extra=[*ours, follows])
+                east, north, turn, size = kit.sack
+                half = [size * part for part in SACK]
                 self.plugin.place(room, self.numbers[f"Sack{i}{inn.name}"], self.raw("SIBundle"),
-                                  (*spot(kit, *SACK_AT), z + SACK[2]), (0, 0, radians(kit.heading + 20 * i)),
-                                  persistent=True, extra=[follows])
+                                  (east, north, z + half[2]), (0, 0, radians(turn)), persistent=True,
+                                  scale=None if size == 1 else size, extra=[follows])
+                self.plugin.place(room, self.numbers[f"Cut{i}{inn.name}"], self.raw(guests.BOX),
+                                  (east, north, z + guests.RAISED), (0, 0, radians(turn)), persistent=True, extra=[
+                                      (b"XPRM", numbers("3f3ffI", *half[:2], guests.TALL, 1, 1, 0, 0.15, 1)),
+                                      (b"XTRI", numbers("I", guests.CUTS)), follows])
 
     def packages(self, inn):
         """Two packages of the lodger, two of each stranger without a bed, and one that leads out of town."""

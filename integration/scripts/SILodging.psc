@@ -64,8 +64,10 @@ Bool undressed = False ; All that is left to do had to wait, because the player 
 Quest wish ; Of the Creation Club. It holds these beds while it runs, so they stay as they are
 Bool stuck = False ; Another plugin has a RoomCost of its own that no script can set. So everybody pays that
 Bool[] his ; Whether we know that the player has the bed
+Float paidAt = -9.0 ; When they have last paid what a room costs
 Float[] until ; When a bed that they bought from a lodger goes back. 0: they have rented it
-Float[] ends ; When a rent ends. The stock script takes the bed back then. If it is still theirs, they have paid again
+Float[] ends ; When a rent ends. The stock script takes the bed back then, at about the same moment as we look. So it
+; is a new rent only if they have also paid again
 Int[] night ; The one for which that was
 Int[] price ; What they have paid a lodger, likewise,
 Int[] seller ; and who that is in the books
@@ -106,6 +108,7 @@ EndFunction
 Function Paid(Int n)
     If told && n == RoomCost.GetValueInt()
         undressed = False
+        paidAt = Utility.GetCurrentGameTime()
         RegisterForSingleUpdate(0.5)
     EndIf
 EndFunction
@@ -193,7 +196,7 @@ Function Notice()
             until[i] = 0.0
             Beds[i].SetActorOwner(Keepers[i])
         EndIf
-        If has && (!his[i] || (until[i] == 0.0 && now >= ends[i]))
+        If has && (!his[i] || (until[i] == 0.0 && now >= ends[i] && paidAt > ends[i] - 0.5))
             his[i] = True
             ends[i] = now + 1.0
             If stuck

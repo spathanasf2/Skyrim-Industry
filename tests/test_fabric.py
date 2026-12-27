@@ -307,6 +307,25 @@ class Fabric(unittest.TestCase):
             self.assertEqual([i for i in range(m.P0, m.LAST) if w.seen[i] < w.days - 18 and w.away[i] <= w.days], [])  # A payday may be late, or missed on the road
             self.assertGreater(max(w.inn[:7]), 8)  # And payday goes on
 
+    def test_no_hand_runs_away_unpaid_when_an_older_save_goes_on(self):
+        """On the evening before a payday its master counts out the coin. In an older save nobody has. On each day of the week that was the pay of
+        another town, and the hands of whole farms were gone after the first evening."""
+        script = build_script.Script()
+        script.text()
+        w, before, after = m.World(66), [], []
+        for parts in (0, 40, 999, 999, 999, 999, 999, 999, 999):  # At the beginning of a day, in the middle, and between two evenings
+            old = w.copy()
+            same.older(old, parts, script.rows)
+            before.append(sum(old.hands[m.GROUND0:]))
+            old.renew()
+            while old.part():
+                pass
+            old.day()
+            after.append(sum(old.hands[m.GROUND0:]))
+            w.day()
+        for one, other in zip(before, after):
+            self.assertGreater(other, one - 8, (before, after))
+
     def test_every_coin_every_piece_and_every_claim_adds_up_whatever_the_visitor_does(self):
         for seed in (11, 12, 13):
             w, r = m.World(seed, past=0), random.Random(seed)
@@ -461,6 +480,19 @@ class Fabric(unittest.TestCase):
         said = subprocess.run([sys.executable, "-B", "dialect.py", "1", "2", "51", "20000"], cwd=HERE, capture_output=True, text=True, timeout=110).stdout
         self.assertIn("divided below nought: 0", said)
         self.assertLess(int(re.search(r"largest number ([\d,]+)", said)[1].replace(",", "")), 2 ** 31)
+
+    def test_nobody_looks_outside_the_rows_when_a_strongroom_has_no_master(self):
+        """A keeper's own debts can cost them the strongroom. If nobody else wants it, it goes on without a master, for years in one land of three. Skyrim
+        writes a line into its log for each look at place -1 of a row, and dialect.py refuses it."""
+        live = """import dialect
+m, _ = dialect.load()
+w = m.World(23, past=1)
+k = next(f for f in range(m.PLACES) if w.kind[f] == m.KEEP and any(w.bank[i] == f and w.saved[i] for i in range(m.P0, m.LAST)))
+w.owner[k] = -1
+for _ in range(15):
+    w.day()
+print("masters", w.owner[k], "savers", sum(w.bank[i] == k for i in range(m.P0, m.LAST)))"""
+        self.assertRegex(told(begun("-c", live)), r"masters -1 savers [1-9]")
 
     def test_a_flood_of_coin_leaves_with_foreign_ships_and_stays_without_them(self):
         left = []

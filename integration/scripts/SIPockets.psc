@@ -342,7 +342,8 @@ EndFunction
 ; --- The books
 
 ; What went from the pockets to the player and back. It goes to those homes and comes from them. First the innkeeper gives
-; back what never came, because the books have it with him. Each note is taken away before the deed.
+; back what never came, because the books have it with him. Each note is taken away before the deed. What the player has
+; slipped to somebody and taken back on the same day was neither a gift nor a theft.
 Int Function Before()
     If !Told
         Return 0
@@ -355,6 +356,12 @@ Int Function Before()
         SIGuest one = Guest(f)
         Int slipped = one.Slipped
         one.Slipped = one.Slipped - slipped
+        Int stolen = one.Stolen
+        one.Stolen = one.Stolen - stolen
+        Int back = SIGuest.Least(slipped, stolen)
+        slipped -= back
+        stolen -= back
+        moved += back + back ; There and back
         If slipped > 0
             Int got = Gift(f, slipped)
             moved += got
@@ -370,8 +377,6 @@ Int Function Before()
         If short > 0
             Settle(f, short, False)
         EndIf
-        Int stolen = one.Stolen
-        one.Stolen = one.Stolen - stolen
         If stolen > 0
             Int lost = Loot(f, stolen)
             moved += lost
@@ -424,18 +429,24 @@ Int Function Settle(Int f, Int coins, Bool to)
     Return coins - left
 EndFunction
 
-; The player has robbed a guest. One deed takes a sack at most, so a full pocket can need more than one.
+; The player has robbed a guest. However much that was, it was one theft, so no robber's sack counts here. It was the coin of
+; those who are out with it tonight. Only what they do not have comes from the others for whom this face stands.
 Int Function Loot(Int f, Int coins)
     Int[] coin = Books.mCoin
+    Int[] tonight = Books.mTonight
     Int left = coins
-    Int i = Next(f, -1)
-    While i >= 0 && left > 0
-        Int got = Books.Loot(Home0 + i, left)
-        coin[510] = coin[510] - got
-        left -= got
-        If got == 0 || coin[Home0 + i] == 0
+    Int out = 1
+    While out >= 0
+        Int i = Next(f, -1)
+        While i >= 0 && left > 0
+            If (tonight[Home0 + i] > 0) == (out == 1)
+                Int got = Books.Take(Home0 + i, left)
+                coin[510] = coin[510] - got
+                left -= got
+            EndIf
             i = Next(f, i)
-        EndIf
+        EndWhile
+        out -= 1
     EndWhile
     Return coins - left
 EndFunction

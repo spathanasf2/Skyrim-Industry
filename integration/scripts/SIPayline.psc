@@ -54,6 +54,8 @@ Int Property Next = 0 Auto Hidden
 Bool Property Paying = False Auto Hidden
 Int Property Sour = 0 Auto Hidden
 {So many stay around the desk because they were not paid.}
+Float Property SourAt = 0.0 Auto Hidden
+{When the last of them was not.}
 Int Property Shows = 0 Auto Hidden
 {Gestures that the game has accepted, for tests.}
 Int Property Tries = 0 Auto Hidden
@@ -97,6 +99,9 @@ EndFunction
 ; rows, because those of the caller would change under it.
 Function Gather(Actor[] them, Int[] coins, Int count)
     Close()
+    If Sour > 0 ; From an earlier payday. Days have gone by at once
+        Release()
+    EndIf
     Hands = new Actor[16]
     Due = new Int[16]
     Got = new Int[16]
@@ -280,6 +285,7 @@ Function Hand(Int me, Actor giver)
         Told[i] = 3
         Corner(Sour).ForceRefTo(who) ; Stays around the desk
         Sour += 1
+        SourAt = Hours()
         who.SetActorValue("Variable06", 2.0)
     Else
         who.SetActorValue("Variable06", 0.0)
@@ -397,18 +403,34 @@ EndFunction
 Function Release()
     Int k = 0
     While k < Marks.Length
-        ObjectReference there = Corner(k).GetReference()
-        Actor who = there as Actor
-        If there
-            Corner(k).Clear()
-        EndIf
-        If who
-            who.SetActorValue("Variable06", 0.0)
-            who.EvaluatePackage()
-        EndIf
+        Free(k)
         k += 1
     EndWhile
     Sour = 0
+EndFunction
+
+; Whoever of them has gone to the inn after all does not come back when the last coin is gone.
+Function Excuse()
+    Int k = 0
+    While k < Marks.Length
+        ObjectReference who = Corner(k).GetReference()
+        If who && !SIPlace.Near(who, Desk, 2000.0)
+            Free(k)
+        EndIf
+        k += 1
+    EndWhile
+EndFunction
+
+Function Free(Int k)
+    ObjectReference there = Corner(k).GetReference()
+    Actor who = there as Actor
+    If there
+        Corner(k).Clear()
+    EndIf
+    If who
+        who.SetActorValue("Variable06", 0.0)
+        who.EvaluatePackage()
+    EndIf
 EndFunction
 
 Float Function Hours()

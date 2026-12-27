@@ -356,6 +356,35 @@ class LookTests(Played):
         self.assertEqual(self.market.places()[0][1], 20_000)
         self.sound()
 
+    def finder(self, number, thing):
+        """A quest of the stock game in which somebody has seen what the player has dropped."""
+        game = self.market.game
+        quest = game.find(f"stock {number}")
+        quest.running, quest.stopped = True, False
+        quest.aliases[0] = game.add(fake_forms.ReferenceAlias(f"thing {len(game.names)}", quest, thing), file=None)
+        return quest
+
+    def test_nobody_brings_back_what_has_become_purses(self):
+        """In the stock game somebody walks up some seconds later, and a script puts the dropped thing itself into the
+        player's bag (QF_WIRemoveItem02_00018965). It would be there twice."""
+        market, game = self.market, self.market.game
+        had = market.purse
+        for number in heap.FINDERS:
+            coin = market.player.DropObject(game, game.gold, 5_000)
+            quest = self.finder(number, coin)
+            linger(game, 8)
+            if quest.running:  # "You dropped this."
+                game.move(game.gold, coin.stack, None, market.player)
+            with self.subTest(number):
+                self.assertEqual((quest.running, coin.gone), (False, True))
+        self.assertEqual((market.purse, sum(n for _, n, *_ in market.places())), (had - 15_000, 15_000))
+        sword = self.finder(heap.FINDERS[0], market.player)  # They are busy with something else that he has dropped
+        few = market.player.DropObject(game, game.gold, 20)
+        other = self.finder(heap.FINDERS[1], few)  # And a few coins stay what they are
+        market.drop(5_000)
+        self.assertTrue(sword.running and other.running)
+        self.sound()
+
     def test_never_more_than_128_things_and_every_place_shows_what_it_has(self):
         """Ten million, then as many places as there may be, all on one market, saved in between."""
         self.market.drop(FORTUNE, 12)
@@ -696,6 +725,8 @@ BROKEN = {
     "a coin that waits can be picked up": (
         "SIHeap", "        coin.BlockActivation()\n        Wake(0.1)\n", "        Wake(0.1)\n",
         LookTests, "test_nothing_that_falls_can_be_picked_up_twice"),
+    "somebody brings back what lies there as purses": (
+        "SIHeap", "            Finders[i].Stop()\n", "", LookTests, "test_nobody_brings_back_what_has_become_purses"),
     "nobody looks again whether it is still too much": (
         "SIHeapPlayer", "        player.DispelSpell(Burden)\n        Step(player)\n", "",
         BurdenTests, "test_a_fortune_holds_him_until_he_has_dropped_enough"),

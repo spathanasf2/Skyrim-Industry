@@ -88,6 +88,8 @@ class Core:
 
     def like(self, i, j):
         """What i expects of j, in percent: more of his own people, faith, side and home, and what his town has come to think of such people."""
+        if j < P0:  # Nobody. A strongroom that was taken for a debt can go on for years without a master
+            return 0
         row = self.town[i] * MARKS
         if row < 0:  # The visitor lives nowhere. He goes by the talk where the other one lives
             row = self.town[j] * MARKS
@@ -212,7 +214,7 @@ class Core:
                     self.payday(f)
                     return 1
                 elif self.here == 1 and k >= 0 and k < KEEP:
-                    self.ready(f)
+                    self.ready(f, self.days + 1)
                     n += 1
                 f += 1
                 if f < PLACES:
@@ -290,14 +292,14 @@ class Core:
             self.here = 0
         return 1
 
-    def ready(self, f):
-        """Tomorrow a week's work is owed. Tonight its master counts out the coin for it, from the till and the strongroom, and keeps it by him until his hands come.
+    def ready(self, f, day):
+        """On that day, mostly tomorrow, a week's work is owed. Its master counts out the coin for it, from the till and the strongroom, and keeps it by him until his hands come.
         If it does not reach, and what his shelf brings in half a week would fill the gap, he puts them off by a day, three times at most."""
         n = 0
         x = self.boss.find(f, P0)
         while x >= 0:
-            if self.away[x] <= self.days + 1:
-                n += self.wage[f] * (self.days + 1 - self.seen[x]) // 7
+            if self.away[x] <= day:
+                n += self.wage[f] * (day - self.seen[x]) // 7
             x = self.boss.find(f, x + 1)
         if self.saved[f] > 0:
             self.withdraw(f, 2 * n)
@@ -3235,6 +3237,13 @@ class Core:
             self.lies[WIDE + i] = 0
             self.fame[i] = -1
             i += 1
+        f = self.payon.find(today, GROUND0)
+        while f >= 0 and f < PLACES:  # The evening on which that pay should have been counted out is over. Without it the hands of whole towns would run away unpaid
+            if self.kind[f] >= 0 and self.kind[f] < KEEP:
+                self.ready(f, today)
+            f += 1
+            if f < PLACES:
+                f = self.payon.find(today, f)
 
     # --- What the street needs to know. Packages, shop prices and speech ask these numbers, never the books
 

@@ -55,6 +55,7 @@ HEADING = "000034"  # A mark that nobody sees
 BARREL, HIGH, WIDE = "10C0E3", 80, 36  # How high it is, and half of what it bars
 GESTURES = {"Gives": "0B5E20", "Takes": "0B5E1F"}  # IdleGive and IdleTake
 WILDS, CITY, MARE = "00003C", "01A26F", "01A6F4"  # Two worlds, and the door that the battle for the city locks
+SIEGE = "0954E1"  # CWSiege, that battle
 UNPAID = ["GetActorValue", 73, "==", 2]  # Variable06, see SIPayline.psc
 SHARED = ANYHOW | 0x8  # Whoever moves up is in two places of the line for a moment
 
@@ -148,7 +149,7 @@ class Payday:
         self.plugin.quest(self.ids[f"SIPayday{name}"], f"SIPayday{name}", start=True, once=True, scripts=[script(
             "SIPayBag", Books="SIFabricBooks", Clock="SIFabricClock", Faces="SIPocketsQuest", Line=f"SIPayline{name}",
             Payer=payer, Farm=farm, Counter="VisitorSpot", Fields=[f"PayField1{name}", f"PayField2{name}"],
-            InnDoor=MARE, City=CITY)])
+            InnDoor=MARE, Siege=SIEGE, City=CITY)])
 
     def talk(self):
         """What the unpaid say when somebody speaks to them. Nobody else says it, because nobody else has that number

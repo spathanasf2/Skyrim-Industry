@@ -13,8 +13,11 @@ body, and nobody comes to the desk.
 
 The sums are those of the books on that day, so the judge compares what lies in pockets with what the script was told.
 
+In a new game the Companions fight a giant near Pelagia Farm as soon as somebody comes there. The hands and whoever pays
+have to come all the same.
+
 The simulated game plays two faults that Skyrim showed on 27 December 2026. The first coin that a script puts into
-Wilmuth's pocket in the bank is lost. And Severio, asked only once to come to the desk, goes on working in the field.
+Wilmuth's pocket in the bank is lost. And Severio passes that fight on his way to the desk.
 """
 
 from math import dist
@@ -35,6 +38,8 @@ FARMS = "Chillfurrow", "Pelagia"
 PER_HEAD, TIME = 9, 90  # Seconds: for one hand-over, and until everybody stands in the line
 WHY = "nobody broke it off", "nobody came to pay", "the coin was gone"  # SIPayline.Ended
 OWN = {"09CCDA": 8, "02C927": 3}  # Coins of their own in the simulated game. Wilmuth had eight in Skyrim
+GIANT, FIGHT, LAND = 0x0C97D2, (21321, -16648), 0x000D74  # Where he was in the save of that session, and in which cell
+WORKS = 20260, -15910, -4505  # Severio's field
 
 
 def as_seen(world):
@@ -42,7 +47,9 @@ def as_seen(world):
     wilmuth, severio = (world.forms["skyrim.esm", int(number, 16)] for number in OWN)
     for who, coins in zip((wilmuth, severio), OWN.values()):
         world.game.move(world.game.gold, coins, None, who)
-    wilmuth.loses, severio.slow = 1, 3
+    land_ = world.forms["skyrim.esm", LAND]
+    severio.cell, severio.position = land_, WORKS
+    wilmuth.loses, severio.fight = 1, (land_, FIGHT)
 
 
 def files(scripts, pictures=True):
@@ -54,7 +61,7 @@ def files(scripts, pictures=True):
         Books=form("SIFabricBooks"), Farms=[form(f"SIPayday{name}") for name in FARMS],
         Lines=[form(f"SIPayline{name}") for name in FARMS], Gold=form(0xF),
         Hold=form(HOLD), Fetches=form("SIPackFetch"), Pays=[form(f"SIPackPays{name}") for name in FARMS], Gate=form(GATE), Inn=form(INN), Quiet=quiet,
-        Courier=form(COURIER), GameHour=form(CLOCK["GameHour"]), TimeScale=form(CLOCK["TimeScale"]))))
+        Courier=form(COURIER), Giant=form(GIANT), Mug=form("SIMug"), GameHour=form(CLOCK["GameHour"]), TimeScale=form(CLOCK["TimeScale"]))))
     known = headers(installed_game() / "Data" / branch_plugin.MASTER, foreign(shop.plugin.records.values()))
     return {**whole, **shop.finish(scripts, kinds={n: kind for n, (kind, _) in known.items()}, master=contents)}
 
@@ -109,9 +116,14 @@ def claims(log):
             continue
         yield (f"{name}: all of them stand in their places within {TIME} s", come[0] == many and come[1] <= TIME or (
             None if farm else False), f"{come[0]:.0f} of {many} after {come[1]:.0f} s, at {come[3]:.2f}")
-        # The distance to the desk, whether they are about to go there, loaded, in a house, in a fight, dead, and where
+        # The distance to the desk, whether the game names our package, loaded, in a house, in a fight, dead, where, the
+        # coin in the pocket and in the note, which way they look, whether they sit, and how often they had to be helped
         yield (f"{name}: whoever pays stands at the desk", come[2] == 1,
                "" if come[2] == 1 else "; ".join(",".join(f"{value:.0f}" for value in row) for row in where))
+        fight = rows("fight", farm)
+        yield (f"NOTE: {name}: helped on the spot, and by coming from the fields. Does the giant fight, is he dead, and how "
+               "far is he from whoever pays", None, f"{where[-1][-1] % 100:.0f}, {where[-1][-1] // 100:.0f}; " + "; ".join(
+                   ",".join(f"{value:.0f}" for value in row) for row in fight) if where and fight else "")
         why = int(served[4]) if served else -1
         yield (f"{name}: nothing breaks the line off", why == 0, WHY[why] if why >= 0 else "no such line")
         close = min((dist(a[1:3], b[1:3]) for i, a in enumerate(stands) for b in stands[:i]), default=0)
@@ -157,13 +169,14 @@ def claims(log):
     else:
         yield "The books were seen after the evening, and somebody took the bag before", False, f"{books}, {grab}"
     yield "The books have no coin of the player's", one("visitor") == [0], str(one("visitor"))
-    later = rows("later")
-    poor = [row for row in later if row[2] == 3 and row[4] == 0]
-    yield "Whoever got nothing and has nothing is not at the Mare", bool(poor) and not any(row[3] for row in poor), (
-        f"{sum(row[3] for row in poor):.0f} of {len(poor)}")
-    yield ("How many are at the Mare: of those who were paid, and of the others", None,
-           ", ".join(f"{sum(row[3] for row in part):.0f} of {len(part)}" for part in (
-               [row for row in later if row[2] == 2], [row for row in later if row[2] != 2])))
+    later, price = rows("later"), (one("mug") or [0])[0]
+    rich, poor = ([row for row in later if row[2] == told and (row[4] >= price) == has] for told, has in (
+        (2, True), (3, False)))
+    # Without the first of these two the second one says nothing: from the farms it is a long way
+    for claim, part, there in (("Somebody who was paid and has a mug's price is at the Mare", rich, True),
+                               ("Whoever got nothing and has less than that is not there", poor, False)):
+        yield claim, bool(part) and any(row[3] for row in part) == there, (
+            f"{sum(row[3] for row in part):.0f} of {len(part)}")
 
     # The body
     again, dead, body = one("again"), one("dead"), one("body")

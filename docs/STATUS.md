@@ -8,13 +8,13 @@
 
 **Behind all of it a whole land lives now.** That is [step 1 of the seven](ROADMAP.md#the-fabric-enters-the-game-in-seven-steps): 240 households in ten towns, described in [FABRIC.md](FABRIC.md). In Whiterun and Riften one can see it at the counters, in the inns and in the windows at night. It is built, joined and [played in Skyrim](#the-land-breathes).
 
-**Now the land pays, sleeps, drops and weighs its coin before one's eyes.** That is the first half of step 2: paydays in person at two farms, guests with real coin, rooms with a price, gold on the ground, purchases that somebody earns from, and coin that weighs as an option. It is [built and joined](#paydays-purses-and-weight) since 27 December 2026. Skyrim has tried its parts in four trials, but not the finished ones, and not all together.
+**Now the land pays, sleeps, drops and weighs its coin before one's eyes.** That is the first half of step 2: paydays in person at two farms, guests with real coin, rooms with a price, gold on the ground, purchases that somebody earns from, and coin that weighs as an option. It is [built and joined](#paydays-purses-and-weight) since 27 December 2026. Skyrim has played all of it together twice that afternoon. What failed there is being repaired, and [the third round](#seen-in-skyrim-all-parts-together) is still open.
 
 This page keeps three kinds of evidence apart: what was [simulated](#simulated), what was [read in the installed files](#read-in-the-installed-files) and what was [seen in the running game](#seen-in-the-running-game). What the game has not shown yet has [its own list](#not-seen-in-the-game-yet).
 
 ## Paydays, purses and weight
 
-Seven parts were built side by side and are one mod now: [the new rules](FABRIC.md#what-has-changed-for-step-2), [the clock that asks the street before each evening](../integration/scripts/SIStreet.psc), [paydays](../integration/payday.py), [guests with pockets](../integration/guests.py), [rooms for rent](../integration/lodging.py), [gold on the ground and its weight](../integration/heap.py) and [counters whose coin counts](../integration/wares.py). The plugin has 1,652 records and 46 scripts. [The guide](BRANCH.md#the-land-around-it) says what a player sees of it.
+Seven parts were built side by side and are one mod now: [the new rules](FABRIC.md#what-has-changed-for-step-2), [the clock that asks the street before each evening](../integration/scripts/SIStreet.psc), [paydays](../integration/payday.py), [guests with pockets](../integration/guests.py), [rooms for rent](../integration/lodging.py), [gold on the ground and its weight](../integration/heap.py) and [counters whose coin counts](../integration/wares.py). The plugin has 1,656 records and 46 scripts. [The guide](BRANCH.md#the-land-around-it) says what a player sees of it.
 
 | Kind of evidence | What it says |
 | --- | --- |
@@ -22,7 +22,7 @@ Seven parts were built side by side and are one mod now: [the new rules](FABRIC.
 | The same morning, trial `land-lodging`, twice | The keepers' list shows the price of the day and "none left tonight", which takes no coin and lets nothing. A lodger climbs the stairs of the Mare, sleeps in the bed for rent, sells it for 70 and lies down on the floor. A rented bed is safe for a day. 22 claims held and 3 failed: Hulda stopped 304 units before the bed, probably because she waits for a player who follows, one picture came after the talk had ended, and somebody lay 37 units off. |
 | The same morning, trial `land-heap` | Purses, sacks and a heap of ten million lie there, and nothing vanishes before the player's eyes, through a save and a month away. The models of the stock purses 09DA9C to 09DA9E are in no archive, so ours are plants' coin bags. **Skyrim froze when the test put 700 more things on one spot and saved.** The mod shows 128 at most. |
 | Session `guests` with the new bench | All 41 claims held, before pockets had coin. |
-| Simulated, all parts together | Every live session of this step holds in the rehearsal, `land`, `renew`, `payday`, `guests`, `lodging`, `heap`, `wares`, `rooms` and `weeks`, also at the engine's speed limit for scripts. `weeks` holds with and without the weight of coin. In a [test of all parts at once](../tests/test_integration_together.py) one player drops, lifts, buys, rents, robs and slips coin for four busy days, with saves in between, and afterwards every coin is there once. |
+| Simulated, all parts together | Every live session of this step holds in the rehearsal, `eve`, `renew`, `land`, `payday`, `guests`, `lodging`, `heap`, `wares`, `rooms` and `weeks`, also at the engine's speed limit for scripts. `weeks` holds with and without the weight of coin. In a [test of all parts at once](../tests/test_integration_together.py) one player drops, lifts, buys, rents, robs and slips coin for four busy days, with saves in between, and afterwards every coin is there once. |
 | Simulated, old saves | Packages of `town-1`, `town-2`, `town-3`, `town-4` and `town-4b` get everything and lose nothing. A land that lives in a save already is taken to the new rules once, also from the middle of an evening. |
 | Measured offline | [The rules](FABRIC.md#what-has-changed-for-step-2). Yardstick in the batches 0, 12, 7000 and 7006: 32, 33, 32 and 34 of 38 with the bank rules, a mean of 32.75. Without them 32, 31, 34 and 34. Hunting for a living gave 32, 34, 33 and 31 where the rules of that hour gave 33, 33, 33 and 34 without it, so it stays out. |
 | What an evening costs now, simulated with the engine's speed limit at 60 frames | 11 seconds in the middle of the first 22 evenings, 5 on a dull one, 27 on a payday of both towns. The street is asked within half a second. Three seconds after the books all pockets are filled, one second after them the keepers know tonight's price, and 20 seconds after them everybody at the inns is where they want to be. Nothing has to wait for it, because guests set out at eight, more than two minutes after the evening has begun. In Skyrim an evening of step 1 took up to twice as long as foretold. |
@@ -35,9 +35,40 @@ Seven parts were built side by side and are one mod now: [the new rules](FABRIC.
 | Five sessions, `land` among them, did not know what a gesture is. | They brought their own list of what the simulated game knows. Now it always gets the whole one. |
 | `weeks` would have ended before its last stop, and would have called every payday too slow. | Evenings are longer than when it was written. It has 30 minutes now, and an evening may take 60 seconds. |
 
-### GAP: the live sessions of this step
+### Seen in Skyrim, all parts together
 
-**Nothing of the finished parts has been seen in Skyrim yet.** What the sessions of [the next action](#next-action) show belongs here.
+Everything in this table was seen in the running game on 27 December 2026. The first round ran from 13:45 to 15:14 with commit f6e3083, the second from 15:35 on with commit 439f851, which had the repairs of the first. The third round plays what has been repaired since.
+
+| Session | First round | Second round | Third round |
+| --- | --- | --- | --- |
+| `eve` | Did not exist yet | Every check held | Its save can be used again |
+| `renew` | Nothing was played. Skyrim asked about the load order of the kept save of `town-4` | Every check held. 62,056 coins and 219 hands before and after the update, 12 of 15 masters counted out 854 coins, nobody left unpaid, and 14 of 14 guests with coin for a mug were in the Mare | **TO FILL** |
+| `land` | 39 held, 1 failed: the test's own customer bought a shield in place of an ingot | Every check held | **TO FILL** |
+| `heap` | 7 held, then the test itself was silent for two minutes and was closed | Every check held | **TO FILL** |
+| `payday` | 15 held, 6 failed. At Chillfurrow nobody got a coin, at Pelagia nobody came to pay | 9 failed, all at Pelagia and from one cause: Severio stood still 937 units before the desk. After a minute the line ended and the books paid, as planned. Chillfurrow held completely, 342 of 342 coins | **TO FILL** |
+| `guests` | 47 held, then the last steps were not played, for the same reason as in `heap` | 2 failed. One guest rose from the bench and stood beside it to the end. Another was first seen 350.2 units from the door, where 350 are allowed | **TO FILL** |
+| `lodging` | 24 held, 1 failed: Hulda stops 313 units before the bed. The claim was too strict | Every check held | **TO FILL** |
+| `wares` | 100 held, 15 failed, all with [one claim about the merchants' own gold](#which-gold-a-merchant-pays-with) | 113 held, 2 failed, with the same claim | **TO FILL** |
+| `rooms` | All 22 held | **TO FILL** | **TO FILL** |
+| `weeks` | 92 held, 8 failed: guests who came late, had no seat or were still there from the evening before, a cache that found no free place, and a rain of gold that brought nobody that evening and 6 on the next, where the rules ask for 18 | **TO FILL** | **TO FILL** |
+
+**Still unexplained:** why the 342 coins of Chillfurrow never reached the pocket of the man who pays in the first round. It did not happen again. The script now compares pocket and note and puts back what is missing.
+
+### Which gold a merchant pays with
+
+The window shows the coin in the shop's chest and the coin that the merchant carries as one sum. What the player pays goes into the chest. When the player sells, **the coin comes out of the chest first, and out of the merchant's own purse only what the chest does not have.**
+
+| Kind of evidence | What it says |
+| --- | --- |
+| Seen in the running game, second round of `wares` | Hulda had 100 coins in the chest and 157 in the purse, Balimund 1,102 and 10. Each paid 2 for something of the player's. The script put 2 into the chest, as always, and afterwards the purses still held 157 and 10 and the chests what they had held. So the chests had paid. |
+| Seen in the pictures of all four `wares` sessions of that day | With this rule the gold in all windows with a known chest adds up, 6 sales among 65 visits. If the purse paid first, Saadia, who shares Hulda's chest, would have carried 3 coins in one session, less than the game ever rolls, and in another 4 where the log says 6. |
+| Read in the installed files | The chests of the inns bring 100 coins, those of the market 50, a pawnbroker's 750, a smith's 1,000 and a little more. Everybody carries 5 to 23 coins besides, rolled anew whenever they are shown again. In SkyrimSE.exe the window lists the purse, then the chest, then what lies about in the shop, each time at the front, and pays from the front. |
+| Simulated, a fault of the mod | Whoever has already sold a lot there finds an empty chest, and then the purse pays. The script gave all of it back to the chest. So coin that the mine's crew had left with Hulda went into a chest that the stock game empties. Now the purse gets back what it has paid for our goods. The test failed before the repair and holds with it, and two planted faults are noticed. |
+| **Not seen in the game yet** | A sale at an empty chest. Visit 6 of `wares` now leaves a single coin in Hulda's: **TO FILL** |
+
+The claim in the first round had counted chest and purse together, after the game had rolled the purse anew. In the second round it expected the purse to pay first. Both times the claim was wrong, and no coin of the player or of the land was missing: 215 paid and 4 got were in the books.
+
+**Open, and not in these scripts:** Hulda's purse is also a box of the bank's town. On the second evening the town took 36 coins out of it again. In all four sessions her purse was 37 to 40 coins fuller as soon as she had been shown once more, although the town's log knows of nothing in that minute. That fits those 36 and a new roll of the dice. So most likely the game brings back what a script takes out of a rolled purse. In three of the four logs the town has also written down the new roll itself as a gift, 4 to 7 coins.
 
 ## The bank's house
 
@@ -129,26 +160,28 @@ What was open here has been answered [since](#the-land-breathes): nobody waits w
 
 ## Next action
 
-1. **Let Skyrim play the sessions of step 2**, one at a time and in this order. The first two protect every save.
+1. **Let Skyrim play the sessions of step 2 again**, one at a time and in this order. The first three protect every save. Those whose third round is open [above](#seen-in-skyrim-all-parts-together) come first.
 2. **Install it in the owner's game** after a yes, and switch the weight of coin on with `--heavy` after a yes of its own.
 3. **The hand-over, the other half of step 2.** Bank, mine, smithy and hall of Whiterun hand over to the fabric, so what a player does there reaches the land.
 4. Somebody plays by hand what no session can: picking a pocket with one's own fingers, and the bank's house.
 
 | Session | Minutes | What it shows | If it fails |
 | --- | ---: | --- | --- |
-| `renew` | 5 | A kept save of town-4 goes on with the new rules. Its rows are filled once, and every master pays within ten evenings. | No release without it. |
+| `eve` | 3 | Plays the release before this one from its package `town-4b` in `.local/releases` for a week and saves in the full Mare, on the evening before Whiterun's payday. Only `renew` needs that. | `renew` refuses to start. |
+| `renew` | 5 | The save of `eve` goes on with the new rules. No coin and nobody is lost, the pay of the first evening is counted out, and ten evenings follow the calendar. | No release without it. |
 | `land` | 12 | The land joins a save of the first release, with somebody in the street who does not answer in time. | No release without it. Start with the first row that differs. |
 | `heap` | 10 | Purses, sacks and a heap, what the land takes of them, a month away, and somebody who carries far too much. 7 pictures. | Before `--heavy`: whether Skyrim slows the player at once. |
 | `payday` | 17 | The bag from the bank, two lines, a robbery in the middle, a death with a load, who is at the Mare, a dead payer. 9 pictures. | Look for somebody in a bush, and for the bag on the barrel. |
 | `guests` | 14 | Pockets that are filled, emptied and robbed, on top of what it asked before. 21 pictures. | Whether the coin is back before somebody gets up. |
 | `lodging` | 7 | Rooms, prices, a lodger in the bed, bedrolls. 12 pictures. | Bedrolls and seats at their new places have never been seen. |
-| `wares` | 9 | What is bought and sold at eleven counters is in the books after the evening. 17 pictures. | Visits 6 and 15: does the window show the merchant's gold anew? |
+| `wares` | 9 | What is bought and sold at eleven counters is in the books after the evening. 17 pictures. | Visit 6 is the one with a single coin in the chest. If only that one fails, look at Square() in SIWares.psc. |
 | `rooms` | 9 | As before, with the new land. 37 pictures. | |
 | `weeks` | 24 | Three weeks with everything together. 21 pictures. | Last, because it needs all the others. |
 
 The minutes come from the rehearsal at the engine's speed limit, with one more for the start of the game.
 
 ```powershell
+python -B -m integration.live eve
 python -B -m integration.live renew
 python -B -m integration.live land
 python -B -m integration.live heap

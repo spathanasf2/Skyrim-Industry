@@ -22,8 +22,6 @@ Int Property Farm Auto
 {Its number in the books.}
 ObjectReference Property Counter Auto
 {In the bank, where visitors stand.}
-ObjectReference[] Property Fields Auto
-{Where the hands come from. From the desk nobody sees them there.}
 ObjectReference Property InnDoor Auto
 {The battle for Whiterun locks it, as soon as somebody comes into the city.}
 Quest Property Siege Auto
@@ -292,9 +290,9 @@ Function Call()
         Stage = 6
         Return
     EndIf
-    ObjectReference from = Fields[0]
+    ObjectReference from = Line.Fields[0]
     If SIPlace.Near(Game.GetPlayer(), from, 900.0)
-        from = Fields[1]
+        from = Line.Fields[1]
     EndIf
     If !Payer.Is3DLoaded() && !SIPlace.Near(Payer, Line.Desk, 4000.0)
         Payer.MoveTo(from, 0.0, 70.0) ; Hours have gone by at once, and they are still in town. Nobody else stands there

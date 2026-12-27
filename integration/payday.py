@@ -8,6 +8,10 @@ whoever pays, taken as the bag beside the desk, or lie with their body, and the 
 there to see it, nobody walks, and the books pay as they do everywhere else. They also pay if whoever pays does not come
 to the desk within a minute, or if the coin is gone from their pocket although nobody has taken it.
 
+Whoever has something to do with the pay walks past a fight. On 27 December 2026 Severio stopped on the way to his desk
+and watched the Companions and the giant near his farm until the line had given him up. The save of that session shows
+it.
+
 payday.json has the farms. Its keys:
 
 lines   what the unpaid say when somebody speaks to them: recorded lines that every voice among the guests has. None of
@@ -15,10 +19,11 @@ lines   what the unpaid say when somebody speaks to them: recorded lines that ev
 farms   name is part of the names of all records, farm the number of the place in the land. payer is a stock person who
         works there. desk is where they stand, barrel what the bag lies on, places those of the line, the first one
         nearest the desk, and fields where the hands come from. Of these two the one is taken where the player is not.
-        All are places in the open land, with a heading at the end
+        All are places in the open land, with a heading at the end. Within hidden units of the desk nobody sees the
+        first field
 
-A place is good if the whole line stands on level ground and free, and nobody sees the fields from the desk. That was
-measured on the collision shapes of the installed game. The yard has to stay open for the people of the farm. So the
+A place is good if the whole line stands on level ground and free, and nobody sees the first field from the desk. That
+was measured on the collision shapes of the installed game. The yard has to stay open for the people of the farm. So the
 barrel stands at the edge of the walk map and is cut out of it, and the tests look for the ways around it and the line.
 
     payday = Payday(builder, plan, inns)  # Learns the names. inns is the plan of guests.py
@@ -58,6 +63,9 @@ GESTURES = {"Gives": "0B5E20", "Takes": "0B5E1F"}  # IdleGive and IdleTake
 WILDS, CITY, MARE = "00003C", "01A26F", "01A6F4"  # Two worlds, and the door that the battle for the city locks
 SIEGE = "0954E1"  # CWSiege, that battle
 UNPAID = ["GetActorValue", 73, "==", 2]  # Variable06, see SIPayline.psc
+# One of the bits that say what may interrupt a package: a fight. Whoever sees one stops, looks at it and hears nothing
+# until it is over, however often a script reminds them (SkyrimSE.exe 1.7.104: 140739C10, 140674970, 14067F7B0)
+WATCHES = 0x4
 SHARED = ANYHOW | 0x8  # Whoever moves up is in two places of the line for a moment
 
 
@@ -95,13 +103,15 @@ class Payday:
         self.plugin.quest(IDS["SIPaydayQuest"], "SIPaydayQuest", start=True, once=True, scripts=[self.builder.script(
             "SIPayday", Farms=[f"SIPayday{farm['name']}" for farm in self.plan["farms"]])])
 
-    def package(self, name, template, values, when=(), **more):
+    def package(self, name, template, values, when=(), watches=0, **more):
+        """A package of somebody who has no time for a fight, or WATCHES it."""
         values = {key: [value[0], *(Form(self.raw(item)) if isinstance(item, str) else item for item in value[1:])]
                   if isinstance(value, list) else value for key, value in values.items()}
-        self.plugin.add(b"PACK", self.ids[name], name, package_fields(
-            template, values, conditions=self.builder.conditions(when), **more))
+        (tag, data), *rest = package_fields(template, values, conditions=self.builder.conditions(when), **more)
+        stops = int.from_bytes(data[8:10], "little") & ~WATCHES | watches
+        self.plugin.add(b"PACK", self.ids[name], name, [(tag, data[:8] + numbers("H", stops) + data[10:]), *rest])
 
-    def farm(self, name, farm, payer, desk, barrel, places, fields):
+    def farm(self, name, farm, payer, hidden, desk, barrel, places, fields):
         """The two quests of one farm, its packages and marks, and a barrel with three bags of which one shows."""
         wilds, script = self.raw("wilds"), self.builder.script
 
@@ -129,15 +139,15 @@ class Payday:
         near = ["near", f"PayDesk{name}"]
         self.package(f"SIPackGrumbles{name}", "SandboxAndKeepEyeOn", {
             "place": [*near, 220], "watch": ["the", payer], "watched": [*near, 200], "pursuit": [*near, 200],
-            "eat": 0, "sleep": 0, "sit": 0}, [UNPAID, ["GetItemCount", "Gold", "<", "SIMug"]])
-        self.quests(name, farm, payer, place)
+            "eat": 0, "sleep": 0, "sit": 0}, [UNPAID, ["GetItemCount", "Gold", "<", "SIMug"]], WATCHES)
+        self.quests(name, farm, payer, hidden, place)
 
-    def quests(self, name, farm, payer, place):
+    def quests(self, name, farm, payer, hidden, place):
         script, raw = self.builder.script, self.raw
         line = script(
             "SIPayline", Desk=f"PayDesk{name}", Marks=[f"PayPlace{row}" for row in place],
-            Bags=[f"PayBag{size}{name}" for size, _ in BAGS], Gold="Gold", Watch="SIWatchQuest", Wilds=WILDS,
-            **GESTURES)
+            Bags=[f"PayBag{size}{name}" for size, _ in BAGS], Fields=[f"PayField1{name}", f"PayField2{name}"],
+            Veiled=float(hidden), Gold="Gold", Watch="SIWatchQuest", Wilds=WILDS, **GESTURES)
         # The plugin has to put something into each alias. The script takes the marks out again
         aliases = [Alias(0, "Purse", raw(payer), (script("SIPayer", Gold="Gold", Till="PaydayTill"),), SHARED)]
         held = [("Fetches", "SIPackFetch"), ("Brings", f"SIPackBring{name}"), ("Pays", f"SIPackPays{name}"),
@@ -149,8 +159,7 @@ class Payday:
                           scripts=[line], aliases=aliases)
         self.plugin.quest(self.ids[f"SIPayday{name}"], f"SIPayday{name}", start=True, once=True, scripts=[script(
             "SIPayBag", Books="SIFabricBooks", Clock="SIFabricClock", Faces="SIPocketsQuest", Line=f"SIPayline{name}",
-            Payer=payer, Farm=farm, Counter="VisitorSpot", Fields=[f"PayField1{name}", f"PayField2{name}"],
-            InnDoor=MARE, Siege=SIEGE, City=CITY)])
+            Payer=payer, Farm=farm, Counter="VisitorSpot", InnDoor=MARE, Siege=SIEGE, City=CITY)])
 
     def talk(self):
         """What the unpaid say when somebody speaks to them. Nobody else says it, because nobody else has that number

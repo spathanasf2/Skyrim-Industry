@@ -20,7 +20,8 @@ been seen in the running game:
 - On offer is what lies in the chest, what the merchant carries himself and does not wear, and every loose thing in the
   room that belongs to his shop. Each shop trades in certain kinds. The stock perk Merchant opens all of them, but what
   has no name or is not playable is never shown.
-- The coin goes into the chest. When the player sells, it comes out of the merchant's own bag first, then out of there.
+- The coin goes into the chest. When the player sells, it comes out of there first, and out of the merchant's own bag
+  what the chest does not have.
 - The list is read again after a deal, and whenever a script gives the player or this merchant something or takes it,
   even if nothing moves. It does not notice what a script does to the chest.
 - A kind that a levelled list has brought leaves an empty entry behind. A count takes it for one piece, unless it counts
@@ -405,7 +406,7 @@ class Window:
         game, thing, coin = self.game, offer.thing, offer.price * count
         game.move(thing, count, game.player, self.chest)
         got = 0
-        for purse in (self.person, self.chest):
+        for purse in (self.chest, self.person):
             part = min(coin - got, purse.items.get(game.gold, 0))
             if part:
                 game.move(game.gold, part, purse, game.player)

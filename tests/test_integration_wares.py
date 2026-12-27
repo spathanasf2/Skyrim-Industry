@@ -165,7 +165,7 @@ class Town:
         bag, own = self.held("gold"), merchant()
         for title, count in deals:
             offer = window.find(title, window.offers if count > 0 else window.goods)
-            (window.buy if count > 0 else window.sell)(offer, abs(count))
+            window.buy(offer, count) if count > 0 else window.sell(offer, -count)
             linger(self.game, 1)
         self.leave()
         return self.held("gold") - bag, merchant() - own
@@ -1003,6 +1003,48 @@ class BookTests(unittest.TestCase):
         town.settle()
         self.assertEqual((town.coins() - coins, town.pieces()[0] - loaves), (5, -3))
 
+    def test_what_the_merchants_own_bag_has_paid_comes_back_to_it(self):
+        """Whoever has already sold a lot there has emptied the chest, and then the window pays out of the merchant's bag.
+        In Hulda's there is coin of the town. So it must not end up in the chest, which the stock game empties."""
+        town = self.town
+        till = town.wares["Till"][1]
+        town.give(ALE, 40)
+        for there, count in ((7, 20), (1, 1), (0, 10)):
+            with self.subTest(there=there):
+                town.give("gold", 157 - town.held("gold", town.person("Hulda")), town.person("Hulda"))
+                town.speak("Hulda")
+                window = town.look("Hulda")
+                town.game.move(town.game.gold, town.held("gold", window.chest) - there, window.chest, None)
+                bag = town.held("gold")
+                got = window.sell(window.find("Ale", window.goods), count)
+                linger(town.game, 1)
+                town.leave()
+                self.assertGreater(got, there)
+                self.assertEqual(town.held("gold") - bag, got)
+                self.assertEqual((town.held("gold", window.chest), town.held("gold", window.person)), (there, 157))
+        self.assertEqual(till - town.wares["Till"][1], sum(town.noted()["Got"]))
+        town.wares["Till"][1] = 0  # Nobody can pay for more of it, so the player gives the coin back
+        window = (town.speak("Hulda"), town.look("Hulda"))[1]
+        bag = town.held("gold")
+        self.assertGreater(window.sell(window.find("Ale", window.goods), 5), 0)
+        linger(town.game, 1)
+        town.leave()
+        self.assertEqual(town.held("gold"), bag)
+        self.assertEqual((town.held("gold", window.chest), town.held("gold", window.person)), (0, 157))
+        apple = town.game.market.thing(town.game, 0x064B2E)
+        town.game.move(apple, 5, None, town.game.player)
+        town.speak("Hulda")
+        window = town.look("Hulda")
+        spent = window.sell(next(offer for offer in window.goods if offer.thing is apple), 5)
+        linger(town.game, 1)
+        paid = window.buy(max((offer for offer in window.offers if offer.title not in TITLES), key=lambda one: one.price))
+        linger(town.game, 1)
+        self.assertGreater(paid, window.sell(window.find("Ale", window.goods), 3))
+        linger(town.game, 1)
+        town.leave()
+        self.assertGreater(spent, 0)  # That was her own coin, and she has five apples for it
+        self.assertEqual((town.held("gold", window.chest), town.held("gold", window.person)), (paid, 157 - spent))
+
     def test_whoever_brings_iron_every_day_is_seen_on_the_smiths_shelf(self):
         town, seen = self.town, []
         smith = town.game.call(town.game.find("SIFabricBooks"), "Counter", 4, 3, 1)
@@ -1164,6 +1206,12 @@ BROKEN = {
     "the merchant keeps the coin as well": (
         ("            chest.RemoveItem(Gold, due, True)\n", ""),
         BookTests, "test_every_coin_and_every_piece_reaches_the_books_once"),
+    "the chest keeps what her own bag has paid": (
+        ("        chest.RemoveItem(Gold, back, True, guest)\n", ""),
+        BookTests, "test_what_the_merchants_own_bag_has_paid_comes_back_to_it"),
+    "she gets back what she has paid for something else": (
+        ("            bag = guest.GetItemCount(Gold) ; They may have paid for something else out of it\n", ""),
+        BookTests, "test_what_the_merchants_own_bag_has_paid_comes_back_to_it"),
     "the till has no bottom": (
         ("        takes = has * n / c\n", ""), BookTests, "test_no_till_pays_more_than_it_can_spare"),
     "whoever talks well gets rich at one counter": (
@@ -1237,6 +1285,10 @@ class SessionTests(unittest.TestCase):
         found = self.failed(BROKEN["the merchant keeps the coin as well"][0])
         self.assertEqual({claim.split(": ")[1] for claim in found}, {"the merchant's own gold stays what it is"})
         self.assertGreater(len(found), 7)
+
+    def test_it_notices_coin_out_of_her_purse_that_stays_in_the_chest(self):
+        self.assertEqual(self.failed(BROKEN["the chest keeps what her own bag has paid"][0])[:1],
+                         ["6 Hulda: the merchant's own gold stays what it is"])
 
     def test_it_notices_a_bottle_out_of_the_pocket(self):
         """The fault that the running game has shown."""

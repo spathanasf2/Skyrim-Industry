@@ -15,6 +15,10 @@ ObjectReference[] Property Marks Auto
 {The places in the line, the one at the desk first.}
 ObjectReference[] Property Bags Auto
 {A small, a middling and a large bag of coin beside the desk. One of them shows how much is left.}
+ObjectReference[] Property Fields Auto
+{Where people can come from. Nobody sees them in the first one from the desk,}
+Float Property Veiled Auto
+{or from anywhere so near to it.}
 MiscObject Property Gold Auto
 Idle Property Gives Auto
 Idle Property Takes Auto
@@ -38,6 +42,9 @@ Int Property Patience = 12 AutoReadOnly Hidden
 {Looks, half a second and a little more apart, that whoever pays waits for somebody whose turn it is.}
 Int Property Absence = 100 AutoReadOnly Hidden
 {And so many that everybody waits for whoever pays, about a minute.}
+Int Property Rooted = 3 AutoReadOnly Hidden
+{So many reminders in a row find whoever pays on the same spot until somebody helps them, and as many again until they
+have to come from somewhere else.}
 Float Property Sight = 6000.0 AutoReadOnly Hidden
 Float Property Longest = 1.0 AutoReadOnly Hidden
 {Hours after which nobody goes on paying.}
@@ -63,6 +70,9 @@ Int Property Shows = 0 Auto Hidden
 {Gestures that the game has accepted, for tests.}
 Int Property Tries = 0 Auto Hidden
 {Gestures that were asked for. Nobody holds out an empty hand.}
+Int Property Helped = 0 Auto Hidden
+{How often whoever pays was made to begin anew on the spot, and 100 for each time they had to come from the fields. For
+tests.}
 Int Property Ended = 0 Auto Hidden
 {Why the last line broke off: 0 it did not, or somebody went away, 1 nobody came to pay, 2 their coin was gone.}
 
@@ -70,6 +80,9 @@ Float openedAt = 0.0
 Int holder = 0
 Int calls = 0 ; How often those who are not there yet are still asked to come
 Int alone = 0 ; Looks since everybody has been waiting for whoever pays
+Float stoodX = 0.0 ; Where the last reminder found whoever pays,
+Float stoodY = 0.0
+Int stood = 0 ; and how many in a row have found them there
 
 SIPayer Function Purse()
     Return GetAlias(0) as SIPayer
@@ -116,6 +129,8 @@ Function Gather(Actor[] them, Int[] coins, Int count)
     Next = 0
     Ended = 0
     alone = 0
+    stood = 0
+    Helped = 0
     Int i = 0
     While i < count && i < Marks.Length
         Hands[i] = them[i]
@@ -141,12 +156,12 @@ Function Ask()
     Remind()
 EndFunction
 
-; Some choose late what to do, and some not at all after being asked only once: Severio went on working in the field for
-; three minutes. So those who are not in their places are asked again.
+; Some choose late what to do. So those who are not in their places are asked again.
 Function Remind()
     Actor giver = Purse().Who()
     If giver.GetDistance(Desk) >= Reach
         giver.EvaluatePackage()
+        Rouse(giver)
     EndIf
     Int first = Next
     Int i = first
@@ -156,6 +171,50 @@ Function Remind()
         EndIf
         i += 1
     EndWhile
+EndFunction
+
+; Reminders do not reach everybody. Whoever watches a fight does not hear them, and the game still names our package:
+; Severio stood 937 units away and looked at a giant until the line had given him up. So whoever does not move although
+; nothing holds them begins anew on the spot, which takes them away from a fight and out of a seat. If that does not help
+; either, they come from the fields, but only if the player sees neither how they go nor how they come.
+Function Rouse(Actor giver)
+    Float x = giver.GetPositionX()
+    Float y = giver.GetPositionY()
+    Bool moved = Math.abs(x - stoodX) + Math.abs(y - stoodY) > 30.0
+    stoodX = x
+    stoodY = y
+    If moved || giver.IsInCombat() || giver.IsInDialogueWithPlayer() || giver.GetCurrentScene()
+        stood = 0
+        Return
+    EndIf
+    stood += 1
+    If stood == Rooted
+        Helped += 1
+        giver.MoveTo(giver)
+    ElseIf stood >= 2 * Rooted && Unseen(giver)
+        ObjectReference from = Hidden()
+        If from
+            Helped += 100
+            stood = 0
+            giver.MoveTo(from)
+        EndIf
+    EndIf
+EndFunction
+
+; Whether the player looks elsewhere or is far away.
+Bool Function Unseen(ObjectReference place)
+    Actor player = Game.GetPlayer()
+    Return Math.abs(player.GetHeadingAngle(place)) > 90.0 || !SIPlace.Near(player, place, 4000.0)
+EndFunction
+
+; One of the fields that the player does not see, or None.
+ObjectReference Function Hidden()
+    If SIPlace.Near(Game.GetPlayer(), Desk, Veiled) || Unseen(Fields[0])
+        Return Fields[0]
+    ElseIf Unseen(Fields[1])
+        Return Fields[1]
+    EndIf
+    Return None
 EndFunction
 
 ; Returns at once.

@@ -4,7 +4,19 @@ What happens at the forge a week after the local bank is robbed?
 
 Skyrim Industry is an economy mod for Skyrim Special Edition on the PC. A mine needs cash for payroll. If the bank cannot supply it, shifts stop, the smith draws down stored iron and a buyer may miss a sword delivery. A player can carry in cash, deliver iron, profit from the shortage or avert it entirely.
 
-**Stage** · The second release is assembled, and its bank has moved into a house of its own. A bank, a mine and a smithy in Whiterun share one supply of coin and iron. Eight people live from it, and the ordinary shops of the city feel what happens to it. [See what you can do there](docs/BRANCH.md). The guide's first part gives nothing away. Skyrim has run all of it together, [by itself](integration/README.md#let-skyrim-test-itself), but the bank was still in its first rooms then. [The next step](docs/STATUS.md#the-banks-house) is to let it do so once more in the house.
+**What there is to see** · A bank, a mine and a smithy in Whiterun share one supply of coin and iron. Eight people live from it, and the ordinary shops of the city feel what happens to it. Behind them live 240 households in ten towns, each with a purse, a trade and choices of its own. In Whiterun and Riften that shows:
+
+- **Prices.** Bread, ale, mead and iron ingots cost what the land asks for them today. Somebody earns what you pay, and what you sell is paid for out of somebody's till.
+- **Paydays in person.** At two farms before Whiterun the master fetches a bag of coin from the bank. At six the hands stand in line, and each gets real septims. The bag can be robbed, and then they stand there with nothing.
+- **Inns that fill by themselves.** People go to the Bannered Mare because there is coin for a mug in their pocket.
+- **Rooms with a price.** Beds are few. They cost more the fewer are left, and in a full house a stranger lies in the bed that you know and sells it.
+- **Gold on the ground.** What you drop lies there in purses, sacks or a heap. On a market or by a road people find it and carry it home.
+- **Coin that weighs, if you want it.** A switch of the installer lets a hundred septims weigh one. It is off unless you ask for it.
+- **Strongrooms that lend.** The keepers of the land look at the pledge before they lend, and pay themselves less when they own less. Whoever got no pay asks for a loan before begging. So far that happens only in the books.
+
+[The guide](docs/BRANCH.md) says what you can do there. Its first part gives nothing away.
+
+**Stage** · The second release, with the bank in its house, is installed and has been played by Skyrim [by itself](integration/README.md#let-skyrim-test-itself). Prices, guests and lived-in rooms are the release after it, and Skyrim has played them for two weeks of game time. Paydays, rooms for rent, gold on the ground and weight are built and joined to it. In the simulated game all of their sessions hold. In Skyrim they ran twice on 27 December 2026. In the second round five of the first eight sessions held completely. The causes of the rest are being repaired, and the next round is open. [STATUS.md](docs/STATUS.md#seen-in-skyrim-all-parts-together) lists every session and keeps apart what was simulated, read in files and seen in the game. What a player does in the bank and at the mine does not reach the land behind it yet. [That comes next](docs/ROADMAP.md#the-fabric-enters-the-game-in-seven-steps).
 
 **Earlier trials** · The economy also runs offline in several experiments, listed below. The [C2 playtest guide](docs/C2_PLAYTEST.md) covers observations of unmodified merchants. Keep them separate from tests of the mod.
 

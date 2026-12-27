@@ -7,13 +7,22 @@ Whiterun has not begun, as long as a test does not say so.
 
 Whoever has come to a mark takes some seconds to turn where it looks. Two faults of the same day, for tests that ask:
 
-    person.slow = 3     # Does not hear a call to an errand that comes so many seconds after the script has set it, and
-                        # never thinks of it alone. Severio went on working for three minutes
-    person.loses = 1    # So many times the coin that a script takes out of a box for this pocket never arrives. In the
-                        # bank all 342 coins for Wilmuth were lost. Nobody knows why
+    person.fight = cell, (x, y)  # Where they can see a fight, from SEES units away. If they pass it and their package
+                                 # lets them, they stop and look. No reminder reaches them any more, and the game still
+                                 # names the package that they had. So Severio stood 937 units from his desk. Only
+                                 # MoveTo gets them away, which is read in the program and not seen
+    person.stares = True         # They have been looking at it before anybody called them
+    person.loses = 1             # So many times the coin that a script takes out of a box for this pocket never
+                                 # arrives. In the bank all 342 coins for Wilmuth were lost. Nobody knows why
+
+And one that nobody has seen. Some of the guests chose late, so a script has to ask more than once:
+
+    person.slow = 3              # Does not hear a call to an errand that comes so many seconds after the script has set
+                                 # it, and never thinks of it alone
 """
 
 import functools
+import math
 
 from integration import fake_forms as ff, fake_pockets, payday, rehearse  # noqa: F401. It empties new pockets
 from integration.fake_people import Actor
@@ -29,8 +38,8 @@ def ForceRefTo(self, game, reference: "ObjectReference"):  # noqa: N802
     if reference is None or not self.quest.running:
         raise ValueError(f"{self} cannot be filled with {reference} now")
     self.reference, self.filled = reference, game.clocks["play"]
-    if self.packages and self not in reference.aliases:  # Whether it still holds them is asked with every choice
-        reference.aliases = tuple(sorted((*reference.aliases, self), key=lambda one: (
+    if self.packages:  # Whether it still holds them is asked with every choice
+        reference.aliases = tuple(sorted({*reference.aliases, self}, key=lambda one: (
             -one.quest.priority, next(number for number, row in one.quest.aliases.items() if row is one))))
 
 
@@ -84,7 +93,22 @@ def GetAngleZ(self, game) -> "Float":  # noqa: N802
 
 def arrive(self, game, cell, position):
     _arrive(self, game, cell, position)
-    self.turns = None
+    self.turns, self.stares, self.told = None, False, self.told or self.stares
+
+
+def walk(self, game, units):
+    """Whoever passes a fight stops, if their package lets them watch it."""
+    _walk(self, game, units)
+    cell, place = self.fight or (None, None)
+    near = self.cell is cell and game.near(self) and math.dist(self.position[:2], place) < SEES
+    if self.way and near and self.current.watches:
+        self.stares, self.way = True, []
+
+
+def plan(self, record, package):
+    """Whether somebody with this package stops for a fight."""
+    _plan(self, record, package)
+    package.watches = bool(record.first(b"PKDT")[8] & payday.WATCHES)
 
 
 @native
@@ -94,7 +118,10 @@ def EvaluatePackage(self, game):  # noqa: N802
 
 
 def choose(self, game):
-    """Whoever is slow knows of an errand only if somebody asks them some time after they got it."""
+    """Whoever is slow knows of an errand only if somebody asks them some time after they got it. Whoever stares at a
+    fight does not choose at all."""
+    if self.stares:
+        return
     asked, self.asked, all_ = self.asked, False, self.aliases
     if self.slow:
         self.aliases = tuple(one for one in all_ if self.current in one.packages or asked and (
@@ -120,9 +147,13 @@ _there, Actor._there = Actor._there, there
 _arrive, Actor.arrive = Actor.arrive, arrive
 _choose, Actor._choose = Actor._choose, choose
 _evaluate, Actor.EvaluatePackage = Actor.EvaluatePackage, EvaluatePackage
+_walk, Actor._walk = Actor._walk, walk
+_plan, rehearse.World._plan = rehearse.World._plan, plan
 _remove, ff.ObjectReference.RemoveItem = ff.ObjectReference.RemoveItem, RemoveItem
 TURN = 4  # Seconds. In Skyrim one of eight looked to the desk right after they had come, and later all of them
+SEES = 2000  # Units. Severio was 1,770 from the giant
 Actor.slow = Actor.loses = 0
+Actor.fight, Actor.stares = None, False
 Actor.turns, Actor.asked, ff.ReferenceAlias.filled = None, False, 0
 Actor.GetAngleZ = GetAngleZ
 ff.ReferenceAlias.ForceRefTo, ff.ReferenceAlias.Clear = ForceRefTo, Clear

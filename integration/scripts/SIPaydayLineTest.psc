@@ -22,6 +22,10 @@ ObjectReference Property Inn Auto
 ObjectReference Property Quiet Auto
 ObjectReference Property Courier Auto
 {He would step before the camera.}
+Actor Property Giant Auto
+{The Companions fight him near Pelagia Farm as soon as somebody comes there for the first time.}
+GlobalVariable Property Mug Auto
+{What a mug costs. Whoever has less does not go to the inn.}
 GlobalVariable Property GameHour Auto
 GlobalVariable Property TimeScale Auto
 
@@ -105,7 +109,7 @@ Function Morning()
     Utility.Wait(10.0)
     Say("leaves," + Way(payer, x, y) + "," + (payer.GetParentCell() == day.Counter.GetParentCell()) as Int)
     ; And the last part of the way home
-    payer.MoveTo(day.Fields[0])
+    payer.MoveTo(line.Fields[0])
     player.MoveTo(line.Desk)
     GameHour.SetValue(10.4)
     Look(31850.0, -10000.0, -4110.0, 290.0)
@@ -156,7 +160,7 @@ Function Robbed()
     SIPayline line = Lines[1]
     player.MoveTo(line.Desk)
     Look(18420.0, -17640.0, -4500.0, 110.0)
-    Come(1, 40.0)
+    Come(1, 60.0)
     Picture("the hands before the desk at Pelagia Farm, a little later")
     Look(18700.0, -17600.0, -4480.0, 120.0)
     Serve(1, line.Many / 2)
@@ -196,10 +200,17 @@ Function Evening()
     Say("visitor," + Books.mCoin[510])
     GameHour.SetValue(20.1)
     player.MoveTo(Quiet)
-    Utility.Wait(25.0) ; SIUsher brings those who go to the inn
+    Utility.Wait(10.0) ; Until everybody has set out. From the farms it is a long way, so some of it goes by at once
+    GameHour.SetValue(20.7)
+    Utility.Wait(15.0)
     player.MoveTo(Inn)
     Look(-128.0, -1075.0, 72.0, 340.0)
+    Mark()
+    While !Drinkers() && Gone() < 60.0
+        Utility.Wait(1.0)
+    EndWhile
     Utility.Wait(8.0)
+    Say("mug," + Mug.GetValue() + "," + GameHour.GetValue())
     i = 0
     While i < 2
         Int k = 0
@@ -211,6 +222,22 @@ Function Evening()
         i += 1
     EndWhile
     Picture("the Mare on the evening of both paydays")
+EndFunction
+
+; Whether somebody who was paid is at the Mare.
+Bool Function Drinkers()
+    Int i = 0
+    While i < 2
+        Int k = 0
+        While k < Lines[i].Many
+            If Lines[i].Told[k] == 2 && Lines[i].Hands[k].GetParentCell() == Inn.GetParentCell()
+                Return True
+            EndIf
+            k += 1
+        EndWhile
+        i += 1
+    EndWhile
+    Return False
 EndFunction
 
 ; --- A week later. Somebody kills whoever pays, with the bag in the pocket
@@ -318,7 +345,7 @@ Function Come(Int farm, Float longest)
     Say("called," + farm + "," + line.Many + "," + Gone() + "," + GameHour.GetValue())
     Mark()
     Int there = 0
-    While (there < line.Many || line.Purse().Who().GetDistance(line.Desk) >= line.Reach) && Gone() < longest && line.Next == 0
+    While (there < line.Many || line.Purse().Who().GetDistance(line.Desk) >= line.Reach) && Gone() < longest && line.Next == 0 && line.Ended == 0
         Utility.Wait(1.0)
         there = 0
         Int i = 0
@@ -370,7 +397,8 @@ Function Serve(Int farm, Int turns)
     Say("served," + farm + "," + line.Next + "," + Gone() + "," + line.Shows + "," + line.Tries + "," + line.Ended)
 EndFunction
 
-; Where whoever pays is and what they are about. If they are not at the desk, this is what somebody has to know.
+; Where whoever pays is and what they are about. If they are not at the desk, this is what somebody has to know. The game
+; names our package also while they watch a fight and do not follow it.
 Function Where(Int farm)
     SIPayline line = Lines[farm]
     Actor who = line.Purse().Who()
@@ -381,7 +409,9 @@ Function Where(Int farm)
     EndIf
     String row = farm + "," + who.GetDistance(line.Desk) + "," + (who.GetCurrentPackage() == Pays[farm]) as Int + "," + who.Is3DLoaded() as Int
     row += "," + inside as Int + "," + who.IsInCombat() as Int + "," + who.IsDead() as Int
-    Say("payer," + row + "," + who.GetPositionX() + "," + who.GetPositionY() + "," + who.GetItemCount(Gold) + "," + line.Purse().Lies)
+    row += "," + who.GetPositionX() + "," + who.GetPositionY() + "," + who.GetItemCount(Gold) + "," + line.Purse().Lies
+    Say("payer," + row + "," + who.GetAngleZ() + "," + who.GetSitState() + "," + line.Helped)
+    Say("fight," + farm + "," + Giant.IsInCombat() as Int + "," + Giant.IsDead() as Int + "," + who.GetDistance(Giant))
 EndFunction
 
 Function Rows(Int farm)

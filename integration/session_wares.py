@@ -7,11 +7,17 @@ test copy of the barter window (robot.py) buys and sells.
 The books. What was paid at the first two counters has to be in the till of the land after the next evening, without
 anybody's help. At the end the test itself asks for it, twice, and counts all coin of the land before and after.
 
-The merchants' own gold stays what it is. That is the chest. What somebody carries beside it is another matter: the game
-rolls it anew whenever they are shown again, 5 to 23 coins, and Hulda has what the mine's crew leaves at the inn (Pay() in
-SIBranch.psc). On 27 December 2026 this test counted both together, and only after the merchant had been shown again. So
-fifteen of fifteen failed, also where nothing had been bought. Now it looks before that. When the player sells, the window
-takes the coin out of that purse first, and the chest gets it back.
+The merchants' own gold stays what it is, in the chest and in the purse that they carry beside it. The game rolls that
+purse anew whenever they are shown again, 5 to 23 coins, and Hulda also has there what the mine's crew has left at the inn.
+On 27 December 2026 this test counted both together, and only after the merchant had been shown again. So fifteen of fifteen
+failed, also where nothing had been bought. Now it looks before that.
+
+Who pays. The window shows chest and purse as one sum. When the player buys, the coin goes into the chest. When they sell, it
+comes out of the chest, and out of the purse only what the chest does not have. In the second run of that day Hulda had 100
+and 157 coins, Balimund 1,102 and 10. Each paid 2, the script put 2 into the chest, and both purses were as before. This test
+had believed that the purse pays first, so it failed twice. The program shows why: it lists the purse and then the chest,
+always at the front, and pays from the front. Since then one of the two sales finds a single coin in the chest. The rest
+comes out of the purse, and the script has to give it back there. That has only been simulated so far.
 
 Pockets. The game puts a drink and something to eat into everybody's pocket by itself, and a window would offer them at
 the old price. Here whoever has no ale or no mead gets one from the player, and the window must offer neither. To end a
@@ -42,6 +48,7 @@ PLAN = (  # Who, which good, what. The first two at the land's own prices
     ("Vekel", "Ale", BUY), ("Dirge", "Bread", LOOK), ("Marise", "Bread", BUY), ("Balimund", "Iron Ingot", BUY),
     ("Balimund", "Iron Ingot", SELL), ("Bersi", "Bread", BUY), ("Hulda", "Bread", LOOK))
 PAUSE = 2
+POOR = 5  # At this visit the chest has one coin left. It is not filled again on the same day
 DEAR = {"Whiterun": (400, 200, 200), "Riften": (250, 260, 60)}  # Bread, ale and iron in percent of the usual
 TOOL, FOOD = 0x0914EE, 0x08CDEA  # Every counter shows a thing with one of these keywords
 TALKERS = 0x020545, 0x03BE26
@@ -71,7 +78,8 @@ def files(scripts, pictures=True):
         Stalls=[stock(stall) if stall else Form(0) for *_, stall in VISITED.values()], Names=people,
         Visits=[people.index(who) for who, *_ in PLAN],
         Errands=[3 * NAMES.index(good) + what for _, good, what in PLAN],
-        Pause=PAUSE, Dear=[sign(what, percent) for row in DEAR.values() for what, percent in zip(wares.NUMBERS, row)],
+        Pause=PAUSE, Poor=POOR,
+        Dear=[sign(what, percent) for row in DEAR.values() for what, percent in zip(wares.NUMBERS, row)],
         Copies=form("SIWaresCopies"), Older=form("SICopies"), Plain=form("SIWaresPlain"), Mark=form("SIWaresMark"),
         Desk=Form(shop.ours(wares.IDS["WaresDesk"])), Gold=stock(0xF), Errand=Form(errand), Quiet=Form(quiet),
         Talkers=[stock(one) for one in TALKERS], **{name: stock(CLOCK[name]) for name in ("GameHour", "TimeScale")})))
@@ -215,10 +223,8 @@ def claims(content):
                    after[0] <= 1 and sum(after[1:]) - sum(theirs) <= 1, detail)
             if purse:
                 purses.append(f"{turn + 1} {name} {purse}")
-            # What is in the chest more has come out of the purse
-            more = min(purse[0], counters.offered(good, pays)) if purse and what == SELL else 0
-            yield (f"{title}: the merchant's own gold stays what it is", bool(purse) and own == more,
-                   f"{own} more in the chest, {more} of it from the purse" if purse else "not said")
+            yield (f"{title}: the merchant's own gold stays what it is", bool(purse) and own == 0 and purse[0] == purse[1],
+                   f"{own} more in the chest, {purse[1] - purse[0]} more in the purse" if purse else "not said")
         if what == BUY:
             worth = counters.bought(turn, name, good)
             if not keeper and worth is None and good in NAMES[:2] and pockets[turn][1][NAMES.index(good)]:

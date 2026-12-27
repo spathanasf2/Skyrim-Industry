@@ -22,6 +22,8 @@ Int Property Pause Auto
 {Before which visit three days pass and the test sets the numbers.}
 Int[] Property Dear Auto
 {Those numbers.}
+Int Property Poor Auto
+{At which visit the chest has a single coin left. Then the merchant pays out of their own purse as well.}
 FormList Property Copies Auto
 FormList Property Older Auto
 {The copies of SIShops.}
@@ -226,6 +228,9 @@ Function Visit(Int turn, Int who, Int number)
         had[i] = player.GetItemCount(Plain.GetAt(i))
         i += 1
     EndWhile
+    If turn == Poor
+        chest.RemoveItem(Gold, chest.GetItemCount(Gold) - 1, True)
+    EndIf
     person.Activate(player)
     Utility.Wait(1.5)
     Bool talking = person.IsInDialogueWithPlayer()

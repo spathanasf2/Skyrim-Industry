@@ -106,7 +106,8 @@ Int day
 Bool fresh
 Int deals = 0 ; So many of the goods this counter takes, and what one of each is worth here today
 Int[] value
-Int purse = 0 ; The player's gold at the last look
+Int purse = 0 ; The player's gold at the last look,
+Int bag = 0 ; and what the merchant carried beside the chest
 
 ; Why a deal has not become what the window said
 Bool poor
@@ -381,6 +382,7 @@ Function Serve(SIWaresKeeper speaker)
         EndIf
         beat += 1
         If Utility.IsInMenuMode()
+            bag = guest.GetItemCount(Gold)
             If chest.GetItemCount(Mark) == 0
                 Lay()
             EndIf
@@ -580,7 +582,10 @@ Function Exchange()
     Int now = player.GetItemCount(Gold)
     Int held = player.GetItemCount(Copies)
     If held == 0 && chest.GetItemCount(sold) == 0
-        purse = now
+        If now != purse
+            purse = now
+            bag = guest.GetItemCount(Gold) ; They may have paid for something else out of it
+        EndIf
         Return
     EndIf
     If deals == 0
@@ -686,8 +691,11 @@ Function Move(Int row, Int n)
 EndFunction
 
 ; The player gives back what the till does not pay. Then the chest gives up what was paid for our goods and gets back what
-; it has paid for them, so the merchant's own gold is what it was.
+; it has paid for them, so the merchant's own gold is what it was. The window takes the coin out of the chest, and out of
+; the merchant's own bag what the chest does not have. That goes back into the bag: Hulda has coin of the town in there,
+; and the stock game empties every chest.
 Function Square(Actor player, Int over, Int due, Int row)
+    Int back = over + Most(0 - due, 0) ; All that comes back into the chest
     If over > 0
         player.RemoveItem(Gold, over, True, chest)
         purse -= over
@@ -706,6 +714,12 @@ Function Square(Actor player, Int over, Int due, Int row)
             chest.RemoveItem(Gold, due, True)
         EndIf
     EndIf
+    Int carried = guest.GetItemCount(Gold)
+    back = Between(bag - carried, 0, back)
+    If back > 0
+        chest.RemoveItem(Gold, back, True, guest)
+    EndIf
+    bag = carried + back
 EndFunction
 
 ; To somebody who cannot talk at all the window asks 3.3 times what a thing is worth.

@@ -15,8 +15,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from integration import assembly, navmesh, payday, pex, rehearse, releases, session_payday, takeover
-from integration.branch_plugin import SCRIPTS
+from integration import assembly, esp, navmesh, payday, pex, rehearse, releases, session_payday, takeover
+from integration.branch_plugin import NAME, SCRIPTS
 from integration.fake_talk import speak_to
 from records import iter_records
 from tests import silence, whole_mod
@@ -46,6 +46,18 @@ class Books:
 
     def __setitem__(self, name, value):
         self.values[self._key(name)] = value
+
+
+@functools.lru_cache(maxsize=1)
+def curious():
+    """The same mod, but whoever has something to do with the pay stops for a fight, as when Skyrim played it."""
+    files = built()[0]
+    contents = esp.load(files[NAME])
+    rows = {row.name: row for row in contents.records}
+    for name in (*payday.IDS, *payday.names(PLAN)):
+        if name.startswith("SIPack"):
+            whole_mod.altered(name, b"PKDT", lambda data: data[:8] + bytes([data[8] | payday.WATCHES]) + data[9:])(rows)
+    return {**files, NAME: esp.dump(contents)}
 
 
 @functools.lru_cache(maxsize=1)
@@ -609,15 +621,66 @@ class TroubleTests(Played):
         self.assertEqual({who.values["variable06"] for who in one.crew()}, {0.0})  # Nobody grumbles, for they get it all
         self.undisturbed(one)
 
-    def test_whoever_pays_is_asked_until_they_come(self):
-        """In Skyrim Severio went on working in the field for three minutes, because the line had begun at once."""
+    def in_the_field(self):
+        """Severio at work, a minute after six, and nobody has come yet."""
         one = Farm(PELAGIA).at(18.05)
+        one.payer.arrive(one.game, one.wilds, session_payday.WORKS)
+        return one
+
+    def places(self, one, hour):
+        """Where whoever pays was in each half second until then."""
+        found = [one.payer.position[:2]]
+        while one.hour < hour:
+            one.game.play(Fraction(1, 360))
+            found.append(one.payer.position[:2])
+        return found
+
+    def test_whoever_pays_is_asked_until_they_come(self):
+        one = self.in_the_field()
         one.payer.slow = 3
-        one.payer.arrive(one.game, one.wilds, (20260, -15910, -4505))  # At work
         one.go()
         one.at(18.6)
-        self.assertEqual(one.told(), [2] * len(one.hands()))
+        self.assertEqual((one.told(), one.line["Helped"]), ([2] * len(one.hands()), 0))
         self.undisturbed(one)
+
+    def test_a_fight_on_the_way_holds_nobody(self):
+        """In Skyrim Severio stopped to watch the Companions and the giant, and nobody was paid."""
+        one = self.in_the_field()
+        one.payer.fight = one.wilds, session_payday.FIGHT
+        one.go()
+        one.at(18.6)
+        self.assertEqual((one.told(), one.line["Helped"]), ([2] * len(one.hands()), 0))
+        self.undisturbed(one)
+
+    def test_whoever_was_watching_a_fight_before_begins_anew_on_the_spot(self):
+        one = self.in_the_field()
+        one.payer.fight, one.payer.stares = (one.wilds, session_payday.FIGHT), True
+        one.go()
+        way = self.places(one, 18.6)
+        self.assertLess(max(math.dist(a, b) for a, b in zip(way, way[1:])), 200)  # All of it on foot
+        self.assertEqual((one.told(), one.line["Helped"]), ([2] * len(one.hands()), 1))
+        self.undisturbed(one)
+
+    def test_whoever_is_stuck_comes_from_the_fields_behind_the_back_of_the_player(self):
+        for x, y, heading, field in (  # Severio stands north-east of the desk
+                (100, 100, 40, None),  # The player looks at him
+                (100, 100, 190, 0),  # At the hands. From there nobody can see the field behind the house
+                (0, 1500, 180, None),  # Somebody would come up before his eyes in both fields
+                (0, 1500, 280, 0)):  # He looks at none of them
+            with self.subTest(x=x, y=y, heading=heading):
+                one = self.in_the_field()
+                one.payer.still = True
+                one.go(x, y)
+                one.game.player.heading = heading
+                while one.hour < 18.4 and one.payer.position == session_payday.WORKS:
+                    one.game.play(Fraction(1, 360))
+                if field is not None:
+                    self.assertEqual(one.payer.position[:2], tuple(map(float, one.plan["fields"][field][:2])))
+                    one.payer.still = False
+                one.at(18.65)
+                self.assertEqual(one.told(), [0 if field is None else 2] * len(one.crew()))
+                self.assertEqual((one.line["Helped"], one.line["Ended"]), (1, 1) if field is None else (101, 0))
+                self.undisturbed(one)
 
     def test_nobody_waits_for_ever_for_whoever_pays(self):
         for hour in (17, 18.05):
@@ -704,6 +767,14 @@ class TroubleTests(Played):
 
 
 class RecordTests(Played):
+    def test_only_whoever_grumbles_stops_for_a_fight(self):
+        rows = {row.name: row for row in esp.load(built()[0][NAME]).records}
+        found = {name: bool(rows[name].first(b"PKDT")[8] & payday.WATCHES) for name in rows if name.startswith((
+            "SIPackFetch", "SIPackBring", "SIPackPays", "SIPackLine", "SIPackGrumbles"))}
+        self.assertEqual(len(found), 1 + 2 * (3 + payday.PLACES))
+        self.assertEqual({name for name, watches in found.items() if watches},
+                         {f"SIPackGrumbles{farm['name']}" for farm in PLAN["farms"]})
+
     def test_every_number_lies_in_the_block_of_the_paydays(self):
         found = payday.names(PLAN)
         self.assertEqual(len(set(found.values())), len(found))
@@ -923,7 +994,16 @@ BROKEN = {
         "test_a_bag_that_is_emptied_while_the_evening_is_reckoned_is_not_there_twice"),
     "the line begins although nobody is there": (
         "SIPayBag", "    If Battle() || !Line.Watched(Line.Sight)\n", "    If False\n", DayTests,
-        "test_the_land_is_the_same_whether_somebody_saw_it_or_not")}
+        "test_the_land_is_the_same_whether_somebody_saw_it_or_not"),
+    "whoever watches a fight is only reminded": (
+        "SIPayline", "        Rouse(giver)\n", "", TroubleTests,
+        "test_whoever_was_watching_a_fight_before_begins_anew_on_the_spot"),
+    "whoever pays comes up before the eyes of the player": (
+        "SIPayline", "    ElseIf Unseen(Fields[1])\n", "    Else\n", TroubleTests,
+        "test_whoever_is_stuck_comes_from_the_fields_behind_the_back_of_the_player"),
+    "whoever pays vanishes before the eyes of the player": (
+        "SIPayline", "stood >= 2 * Rooted && Unseen(giver)", "stood >= 2 * Rooted", TroubleTests,
+        "test_whoever_is_stuck_comes_from_the_fields_behind_the_back_of_the_player")}
 
 
 def broken(name, old, new):
@@ -973,10 +1053,10 @@ class BrokenTests(Played):
 class SessionTests(Played):
     """The live test, with the simulated game in place of Skyrim."""
 
-    def lines(self, **changed):
-        test, (files, scripts) = session_payday.TEST, built()
+    def lines(self, files=None, **changed):
+        test, (whole, scripts) = session_payday.TEST, built()
         scripts = {**scripts, **rehearse.compiled(test.scripts), **changed}
-        with patch.object(assembly, "build", lambda *_, **__: dict(files)):
+        with patch.object(assembly, "build", lambda *_, **__: dict(files or whole)):
             made = test.files(scripts, pictures=False)
         logs, longest = silence.finish(rehearse.prepared(test, made, scripts).game)
         lines = logs[test.log.lower()]
@@ -985,23 +1065,33 @@ class SessionTests(Played):
         self.assertEqual(sum("|picture|" in line for line in lines), session_payday.PICTURES)
         return lines
 
-    def failed(self, **changed):
-        found = session_payday.claims("\n".join(self.lines(**changed)))
+    def failed(self, files=None, **changed):
+        found = session_payday.claims("\n".join(self.lines(files, **changed)))
         return [f"{claim} [{detail}]" for claim, held, detail in found if held is False]
 
     def test_every_claim_holds(self):
         self.assertEqual(self.failed(), [])
 
-    def test_it_would_have_failed_with_the_scripts_that_skyrim_played(self):
-        """Without the look into the pocket nobody gets a coin at Chillfurrow. Asked only once, Severio stays in the field.
-        The session goes on to its end all the same, and the judge says what is missing."""
-        for title, claim in (
-                ("nobody looks whether the coin is in the pocket", "Chillfurrow: everybody has exactly what the books say"),
-                ("whoever pays is asked only once", "Pelagia: whoever pays stands at the desk")):
+    def test_it_would_have_failed_with_what_skyrim_played(self):
+        """Without the look into the pocket nobody gets a coin at Chillfurrow. If a fight interrupts the packages and
+        nobody helps, Severio stays where he sees it. The session goes on to its end all the same, and the judge says
+        what is missing."""
+        for title, files, claims in (
+                ("nobody looks whether the coin is in the pocket", None, (
+                    "Chillfurrow: everybody has exactly what the books say",)),
+                ("whoever watches a fight is only reminded", curious(), (
+                    "Pelagia: whoever pays stands at the desk", "Pelagia: nothing breaks the line off",
+                    "At Chillfurrow all are paid, at Pelagia not", "Whoever got nothing and has less than that"))):
             with self.subTest(title):
                 script, old, new, *_ = BROKEN[title]
-                found = self.failed(**{script: broken(script, old, new)})
-                self.assertTrue(any(line.startswith(claim) for line in found), found)
+                found = self.failed(files, **{script: broken(script, old, new)})
+                for claim in claims:
+                    self.assertTrue(any(line.startswith(claim) for line in found), (claim, found))
+
+    def test_the_packages_alone_bring_severio_to_the_desk(self):
+        """The way out in the script is for somebody who was watching before anybody called."""
+        script, old, new, *_ = BROKEN["whoever watches a fight is only reminded"]
+        self.assertEqual(self.failed(**{script: broken(script, old, new)}), [])
 
     def test_the_judge_reads_a_log_that_breaks_off_anywhere(self):
         lines = self.lines()

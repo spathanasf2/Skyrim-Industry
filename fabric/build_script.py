@@ -1,6 +1,8 @@
 """Turns core.py into SIFabric.psc, line by line, and compiles it with the project's own compile step.
 
     python -B build_script.py            writes build/fabric/SIFabric.psc and build/fabric/scripts/SIFabric.pex
+    python -B build_script.py ship       writes integration/scripts/SIFabric.psc, the text that the mod is built from. A test
+                                         says when that is no longer what core.py says
 
 core.py uses only what has the same meaning in both languages: whole numbers, flat rows, while, if. What would differ is refused here
 or caught by dialect.py: division of numbers below nought, a call inside brackets, a call beside `and`. Statements that only keep the
@@ -15,7 +17,8 @@ import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-BUILD = HERE.parent / "build" / "fabric"  # The written and the compiled scripts, never in version control
+BUILD = HERE.parent / "build" / "fabric"  # For trials, never in version control
+SHIPPED = HERE.parent / "integration" / "scripts" / "SIFabric.psc"
 sys.path.insert(0, str(HERE))
 import land  # noqa: E402
 import core  # noqa: E402
@@ -255,16 +258,16 @@ class Script:
 def main():
     script = Script()
     text = script.text()
-    folder = BUILD
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "SIFabric.psc").write_text(text, encoding="ascii", newline="\r\n")
     print(f"SIFabric.psc: {text.count(chr(10))} lines, {len(script.functions)} functions, {len(script.rows)} rows, {len(script.numbers)} numbers, {len(script.tables)} tables")
-    if "text" not in sys.argv:
-        sys.path.insert(0, str(HERE.parent))
-        from integration.compile import build_scripts  # noqa: E402
-        (folder / "SIFabricClock.psc").write_bytes((HERE / "SIFabricClock.psc").read_bytes())
-        build_scripts(["SIFabric", "SIFabricClock"], folder / "scripts", sources=folder)
-        print("compiled")
+    if "ship" in sys.argv:
+        SHIPPED.write_text(text, encoding="ascii", newline="\n")
+        return script
+    BUILD.mkdir(parents=True, exist_ok=True)
+    (BUILD / "SIFabric.psc").write_text(text, encoding="ascii", newline="\n")
+    sys.path.insert(0, str(HERE.parent))
+    from integration.compile import build_scripts  # noqa: E402
+    build_scripts(["SIFabric"], BUILD / "scripts", sources=BUILD)
+    print("compiled")
     return script
 
 

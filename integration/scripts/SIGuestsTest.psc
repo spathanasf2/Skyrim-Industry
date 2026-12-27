@@ -1,0 +1,357 @@
+Scriptname SIGuestsTest extends Quest
+{Shows the Bannered Mare and the Bee and Barb with many, some and few guests, counts who sits, stands and is stuck, lets
+the inn close, waits at the Mare until people come in by the door, and gives a dead one's place to somebody else. Not
+part of the mod.}
+
+SIUsher Property Usher Auto
+GlobalVariable[] Property Signs Auto
+{How many sit at each inn tonight.}
+ObjectReference[] Property Rooms Auto
+{Something that stands in each inn.}
+Actor[] Property Sermon Auto
+{People of a stock scene in the Bee and Barb.}
+Actor Property Talker Auto
+{Would speak to the player there.}
+ObjectReference Property Quiet Auto
+ObjectReference Property Stage Auto
+{In the middle of a bright room.}
+WorldSpace Property City Auto
+Int Property Each Auto
+{So many guests belong to an inn.}
+Int[] Property Steps Auto
+{The numbers of the three evenings, the largest first.}
+GlobalVariable Property GameHour Auto
+GlobalVariable Property TimeScale Auto
+
+String log = "SIGuestsTest"
+Actor player
+Actor victim
+Cell closed
+Bool started = False
+Bool land = False ; Whether it is part of this build,
+Bool silent = False ; and whether it has once kept silent when it had to speak
+Int shot = 0
+
+Event OnInit()
+    If !started
+        started = True
+        RegisterForSingleUpdate(6.0)
+    EndIf
+EndEvent
+
+Event OnUpdate()
+    SIAlone.Settle()
+    Debug.OpenUserLog(log)
+    Debug.SetGodMode(True)
+    Game.ForceFirstPerson()
+    player = Game.GetPlayer()
+    closed = Usher.Lodge.GetParentCell()
+    victim = Usher.People[Each + 2]
+    land = Game.GetFormFromFile(0x1701, "SkyrimIndustry.esp") != None
+    TimeScale.SetValue(5.0) ; All visits fit between two full hours
+    Talker.Disable()
+    Faces()
+    player.MoveTo(Quiet)
+    Word(0)
+    Hour(0, 20.1)
+    Say("guests,land," + (land as Int) + "," + Sign(0) + "," + Sign(1) + "," + Inside(0) + "," + Inside(1))
+    ; Each inn is made ready while the player is in the other one, as if hours had gone by
+    Fill(0, Steps[0])
+    Fill(1, Steps[0])
+    Bee(Steps[0]) ; The first visit of all, so the priest preaches there while the inn is full
+    Mare(Steps[0])
+    Int i = 1
+    While i < Steps.Length
+        Fill(1, Steps[i])
+        Bee(Steps[i])
+        Fill(0, Steps[i])
+        Mare(Steps[i])
+        i += 1
+    EndWhile
+    Fill(1, Steps[0])
+    TimeScale.SetValue(20.0)
+    Closing()
+    Waiting()
+    Another()
+    Say("guests,silent," + (silent as Int))
+    Say("guests,done," + shot)
+    Debug.CloseUserLog(log)
+    Utility.Wait(1.0)
+    Debug.QuitGame()
+EndEvent
+
+; All of them in rows, so that somebody can look at faces and clothes.
+Function Faces()
+    player.MoveTo(Stage)
+    Utility.Wait(3.0)
+    Int first = 0
+    While first < 2 * Each
+        Int many = 10
+        If first % Each > 0
+            many = Each - 10
+        EndIf
+        Int i = 0
+        While i < many
+            Actor who = Usher.People[first + i]
+            who.MoveTo(Stage, (i - 4.5) * 54.0, 180.0, 0.0, False)
+            who.SetAngle(0.0, 0.0, 180.0)
+            i += 1
+        EndWhile
+        Stand(0.0, -130.0, 10.0, 0.0)
+        Utility.Wait(1.5)
+        Picture("guests " + (first + 1) + " to " + (first + many))
+        i = 0
+        While i < many
+            Usher.People[first + i].MoveToMyEditorLocation()
+            i += 1
+        EndWhile
+        first += many
+    EndWhile
+EndFunction
+
+Int Function Sign(Int town)
+    Return Signs[town].GetValueInt()
+EndFunction
+
+Int Function Inside(Int town)
+    Cell inn = Rooms[town].GetParentCell()
+    Int many = 0
+    Int i = town * Each
+    While i < (town + 1) * Each
+        If Usher.People[i].GetParentCell() == inn && !Usher.People[i].IsDead()
+            many += 1
+        EndIf
+        i += 1
+    EndWhile
+    Return many
+EndFunction
+
+; Waits for more news than there were. Without the land the test brings it.
+Function Word(Int before)
+    Float since = Utility.GetCurrentRealTime()
+    While land && Usher.Heard <= before && Utility.GetCurrentRealTime() - since < 90.0
+        Utility.Wait(1.0)
+    EndWhile
+    If Usher.Heard <= before
+        silent = True
+        Usher.News()
+    EndIf
+    Int looks = -1
+    While looks != Usher.Looks ; A look takes up to six seconds
+        looks = Usher.Looks
+        Utility.Wait(8.0)
+    EndWhile
+EndFunction
+
+; The clock jumps over an evening, and before that over whole days. It takes only one at a time.
+Function Hour(Int days, Float now)
+    Int before = Usher.Heard
+    If !land
+        Signs[0].SetValue(12.0)
+        Signs[1].SetValue(22.0)
+    EndIf
+    While days > 0
+        GameHour.SetValue(GameHour.GetValue() + 24.0)
+        days -= 1
+        Utility.Wait(0.5)
+    EndWhile
+    GameHour.SetValue(now)
+    Word(before)
+EndFunction
+
+Function Fill(Int town, Int many)
+    Signs[town].SetValue(many as Float)
+    Float since = Utility.GetCurrentRealTime()
+    Int carried = Usher.Look(True)
+    Say("guests,fill," + town + "," + many + "," + carried + "," + (Utility.GetCurrentRealTime() - since))
+EndFunction
+
+Function Mare(Int many)
+    player.MoveTo(Rooms[0])
+    Stand(-128.0, -1075.0, 72.0, 0.0)
+    Watch(0, many)
+    Picture("the Mare with " + many + " from the door")
+    Stand(150.0, -560.0, 72.0, 300.0)
+    Picture("the Mare with " + many + " from the bar")
+EndFunction
+
+Function Bee(Int many)
+    player.MoveTo(Rooms[1])
+    Stand(-205.0, -590.0, 70.0, 40.0)
+    Watch(1, many)
+    Picture("the Bee with " + many + " from the door")
+    Stand(130.0, 300.0, 70.0, 180.0)
+    Picture("the Bee with " + many + " from behind")
+EndFunction
+
+Function Stand(Float x, Float y, Float z, Float heading)
+    player.SetPosition(x, y, z)
+    player.SetAngle(0.0, 0.0, heading)
+    Utility.Wait(0.5)
+EndFunction
+
+Function Watch(Int town, Int many)
+    Utility.Wait(3.0)
+    Guests(town, many, 0) ; What the player sees on coming in
+    Utility.Wait(9.0)
+    Guests(town, many, 1)
+    Utility.Wait(2.0)
+    Guests(town, many, 2)
+    Say("guests,frame," + town + "," + many + "," + Frames(90))
+EndFunction
+
+; Each guest who is there or wants to be: the place, whether they sit, and what they are about (1 the inn, 2 home, 0
+; something else). Then the people of the scene.
+Function Guests(Int town, Int many, Int look)
+    Cell here = Rooms[town].GetParentCell()
+    Int i = 0
+    While i < Each
+        Actor who = Usher.People[town * Each + i]
+        Package wish = who.GetCurrentPackage()
+        Bool inside = who.GetParentCell() == here
+        Int about = 0
+        If Usher.Evenings.Find(wish) >= 0
+            about = 1
+        ElseIf Usher.Homes.Find(wish) >= 0
+            about = 2
+        EndIf
+        If inside || about == 1
+            String row = town + "," + many + "," + look + "," + i + "," + (inside as Int) + "," + about
+            Say("guests,guest," + row + "," + Spot(who))
+        EndIf
+        i += 1
+    EndWhile
+    i = 0
+    While i < Sermon.Length
+        If Sermon[i].GetParentCell() == here
+            Say("guests,scene," + many + "," + look + "," + i + "," + Spot(Sermon[i]))
+        EndIf
+        i += 1
+    EndWhile
+EndFunction
+
+String Function Spot(Actor who)
+    Return who.GetSitState() + "," + who.GetPositionX() + "," + who.GetPositionY() + "," + who.GetPositionZ()
+EndFunction
+
+; Midnight in the full Bee and Barb. One dies there. The player stands away from both doors.
+Function Closing()
+    player.MoveTo(Rooms[1])
+    Stand(500.0, -560.0, 70.0, 315.0)
+    Utility.Wait(3.0)
+    victim.Kill()
+    GameHour.SetValue(23.98)
+    Float since = Utility.GetCurrentRealTime()
+    Int round = 0
+    Int left = Each
+    While round < 12 && (left > 0 || round < 3) ; Not longer than it takes
+        Utility.Wait(6.0)
+        left = Inside(1)
+        Say("guests,closing," + (Utility.GetCurrentRealTime() - since) + "," + left)
+        If round == 2
+            Picture("the Bee closes")
+        EndIf
+        round += 1
+    EndWhile
+    Signs[0].SetValue(0.0)
+    Signs[1].SetValue(0.0)
+    player.MoveTo(Quiet)
+    Utility.Wait(2.0)
+    Usher.Look(True)
+    Int home = 0
+    Int i = 0
+    While i < 2 * Each
+        If Usher.People[i].GetParentCell() == closed
+            home += 1
+        EndIf
+        i += 1
+    EndWhile
+    Say("guests,home," + home)
+EndFunction
+
+; The next day the player waits at the Mare until half past eight. Whoever belongs there has to come in by the door. At
+; the Bee and Barb nobody sees it, so all are there. Then the evening becomes a full one, and nineteen set out: some
+; from the gate, some from the temple.
+Function Waiting()
+    player.MoveTo(Rooms[0])
+    Stand(150.0, -560.0, 72.0, 300.0)
+    Hour(0, 20.5)
+    Say("guests,came," + Sign(0) + "," + Sign(1) + "," + Inside(0) + "," + Inside(1))
+    Signs[0].SetValue(Steps[0] as Float)
+    Float since = Utility.GetCurrentRealTime()
+    Usher.News()
+    Cell inn = Rooms[0].GetParentCell()
+    Int round = 0
+    Int there = 0
+    While round < 28 && there < Each - 1 ; From the gate it can take two minutes and a half
+        Utility.Wait(6.0)
+        String row = ""
+        there = 0
+        Int i = 0
+        While i < Each
+            Cell now = Usher.People[i].GetParentCell()
+            Int place = 3 ; On the way
+            If now == inn
+                place = 1
+                there += 1
+            ElseIf now && now == closed
+                place = 0
+            ElseIf Usher.People[i].GetWorldSpace() == City
+                place = 2
+            EndIf
+            row += place
+            i += 1
+        EndWhile
+        Say("guests,way," + (Utility.GetCurrentRealTime() - since) + "," + row)
+        If round == 9
+            Picture("people come into the Mare")
+        EndIf
+        round += 1
+    EndWhile
+    Stand(-128.0, -1075.0, 72.0, 0.0)
+    Picture("the Mare when all have come")
+EndFunction
+
+; A day later the body is gone, and after eight days somebody else has the place.
+Function Another()
+    player.MoveTo(Quiet)
+    Utility.Wait(2.0)
+    Life("tonight")
+    Hour(1, 20.5)
+    Life("a day later")
+    Hour(7, 20.5)
+    Life("after eight days")
+    player.MoveTo(Stage)
+    Utility.Wait(2.0)
+    victim.MoveTo(Stage, 0.0, 120.0, 0.0, False)
+    victim.SetAngle(0.0, 0.0, 180.0)
+    Stand(0.0, -60.0, 10.0, 0.0)
+    Utility.Wait(1.5)
+    Picture("who has the place of the dead one")
+EndFunction
+
+Function Life(String when)
+    Say("guests,life," + when + "," + (victim.IsDead() as Int) + "," + (victim.IsDisabled() as Int))
+EndFunction
+
+; Seconds of one frame. A call that has to wait for the next one takes exactly that long
+Float Function Frames(Int n)
+    Float since = Utility.GetCurrentRealTime()
+    Int i = 1
+    While i < n
+        Utility.GetCurrentRealTime()
+        i += 1
+    EndWhile
+    Return (Utility.GetCurrentRealTime() - since) / n
+EndFunction
+
+Function Picture(String title)
+    Utility.Wait(0.5)
+    Say(shot + "|picture|" + title)
+    shot += 1
+    Utility.Wait(1.5)
+EndFunction
+
+Function Say(String line)
+    Debug.TraceUser(log, line)
+EndFunction

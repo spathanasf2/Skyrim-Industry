@@ -1,0 +1,162 @@
+"""The two inns with thirty-four, seventeen and four guests by the number of the land, with nobody at the keyboard.
+
+    python -B -m integration.live guests         about nine minutes
+    python -B -m integration.rehearse guests     the same in the simulated game
+
+First the guests stand in rows in a bright room, for somebody to look at their faces. Then the clock jumps to the
+evening, and as many have to be at the inns as the land says. After that SIGuestsTest sets the number itself. It visits
+both inns with each of three numbers. The first visit is to the full Bee and Barb, because then the priest Maramal
+preaches there. At midnight that inn has to empty. On the next day the player waits at the Mare until half past eight,
+and people have to come in by the door. One guest has died, and after a week somebody else has to have the place.
+
+Simulated people know every stock door and never get into each other's way. So seats, jams, faces and the time of a
+picture are for the running game.
+"""
+
+from math import dist
+import re
+
+from integration import assembly, branch_plugin, guests, journal, live, session_days
+from integration.build_counter import installed_game
+from integration.esp import Script, bounds, foreign, lamp
+from integration.test_plugins import CLOCK
+from records import headers
+
+
+PLUGIN = LOG = "SIGuestsTest"
+PLAN = assembly.plan("inns.json")
+INNS, RANKS, EACH = PLAN["inns"], PLAN["ranks"], len(PLAN["ranks"])
+NAMES = "Mare", "Bee"
+STEPS = 34, 17, 4  # How many sit at an inn on a payday, on the evening after and on a thin one
+DOORS = 0x016072, 0x044BD7  # Something that stands in each inn
+PRIEST, WAITER = 0x019DD5, 0x019DC9  # Maramal preaches to Talen-Jei. Keerava listens from behind the counter
+PULPIT = 75, -273
+BRYNJOLF, CITY = 0x020545, 0x01A26F
+PICTURES = 4 + 4 * len(STEPS) + 4
+NUMBER = re.compile(r"-?\d{1,9}(\.\d+)?")  # And not a row of nineteen places
+TABLE = 35, 25  # Half of what nobody can stand in, a little less than it is
+
+
+def come(number):
+    return sum(rank <= number for rank in RANKS)
+
+
+def files(scripts):
+    """The finished mod, and the plugin that visits the inns."""
+    mod, contents, shop, form = session_days.beside(
+        f"{PLUGIN}.esp", "Visits the guests of the inns. Not part of the mod.", scripts, named=False)
+    _, quiet = shop.room("SIGuestsTestRoom", 2)
+    bright, stage = shop.room("SIGuestsTestStage", 5)
+    light = shop.plugin.add(b"LIGH", shop.number(), "SIGuestsTestLamp", [
+        bounds((-8, -8, -8), (8, 8, 8)), *lamp(700, (255, 244, 225), 1.6)])
+    for x in (-250, 0, 250):
+        shop.put(bright, light, (x, -40, 190))
+    shop.quest("SIGuestsTestQuest", Script("SIGuestsTest", dict(
+        Usher=form("SIUsherQuest"), Signs=[form(guests.land.NAMED(inn["town"], "Inn")) for inn in INNS],
+        Rooms=list(map(form, DOORS)), Sermon=list(map(form, (PRIEST, WAITER))), Talker=form(BRYNJOLF), Quiet=quiet,
+        Stage=stage, City=form(CITY), Each=EACH, Steps=list(STEPS),
+        **{name: form(CLOCK[name]) for name in ("GameHour", "TimeScale")})))
+    known = headers(installed_game() / "Data" / branch_plugin.MASTER, foreign(shop.plugin.records.values()))
+    return {**mod, **shop.finish(scripts, kinds={form: kind for form, (kind, _) in known.items()}, master=contents)}
+
+
+# --- What has come of it
+
+def troubles(t, here):
+    """Who of the guests in an inn is where nobody should be. here is {place in the list: (sits, x, y, z)}."""
+    tables = [row["at"] for row in INNS[t]["furniture"][:1]]
+    for i, (sits, *at) in here.items():
+        others = [other[1:3] for j, other in here.items() if j != i and other[0] != 3]
+        if not 40 < at[2] < 125:
+            yield i, "at a wrong height"
+        elif sits != 3 and any(abs(at[0] - x) < TABLE[0] and abs(at[1] - y) < TABLE[1] for x, y, _ in tables):
+            yield i, "inside the table"
+        elif sits != 3 and any(dist(at[:2], other) < 18 for other in others):
+            yield i, "inside somebody"
+        elif dist(at[:2], INNS[t]["guests"][i]["at"][:2]) > 420:
+            yield i, "far from the place meant"
+
+
+def visit(t, number, looks):
+    """What one visit shows. looks has {guest: (inside, about, sits, x, y, z)} for the moment of coming in and later."""
+    name, wanted = f"{NAMES[t]}, {number} in the land", set(range(come(number)))
+    first, last = looks.get(0, {}), looks.get(2, {})
+    wish, there = ({i for i, row in first.items() if row[k] == 1} for k in (1, 0))
+    yield f"{name}: the first {len(wanted)} want to be there", wish == wanted, f"{sorted(i + 1 for i in wish)}"
+    yield f"{name}: all of them are there when the player comes in", there == wanted, f"{len(there)} there"
+    here = {i: row[2:] for i, row in last.items() if row[0]}
+    seats = {i for i in wanted if INNS[t]["guests"][i]["does"] == "sits"}
+    without = [i + 1 for i in sorted(seats) if here.get(i, [0])[0] != 3]
+    yield f"{name}: at least three of four who want a seat have one", 4 * len(without) <= len(seats), (
+        f"{len(seats) - len(without)} of {len(seats)}, without one {without}")
+    found = [f"{i + 1} is {why}" for i, why in troubles(t, here)]
+    yield f"{name}: nobody is stuck", not found and len(here) >= len(wanted), "; ".join(found)
+
+
+def met(log):
+    """Yields (what was checked, whether it held, detail). None in place of an answer asks somebody to look."""
+    told = {name: [[float(word) if NUMBER.fullmatch(word) else word for word in row] for row in rows]
+            for name, rows in journal.told(log, "guests").items()}
+    looks = {}
+    for t, number, look, i, *row in told.get("guest", []):
+        looks.setdefault((int(t), int(number)), {}).setdefault(int(look), {})[int(i)] = row
+    land, *tonight = (told.get("land") or [[0] * 5])[0]
+    yield ("The land has sent word after every evening", told.get("silent") == [[0]] if land else None,
+           "" if land else "it is not part of this build")
+    yield ("On the first evening as many are at both inns as the land says",
+           tonight[2:] == [come(number) for number in tonight[:2]], tonight)
+    for number in STEPS:
+        for t in range(2):
+            yield from visit(t, number, looks.get((t, number), {}))
+    for t in range(2):
+        seated = [sum(row[2] == 3 for row in looks.get((t, number), {}).get(2, {}).values()) for number in STEPS]
+        yield f"{NAMES[t]}: the more come, the more sit", seated[0] > seated[1] > seated[2] > 0, seated
+        frame = {int(row[1]): 1000 * row[2] for row in told.get("frame", []) if row[0] == t}
+        yield (f"{NAMES[t]}: nineteen guests cost less than a millisecond a picture",
+               len(frame) == len(STEPS) and frame[STEPS[0]] - frame[STEPS[-1]] < 1,
+               ", ".join(f"{number}: {ms:.1f} ms" for number, ms in frame.items()))
+    yield from sermon(told.get("scene", []), looks.get((1, STEPS[0]), {}))
+    ends = told.get("closing", [])
+    yield ("The Bee empties within a minute after midnight", bool(ends) and ends[-1][1] <= 3,
+           "; ".join(f"{seconds:.0f} s: {left:g}" for seconds, left in ends))
+    yield ("All but the dead one are in the closed room after hours that nobody saw",
+           told.get("home") == [[2 * EACH - 1]], "")
+    mare, bee, *inside = (told.get("came") or [[0, 0, -1, -1]])[0]
+    yield ("Whoever waits at the Mare sees nobody appear on a seat", 0 <= inside[0] <= 2,
+           f"{inside[0]:g} of {come(mare)}")
+    yield ("At the Bee as many are there at once as the land says", inside[1] == come(bee) - (bee >= RANKS[2]),
+           f"{inside[1]:g}, the land says {bee:g}")
+    ways = told.get("way", [])
+    for part, words in enumerate(("the gate", "the temple")):
+        rows = [(seconds, row[part::2].count("1")) for seconds, row in ways]
+        yield (f"They come from {words} into the Mare on foot",
+               bool(rows) and 5 * rows[-1][1] >= 4 * len(range(part, EACH, 2)),
+               "; ".join(f"{seconds:.0f} s: {there}" for seconds, there in rows[1::3] + rows[-1:]))
+    yield ("The dead one lies there, is gone a day later, and after eight days somebody lives in that place",
+           told.get("life") == [["tonight", 1, 0], ["a day later", 1, 1], ["after eight days", 0, 0]], told.get("life"))
+    yield f"The session reached its end with {PICTURES} pictures", told.get("done") == [[PICTURES]], ""
+    yield "LOOK: the four pictures of rows", None, "no black face, no two alike in a town, and clothes that fit"
+    yield "LOOK, without the names first: which evening was the full one?", None, "with 4 the long table is empty"
+    yield ("LOOK: the last picture and the first of the Bee's rows", None,
+           "the third guest of the Bee may be somebody else now")
+
+
+def sermon(rows, looks):
+    """The priest preaches when the player first comes in, on that day to a full inn."""
+    seen = {}
+    for number, look, i, _, *at in rows:
+        seen[int(number), int(look), int(i)] = at[:2]
+    close = [f"guest {j + 1} is {dist(at, row[3:5]):.0f} from {('Maramal', 'Talen-Jei')[i]}"
+             for (number, look, i), at in seen.items() if number == STEPS[0]
+             for j, row in looks.get(look, {}).items() if row[0] and row[2] != 3 and dist(at, row[3:5]) < 30]
+    yield "No guest stands in the way of those to whom Maramal preaches", not close, "; ".join(close)
+    waits = [dist(at, PULPIT) < 60 for (number, look, i), at in seen.items() if i == 0 and number != STEPS[0]]
+    yield "And at the next visit he has preached and is gone", not any(waits), ""
+
+
+def judge(log):
+    return journal.report(met(log))
+
+
+TEST = live.Test(files, tuple(dict.fromkeys((PLUGIN, "SIAlone", *guests.SCRIPTS, *branch_plugin.SCRIPTS))),
+                 (branch_plugin.NAME, f"{PLUGIN}.esp"), LOG, "guests,done", judge, 960, simulated=dict(clamp=True))

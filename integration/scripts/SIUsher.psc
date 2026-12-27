@@ -1,0 +1,200 @@
+Scriptname SIUsher extends Quest
+{Carries the guests of the inns over the one gap that nobody can walk: from the closed room where they spend the day to
+the door from which they set out, and from there back again. It looks at all of them once an hour, and whenever the land
+has news.
+
+All of them decide by themselves whether they go to the inn tonight. Their packages compare the rank of each with one
+number of the land. This script knows neither that number nor a reason. It only asks what they want to do, and never
+moves anybody whom the player can see.}
+
+Actor[] Property People Auto
+ObjectReference[] Property Places Auto
+{Where each of them sits or stands at the inn. This and Doors are in the order of People.}
+ObjectReference[] Property Doors Auto
+{Where each of them comes from and goes to: a mark before the gate of the town, or one behind the door of a house.}
+ObjectReference[] Property Gates Auto
+{Those of the doors that lie outside the walls.}
+WorldSpace Property Wilds Auto
+{The land outside the walls.}
+Package[] Property Evenings Auto
+{Those that lead to an inn.}
+Package[] Property Homes Auto
+{Those that lead home.}
+ObjectReference Property Lodge Auto
+{A mark in the closed room. The plugin puts everybody there.}
+
+Float Property Gap = 7.0 AutoReadOnly Hidden
+{Days until somebody else has the place of a dead guest.}
+Float Property Late = 4.0 AutoReadOnly Hidden
+{Hours after a wait in which the land may still be working off what was missed. After three months it needs that long.}
+Int Property Heard = 0 Auto Hidden
+{How often the land has had news. Before the first time nobody goes out.}
+Int Property Looks = 0 Auto Hidden
+{How often this script has looked at everybody and was done with it.}
+
+Float lookedAt = 0.0 ; In hours, like the next one
+Float missedAt = -99.0 ; When hours had gone by at once and the land had not said yet what they brought
+Float[] died
+Bool looking = False
+Bool asked = False
+Bool unseen = False
+
+Event OnInit()
+    RegisterForSingleUpdateGameTime(0.05)
+EndEvent
+
+; Three minutes after every full hour, because people whom nobody sees choose what to do at full hours.
+Event OnUpdateGameTime()
+    Float now = Hours()
+    RegisterForSingleUpdateGameTime(1.05 - (now - (now as Int)))
+    Bool jumped = now - lookedAt > 1.5
+    If jumped
+        missedAt = now
+    EndIf
+    Ask(jumped)
+EndEvent
+
+; Called after every evening, every absence and every load. Returns at once, so that nobody has to wait for the guests.
+Function News()
+    RegisterForSingleUpdate(0.3)
+EndFunction
+
+Event OnUpdate()
+    Heard += 1
+    Bool jumped = Hours() - missedAt < Late
+    missedAt = -99.0
+    Ask(jumped)
+EndEvent
+
+Float Function Hours()
+    Return Utility.GetCurrentGameTime() * 24.0
+EndFunction
+
+; Only one at a time. Whoever comes second goes away, and the first one looks again before stopping. One who has not
+; begun again for so long is dead, as after an update of the script.
+Function Ask(Bool jumped)
+    asked = True
+    unseen = unseen || jumped
+    If looking && Hours() - lookedAt < 1.5
+        Return
+    EndIf
+    looking = True
+    While asked
+        asked = False
+        Bool before = unseen
+        unseen = False
+        Look(before)
+    EndWhile
+    looking = False
+EndFunction
+
+; jumped: hours went by at once, so nobody saw who came and who went. Returns how many were carried.
+Int Function Look(Bool jumped)
+    lookedAt = Hours()
+    If !died
+        died = new Float[64]
+    EndIf
+    If Heard == 0
+        Return 0
+    EndIf
+    Int i = People.Length
+    While i > 0
+        i -= 1
+        People[i].EvaluatePackage()
+    EndWhile
+    Utility.Wait(1.0) ; They choose at their next turn
+    Actor player = Game.GetPlayer()
+    Cell closed = Lodge.GetParentCell()
+    Float hour = Hours() - (Utility.GetCurrentGameTime() as Int) * 24.0
+    Bool over = jumped || (hour >= 4.0 && hour < 19.0) ; By four even those who got stuck on the way are at home
+    Int carried = 0
+    i = People.Length
+    While i > 0
+        i -= 1
+        Actor who = People[i]
+        If died[i] > 0.0 || who.IsDead()
+            Bury(i, player)
+        ElseIf Bring(i, closed, player, jumped) || TakeHome(i, closed, player, over)
+            carried += 1
+        EndIf
+    EndWhile
+    Looks += 1
+    Return carried
+EndFunction
+
+; Everybody who wants to be at the inn sets out from a door and walks. Two sorts are at their places at once: those for
+; whom the hours went by unseen, and those who would come through the gate while the player is outside the walls. But
+; never before the player's eyes. Then the door has to do, and if the player is there as well, the next hour.
+Bool Function Bring(Int i, Cell closed, Actor player, Bool jumped)
+    Actor who = People[i]
+    If Evenings.Find(who.GetCurrentPackage()) < 0 || Sees(player, who)
+        Return False
+    EndIf
+    ObjectReference goal = Doors[i]
+    Cell here = who.GetParentCell()
+    If jumped || (Gates.Find(goal) >= 0 && Sees(player, goal))
+        Cell inn = Places[i].GetParentCell()
+        If here == inn
+            Return False
+        ElseIf player.GetParentCell() != inn
+            goal = Places[i]
+        EndIf
+    EndIf
+    If goal == Doors[i] && (here != closed || Sees(player, goal)) ; On the way already, or an hour late
+        Return False
+    EndIf
+    who.MoveTo(goal)
+    who.EvaluatePackage()
+    Return True
+EndFunction
+
+; Whoever goes home vanishes behind that door. If the evening is over, from anywhere. Those with other business stay.
+Bool Function TakeHome(Int i, Cell closed, Actor player, Bool over)
+    Actor who = People[i]
+    If who.GetParentCell() == closed || Homes.Find(who.GetCurrentPackage()) < 0 || Sees(player, who)
+        Return False
+    ElseIf !over && !SIPlace.Near(who, Doors[i], 900.0)
+        Return False
+    EndIf
+    who.MoveToMyEditorLocation()
+    Return True
+EndFunction
+
+; Whether the player could see what happens there. Outdoors everybody counts who is loaded, however far away. A thing
+; that is not loaded has no world. So for a gate only this counts: is the player outside the walls?
+Bool Function Sees(Actor player, ObjectReference thing)
+    Cell room = player.GetParentCell()
+    If room && thing.GetParentCell() == room
+        Return True
+    EndIf
+    WorldSpace here = player.GetWorldSpace()
+    If !here ; Indoors, and that is in another room
+        Return False
+    ElseIf Gates.Find(thing) >= 0
+        Return here == Wilds
+    EndIf
+    Return thing.GetWorldSpace() == here
+EndFunction
+
+; The body lies there for a day. Later somebody else has the number: the game rolls a face from the list of this guest.
+Function Bury(Int i, Actor player)
+    Actor who = People[i]
+    Float now = Utility.GetCurrentGameTime()
+    If died[i] == 0.0
+        died[i] = now
+    ElseIf now - died[i] >= Gap
+        If who.IsDisabled() || !Sees(player, who)
+            died[i] = 0.0
+            Replace(who)
+        EndIf
+    ElseIf now - died[i] >= 1.0 && !who.IsDisabled() && !Sees(player, who)
+        who.DisableNoWait()
+    EndIf
+EndFunction
+
+Function Replace(Actor who) Global
+    who.Disable()
+    who.Reset()
+    who.Enable()
+    who.MoveToMyEditorLocation()
+EndFunction

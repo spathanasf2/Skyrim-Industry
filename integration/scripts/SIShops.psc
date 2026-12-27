@@ -40,6 +40,11 @@ GlobalVariable Property IronAt Auto
 {Iron in percent of a quiet day's price, for the conditions of that perk.}
 ObjectReference[] Property Racks Auto
 {Stock weapons that hang on the walls of a shop and are for sale there. They go one after the other.}
+GlobalVariable Property LandIron Auto Hidden
+{What the land asks for iron in this town. SIWares hands it over with the first news. The higher of the two prices
+counts, so an ingot has one price.}
+Int Property LandMiddle Auto Hidden
+{What it asks in the long run.}
 Cell Property RackRoom Auto
 {That shop. Whoever buys or takes one of them still has this very thing, in his bag or on a wall of his own. There it
 is his, whatever he has made of it, so nobody may make it vanish.}
@@ -129,6 +134,9 @@ Function WriteDown()
     Int today = Utility.GetCurrentGameTime() as Int
     Int swordNow = Branch.SwordPrice
     Int ironNow = Branch.IronPrice
+    If LandIron
+        ironNow = Most(ironNow, LandIron.GetValueInt() * 100 / LandMiddle)
+    EndIf
     If !swordDays
         swordDays = new Int[16]
         ironDays = new Int[16]

@@ -41,6 +41,7 @@ from integration.fake_talk import Ask, holds
 from integration.rehearse import SIMPLE
 from integration.shops import COPIES, NOT_PLAYABLE
 from integration.vm import Call, Thread, native
+from integration.wares import GOODS, PLAIN
 from records import iter_records
 
 
@@ -55,7 +56,8 @@ LONGEST = 3600  # Real seconds after which the simulated player closes any windo
 SPEECH = 15.0  # A new character's
 MERCHANT = "bypassvendorkeywordcheck"  # The actor value that the stock perk Merchant sets to 1
 
-TITLES = {number: title for _, number, _, title in COPIES}  # Skyrim.esm keeps its names in another file
+# Skyrim.esm keeps its names in another file
+TITLES = {**{number: title for _, number, _, title in COPIES}, **{form: GOODS[good].title for form, good in PLAIN}}
 
 Shop = namedtuple("Shop", "faction chest words inverted room")  # Numbers in Skyrim.esm
 Good = namedtuple("Good", "kind words worth damage shown")

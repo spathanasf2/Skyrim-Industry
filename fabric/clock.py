@@ -3,25 +3,33 @@
   2 a second and a third caller while the first is at work, and a first one that dies in the middle of a day
   3 a theft at 24 moments of a day, a third of them with a save and a load right after it: how long the thief waits, and whether the books are right
   4 a theft while days are missing is refused
+  5 the land joins a game whose calendar already stands elsewhere, woken twice at once: the same people, moved to the last Sundas before today
+  6 an absence of a year: whole weeks are left out, and then it is the land that has lived the rest
+  7 the calendar is turned back, between two days and in the middle of one: the land goes back as well and goes on
+  8 an evening falls while the street is being told
+  9 a save holds somebody in the middle of a day, and the newer script has a newer shape of rows
 """
 import copy, random, sys
 from fractions import Fraction
 from pathlib import Path
 import same, model
-from sliced import Sliced, pex, fake_game
-HERE = Path(__file__).resolve().parent
+from sliced import Sliced, pex, fake_game, rehearse
+from start_values import moved
 cap, table = same.cap, same.build_script.table
 SHOWN = list(range(model.TOWNS * model.SIGNS))
 WAYS = [a * 16 + b for a in range(5) for b in range(a)]
 
-def setup(world, frame=Fraction(1, 60)):
+def setup(world, frame=Fraction(1, 60), day=Fraction(1, 3), wakes=("OnInit",)):
+    """The land in a game whose calendar stands at this day, after everything that is due has been done. It keeps its old luck."""
     script = same.build_script.Script(); script.text()
-    game = Sliced([pex.read((same.build_script.BUILD / "scripts" / f"{n}.pex").read_bytes()) for n in ("SIFabric", "SIFabricClock")], frame=frame); game.limit = 10 ** 12
+    scripts = [pex.read((same.build_script.BUILD / "scripts" / "SIFabric.pex").read_bytes()), rehearse.compiled(("SIFabricClock",))["SIFabricClock"]]
+    game = Sliced(scripts, frame=frame, hour=0); game.limit = 10 ** 12; game.jump(24 * Fraction(day))
     books = game.add(fake_game.Quest("fabric", True, True), 0x800, "fabric.esp"); clock = game.add(fake_game.Quest("clock", True, True), 0x801, "fabric.esp")
     game.attach(books, "SIFabric", **{"s" + cap(n): getattr(world, n) for n in script.numbers}, **{"m" + cap(n): list(getattr(world, n)) for n in script.rows}, **{table(n, v): list(v) for n, v in script.tables.items()})
     street = [game.add(fake_game.GlobalVariable(f"g{i}", 0.0), 0x900 + i, "fabric.esp") for i in SHOWN]; roads = [game.add(fake_game.GlobalVariable(f"r{i}", 0.0), 0xA00 + i, "fabric.esp") for i in range(len(WAYS))]
     game.attach(clock, "SIFabricClock", Books=books, Street=street, Shown=SHOWN, Roads=roads, Ways=WAYS)
-    rest(game, game.start(clock, "OnInit"))  # From here on nobody calls it: its own timer wakes it every evening
+    game.dice.randint = lambda low, high: world.seed
+    rest(game, *(game.start(clock, name) for name in wakes))  # From here on nobody calls it: its own timer wakes it every evening
     return game, books, clock, script, street, roads
 
 def rest(game, *more):
@@ -87,3 +95,37 @@ if __name__ == "__main__":
         if not game.turn(): game.pass_time()
     early = clock.scripts["sifabricclock"]["Got"]; rest(game); game.call(clock, "Steal", x, 250)
     print(f"4 a theft while ten days are missing: {early} (-1 is refused), afterwards {clock.scripts['sifabricclock']['Got']} coins")
+    # 5
+    def alike(what, a):
+        print(f"  {what}: {'the same world as the model' if not same.different(books, a, script) and right(a, street, roads) else 'ANOTHER WORLD'}", flush=True)
+    for day in (Fraction(1, 3), Fraction("43.77"), Fraction("201.4")):
+        game, books, clock, script, street, roads = setup(w, day=day, wakes=("OnInit", "Wake")); today = int(day + Fraction("0.2083"))
+        a = moved(w, today // 7 * 7); [a.day() for _ in range(today % 7)]; took = float(game.clocks["real"])
+        for _ in range(2): morrow(game); rest(game); a.day()
+        alike(f"5 joined on day {today} in {took:.0f} s and lived two days more", a)
+    # 6
+    game, books, clock, script, street, roads = setup(w); morrow(game, 365); rest(game); c = clock.scripts["sifabricclock"]
+    a = moved(w, 280); [a.day() for _ in range(85)]
+    alike(f"6 a year away in {float(game.clocks['real']) / 60:.0f} minutes, {c['Skipped']} days never happened", a)
+    # 7
+    for middle in (False, True):
+        game, books, clock, script, street, roads = setup(w, day=Fraction("20.7")); a = moved(w, 14); [a.day() for _ in range(6)]
+        if middle:
+            morrow(game); a.day()
+            for _ in range(400): game.turn() or game.pass_time()
+        game.day -= 10; game.clocks["game"] -= 240; rest(game, game.start(clock, "Wake")); a = moved(a, 10 - a.days + middle)
+        for _ in range(3): morrow(game); rest(game); a.day()
+        alike(f"7 ten days back {'in the middle of a day' if middle else 'between two days'} and three evenings on, day {books.scripts['sifabric']['sDays']}", a)
+    # 8
+    game, books, clock, script, street, roads = setup(w); morrow(game); a = w.copy(); a.day(); a.day()
+    while not any(f.routine.name.lower().endswith("clock.show") for t in game.threads if not t.done for f in t.frames): game.turn() or game.pass_time()
+    game.jump(24); game.timers = {key: row for key, row in game.timers.items() if "Game" not in key[1]}; rest(game, game.start(clock, "CatchUp"))
+    while any("Game" not in key[1] for key in game.timers): game.pass_time(); rest(game)
+    alike("8 an evening while the street is told", a)
+    # 9
+    game, books, clock, script, street, roads = setup(w); morrow(game); a = w.copy(); a.day(); c = clock.scripts["sifabricclock"]
+    for _ in range(400): game.turn() or game.pass_time()
+    c["Version"], began = 0, game.clocks["real"]; load = game.start(clock, "Wake")
+    while c["Version"] == 0 and not load.done: game.turn() or game.pass_time()
+    print(f"  9 the rows are brought up to date {float(game.clocks['real'] - began):.1f} s after the load of a newer script", flush=True); rest(game)
+    alike("9 and the day goes on", a)

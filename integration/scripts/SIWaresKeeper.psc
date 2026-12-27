@@ -1,0 +1,25 @@
+Scriptname SIWaresKeeper extends ReferenceAlias
+{A merchant of the stock game who sells bread, ale or iron. Nothing about them changes. When the player begins to talk
+to them, SIWares looks after their shelf until the talk is over.}
+
+SIWares Property Wares Auto
+ObjectReference Property Chest Auto
+{What they sell from.}
+FormList Property Sells Auto
+{The ordinary things in that chest that give way to ours.}
+Int Property Town Auto
+{0 Whiterun, 1 Riften.}
+Int[] Property Usual Auto
+{How many of each good lie there in ordinary times. 0: nothing is laid in for them.}
+SIWaresKeeper Property Partner Auto Hidden
+{Somebody else who sells from the same chest. The two share these notes.}
+
+; The day of their last fresh goods, and what is left of them
+Int Property Day = -1 Auto Hidden
+Int[] Property Rest Auto Hidden
+
+Event OnActivate(ObjectReference akActionRef)
+    If akActionRef == Game.GetPlayer()
+        Wares.Attend(Self)
+    EndIf
+EndEvent

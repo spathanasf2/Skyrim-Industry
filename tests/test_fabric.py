@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 HERE = ROOT / "fabric"
 sys.path[:0] = [str(HERE), str(ROOT)]
+import build_script  # noqa: E402
 import model as m  # noqa: E402
 from tests.test_integration_compile import creation_kit  # noqa: E402
 
@@ -67,6 +68,10 @@ class Fabric(unittest.TestCase):
         lines = [line.strip() for line in code.splitlines() if "STRANGER" in line]
         self.assertEqual([x for x in lines if not re.match(r"if f < 0 or f >= PLACES or i != STRANGER|if self.town\[i\] == t and i != STRANGER|self.pay\(f, STRANGER, self.coin\[f\]\)", x)], [])  # A few free numbers, he does not go to work by himself, and his stall pays him
         self.assertEqual(re.findall(r"self\.days (?:==|>|>=|<|<=) \d+", code), [])
+
+    def test_the_mod_is_built_from_the_script_that_the_rules_say(self):
+        """If this fails after a change of core.py, land.py or model.py: python -B fabric/build_script.py ship"""
+        self.assertEqual(build_script.SHIPPED.read_text(encoding="ascii"), build_script.Script().text())
 
     def test_strongrooms_guards_and_insurance_need_the_weight_of_coin(self):
         def seen(**options):
@@ -232,6 +237,9 @@ class Compiled(unittest.TestCase):
         self.assertIn("the right world in 10 of 10", said)
         self.assertIn("books wrong 0 times", said)
         self.assertIn("ten days are missing: -1", said)
+        self.assertEqual(said.count("model"), 9, said)  # Thirty evenings, three days of joining, a year, two turned back, one late, one update
+        self.assertIn("280 days never happened", said)
+        self.assertIn("up to date 0.0 s after", said)  # An old save does not finish its day with the old rows
 
     def test_an_old_save_goes_on_with_a_newer_land(self):
         said = told(self.update)

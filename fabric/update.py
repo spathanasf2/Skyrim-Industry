@@ -9,7 +9,7 @@ HERE = Path(__file__).resolve().parent; ROOM = same.build_script.BUILD / "newer"
 
 if __name__ == "__main__":
     shutil.rmtree(ROOM, ignore_errors=True); NEW.mkdir(parents=True)
-    for n in ("core.py", "model.py", "build_script.py", "land.py", "SIFabricClock.psc"): shutil.copy(HERE / n, NEW / n)
+    for n in ("core.py", "model.py", "build_script.py", "land.py"): shutil.copy(HERE / n, NEW / n)
     text = (NEW / "land.py").read_text(encoding="utf-8")
     for a, b in (("P0, FOLKS = PLACES, 240 * BIG", "P0, FOLKS = PLACES, 250 * BIG"), ("RATE = 5500,", "RATE = 4400,"), ('("the gardens of Riverwood",)', '("the gardens of Riverwood", )'), ("for n in (33, 34,", "for n in (43, 34,")):
         assert text.count(a) == 1, a; text = text.replace(a, b)

@@ -1,0 +1,229 @@
+Scriptname SIFabricClock extends Quest
+{Works off the days of SIFabric in small parts and then shows the street its numbers. Nobody else turns the days. It wakes
+by itself every evening and after a load, and never lets two callers turn them at once. Everything else in the mod looks
+only at the globals. The day of the books is always the day of the calendar.}
+
+SIFabric Property Books Auto
+SIStreet Property Crier Auto
+{Tells the other parts of the mod that there are new numbers.}
+GlobalVariable[] Property Street Auto
+{One for each number that the street sees. A save keeps this row for ever, so more towns need a row of their own.}
+Int[] Property Shown Auto
+{And which number of the books (mSign) it is.}
+GlobalVariable[] Property Roads Auto
+{One for each road that the street sees: the carts on it.}
+Int[] Property Ways Auto
+{And which place of the books (mGoing) it is, one way. The other way follows from it.}
+
+Int Property Longest = 91 AutoReadOnly
+{Days. If more are missing, whole weeks of them never happen, or the game would reckon for the better part of an hour.}
+Int Property Newest = 1 AutoReadOnly
+Int Property Version = 0 Auto Hidden
+{The shape of the rows in this save. Raised with every step of Migrate().}
+Bool Property Known = False Auto Hidden
+{The land has joined this game.}
+Int Property Joined = -1 Auto Hidden
+{The day of the calendar on which it did, a Sundas.}
+Int Property Skipped = 0 Auto Hidden
+{Days that never happened, for tests. Less than nothing if somebody has turned the calendar back.}
+Int Property Got Auto Hidden
+
+Bool running = False
+Int holder = 0 ; The caller who turns the days now. A later one takes their place if they are dead
+Int beat = 0 ; Grows while they live
+
+Event OnInit()
+    Wake()
+EndEvent
+
+Event OnUpdateGameTime()
+    Wake()
+EndEvent
+
+; An evening came while the street was told of the one before.
+Event OnUpdate()
+    Wake()
+EndEvent
+
+; SIFabricPlayer calls it after every load as well.
+Function Wake()
+    RegisterForSingleUpdateGameTime(Next())
+    CatchUp()
+EndFunction
+
+; A day of the books ends at seven in the evening, when people go to the inn.
+Int Function Today()
+    Return (Utility.GetCurrentGameTime() + 0.2083) as Int
+EndFunction
+
+; Hours until twelve minutes after the next evening at seven. By then the bank and the smithy have done what they do at
+; seven.
+Float Function Next()
+    Float now = Utility.GetCurrentGameTime() + 0.2083
+    Return (((now as Int) + 1) as Float - now) * 24.0 + 0.2
+EndFunction
+
+; Days that are missing in the books, with the one that has begun and is not over. The books themselves know both, so
+; nothing is lost if whoever turns them stops in the middle.
+Int Function Behind()
+    Int n = Today() - Books.sDays
+    If Books.sPhase < 4
+        n += 1
+    EndIf
+    Return n
+EndFunction
+
+; Only one at a time. Whoever comes second goes away, because the first one looks at the calendar again before they stop.
+; If the first one does not move for five seconds, they are dead or stand still in a menu, and the new one goes on where
+; they stopped. These are five looks, not one, or somebody who opens the menu of the game would make everybody look dead.
+; After an update nobody waits: a save can hold somebody in the middle of a day with the old instructions, who would go on
+; before Migrate() has seen the rows.
+Function CatchUp()
+    If running && Version == Newest
+        Int seen = beat
+        Int looks = 5
+        While looks > 0
+            Utility.WaitMenuMode(1.0)
+            If !running || beat != seen
+                Return
+            EndIf
+            looks -= 1
+        EndWhile
+    EndIf
+    running = True
+    holder += 1
+    Int me = holder
+    Migrate()
+    If !Known
+        Join()
+    EndIf
+    While holder == me && Behind() != 0
+        If Books.sPhase == 4
+            Skip()
+        EndIf
+        Bool near = Behind() < 2
+        If Books.sPhase == 4 && Behind() > 0
+            Books.Begin()
+        EndIf
+        While holder == me && Books.Part() > 0
+            beat += 1
+            If near ; An ordinary evening has time, and stands still while a window is open. A long absence has none
+                Utility.Wait(0.001)
+            EndIf
+        EndWhile
+    EndWhile
+    If holder == me
+        Show()
+        running = False
+        If Behind() > 0
+            RegisterForSingleUpdate(1.0)
+        EndIf
+    EndIf
+EndFunction
+
+; The land of the plugin stands on Sundas, 17 Last Seed. In a game that has gone on it is taken to the last Sundas before
+; today. So its months, its winters and its paydays are those of the calendar. The days since then are worked off like any
+; others. And it gets a luck of its own, or every player would see the same first weeks.
+Function Join()
+    Joined = Today() - Today() % 7
+    Move(Joined - Books.sDays)
+    Books.sSeed = Utility.RandomInt(1, 1000000)
+    Known = True
+EndFunction
+
+; After a very long absence whole weeks never happen. After somebody has turned the calendar back, the land would stand
+; still until that day is reached again, so it goes back as well. Only between two days.
+Function Skip()
+    Int n = Today() - Books.sDays
+    If n > Longest
+        n = (n - Longest + 6) / 7 * 7
+    ElseIf n > 0
+        n = 0
+    EndIf
+    If n != 0
+        Move(n)
+        Skipped += n
+    EndIf
+EndFunction
+
+; The same people on another day, with every date that they remember.
+Function Move(Int days)
+    If days == 0
+        Return
+    EndIf
+    Later(Books.mSeen, days, False)
+    Later(Books.mAway, days, False)
+    Later(Books.mShame, days, False)
+    Later(Books.mCoat, days, False)
+    Later(Books.mArmed, days, False)
+    Later(Books.mNeat, days, False)
+    Later(Books.mWhen, days, False)
+    Later(Books.mUntil, days, False)
+    Later(Books.mShut, days, False)
+    Later(Books.mOwing, days, False)
+    Later(Books.mPatrol, days, False)
+    Later(Books.mEta, days, True)
+    Books.sDays = Books.sDays + days
+EndFunction
+
+; road: the days on which carts arrive. Nothing stands for a cart that is at home.
+Function Later(Int[] row, Int days, Bool road)
+    Int i = row.Length
+    While i > 0
+        i -= 1
+        If !road
+            row[i] = row[i] + days
+        ElseIf row[i] + days > 0 && row[i] != 0
+            row[i] = row[i] + days
+        ElseIf row[i] != 0
+            row[i] = 1
+        EndIf
+    EndWhile
+    beat += 1
+EndFunction
+
+; The street sees only the last day, never a film of the days between.
+Function Show()
+    Int[] signs = Books.mSign
+    Int[] going = Books.mGoing
+    Int i = Street.Length
+    While i > 0
+        i -= 1
+        If Street[i].GetValueInt() != signs[Shown[i]]
+            Street[i].SetValueInt(signs[Shown[i]])
+        EndIf
+    EndWhile
+    i = Roads.Length
+    While i > 0
+        i -= 1
+        Int back = Ways[i] % 16 * 16 + Ways[i] / 16
+        Roads[i].SetValueInt(going[Ways[i]] + going[back])
+    EndWhile
+    If Crier
+        Crier.News()
+    EndIf
+EndFunction
+
+; Real boxes and pockets are filled from the books, and deeds go into them, only while no more than today is missing.
+Bool Function Open()
+    Return Version == Newest && Behind() < 2
+EndFunction
+
+; A deed of the player goes through the books, never past them. -1: the books are not ready.
+Function Steal(Int owner, Int coins)
+    If Open()
+        Got = Books.Loot(owner, coins)
+    Else
+        Got = -1
+    EndIf
+EndFunction
+
+; What a newer version of this script has to change in an old save, one step after the other. Rows never change their
+; length: later people and places have empty numbers from the first day on. A step that changes rows belongs into a
+; function of SIFabric, which then waits until nobody else is in there.
+Function Migrate()
+    If Version >= Newest
+        Return
+    EndIf
+    Version = Newest
+EndFunction

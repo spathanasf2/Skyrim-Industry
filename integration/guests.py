@@ -8,7 +8,8 @@ two homes.
 inns.json has both inns. Its keys:
 
 room       the inn
-furniture  stands there for good, and only the guests sit on it. With four guests the long table is still empty
+furniture  stands there for good, and only the guests sit on it. With four guests the long table is still empty. open
+           says of a bench that it stands in the open, where people have to walk around it as around a table
 crime      hears of crimes against these guests. citizens are the town's people
 door       its stock door to the street. While that is locked nobody goes there
 gate       a stock mark outside the gate of the town. Every other guest comes from there, the rest from house
@@ -18,8 +19,9 @@ guests     in the order of ranks. does says whether somebody sits near that plac
 
 Whoever sits takes any free seat of the furniture within SEARCH of the own place. So each place reaches seats enough for
 everybody who could be there first. In the Mare those are only our own, because nine people of the stock game and the
-four of the mine need the others. Nor does the way to a place from any door lead across a table. In the Mare that is so
-by the choice of the places, in the Bee only by the box that cuts the table out of the walk map.
+four of the mine need the others. Nor does the way to a place from any door lead across a table, because a box cuts each
+out of the walk map. So nothing of ours may stand at the foot of the stairs or in a doorway. The first bench of the Mare
+was a table until it turned out that nobody could pass it on the way up to the room for rent.
 
 By day they stand in a closed room that nobody can enter. SIUsher.psc carries them from there to a door and back. The
 rest of the way they walk.
@@ -78,6 +80,11 @@ def number(sort, inn, i=0):
     return first + many * inn + i
 
 
+def cuts(row):
+    """Whether a box cuts this piece of furniture out of the walk map."""
+    return FURNITURE[row["form"]][-1] or row.get("open", False)
+
+
 def within(row, x, y, more=0):
     """Whether a place lies in a piece of furniture, or no farther than more from it."""
     turn, (_, half, front, back, _) = radians(row["heading"]), FURNITURE[row["form"]]
@@ -96,7 +103,7 @@ def names(plan):
         found[f"BehindTheDoor{inn['name']}"] = number("house", t)
         for i, row in enumerate(inn["furniture"]):
             found[f"GuestFurniture{inn['name']}{i + 1}"] = number("furniture", t, i)
-            if FURNITURE[row["form"]][-1]:
+            if cuts(row):
                 found[f"GuestCut{inn['name']}{i + 1}"] = number("cut", t, i)
         for i in range(len(inn["guests"])):
             found.update((f"{sort.title()}{inn['name']}{i + 1:02}", number(sort, t, i)) for sort in ("guest", "place"))
@@ -140,8 +147,8 @@ class Guests:
             (x, y, z), turn = row["at"], radians(row["heading"])
             self.plugin.place(room, number("furniture", t, i), self.raw(row["form"]), (x, y, z), (0, 0, turn),
                               persistent=True, extra=[esp.owner(self.raw("SIGuests"))])
-            _, half, front, back, table = FURNITURE[row["form"]]
-            if table:
+            _, half, front, back, _ = FURNITURE[row["form"]]
+            if cuts(row):
                 off = (front + back) / 2
                 self.plugin.place(
                     room, number("cut", t, i), self.raw(BOX), (x + off * sin(turn), y + off * cos(turn), z + RAISED),

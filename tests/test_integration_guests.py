@@ -384,14 +384,14 @@ class RoomTests(unittest.TestCase):
                 self.assertGreater(seats, rivals, f"guest {i} of the {inn['name']} at {at}")
 
     def test_with_four_guests_the_long_table_is_empty(self):
-        for inn in INNS:
-            self.assertTrue(guests.FURNITURE[inn["furniture"][0]["form"]][-1])
+        for inn in INNS:  # In the Mare a bench is in its place
+            self.assertEqual(guests.FURNITURE[inn["furniture"][0]["form"]][-1], inn["name"] == "Bee")
             for guest in inn["guests"][:4]:
                 self.assertNotIn(0, reach(inn, guest))
 
     def test_no_way_from_a_door_leads_across_a_table(self):
-        """In the Mare not even on the walk map of the stock game, but for a corner. In the Bee the table stands in the
-        middle of the hall, and from one door or the other nearly everybody would climb over it without the box."""
+        """Without the boxes some would climb over a table. In the running game a box takes away what lies in it and no
+        more: guests of the Bee stroll up to 30 units from the table there, in the middle of the largest triangles."""
         for inn, doors in zip(INNS, DOORS):
             _, walk = rooms()[int(inn["room"], 16)]
             tables = [row for row in inn["furniture"] if guests.FURNITURE[row["form"]][-1]]
@@ -399,18 +399,16 @@ class RoomTests(unittest.TestCase):
             def taken(x, y):
                 return any(guests.within(row, x, y, 4) for row in tables)
 
-            floors = [(Floor(walk, taken), -8)] + ([(Floor(walk), -16)] if inn["name"] == "Mare" else [])
-            for floor, corner in floors:  # Half a square, and less than half a person
-                for door in doors:
-                    ways = floor.ways(door)
-                    goals = [(i, guest["at"][:2]) for i, guest in enumerate(inn["guests"])]
-                    goals += [(f"seat {k}", place) for k, row in enumerate(inn["furniture"]) for place in behind(row)]
-                    for who, goal in goals:
-                        for place in floor.steps(ways, goal):
-                            for row in inn["furniture"]:  # A bench is lower. Nobody minds its edge
-                                more = corner if row in tables else -12
-                                self.assertFalse(guests.within(row, *place, more), (inn["name"], door, who, place, row))
-            floor, corner = floors[-1]
+            floor, corner = Floor(walk, taken), -8  # Half a square
+            for door in doors:
+                ways = floor.ways(door)
+                goals = [(i, guest["at"][:2]) for i, guest in enumerate(inn["guests"])]
+                goals += [(f"seat {k}", place) for k, row in enumerate(inn["furniture"]) for place in behind(row)]
+                for who, goal in goals:
+                    for place in floor.steps(ways, goal):
+                        for row in inn["furniture"]:  # A bench is lower. Nobody minds its edge
+                            more = corner if row in tables else -12
+                            self.assertFalse(guests.within(row, *place, more), (inn["name"], door, who, place, row))
             for guest in inn["guests"]:  # And from there to every seat that they may choose
                 if guest["does"] == "sits":
                     ways = floor.ways(guest["at"][:2])
@@ -418,6 +416,26 @@ class RoomTests(unittest.TestCase):
                         for goal in behind(inn["furniture"][k]):
                             for place in floor.steps(ways, goal):
                                 self.assertFalse(any(guests.within(row, *place, corner) for row in tables), guest)
+
+    def test_our_furniture_leaves_the_stairs_and_every_part_of_the_ground_floor_open(self):
+        """At first a table of the Mare stood at the foot of the stairs, and nobody could go up to the room for
+        rent. People need 24 units on each side of their middle."""
+        for inn in INNS:
+            _, walk = rooms()[int(inn["room"], 16)]
+            high = [sum(walk.verts[i][2] for i in tri[:3]) / 3 for tri in walk.tris]
+            stairs = [[(walk.verts[tri[k]][i] + walk.verts[tri[(k + 1) % 3]][i]) / 2 for i in (0, 1)]
+                      for tri, up in zip(walk.tris, high) if 30 < up < 100 for k in range(3)
+                      if 0 <= tri[3 + k] < len(high) and not 30 < high[tri[3 + k]] < 100]  # The middle of their foot
+            self.assertTrue(stairs)
+            whole = Floor(walk)
+            left = Floor(walk, lambda x, y: any(guests.within(row, x, y, 24) for row in inn["furniture"]))
+            door = DOORS[INNS.index(inn)][0]
+            ways = left.ways(door)
+            for place in stairs:
+                self.assertFalse(any(guests.within(row, *place, 40) for row in inn["furniture"]), (inn["name"], place))
+                self.assertTrue(left.near(place) in ways, (inn["name"], place))
+            lost = set(whole.ways(door)) & left.free - set(ways)
+            self.assertLess(len(lost), 8, (inn["name"], [[part * Floor.STEP for part in square] for square in lost]))
 
     def test_whoever_strolls_with_a_mug_does_not_come_to_a_table_or_a_bench(self):
         for inn in INNS:
@@ -433,14 +451,14 @@ class RoomTests(unittest.TestCase):
                     self.assertGreater(math.dist(guest["at"], other["at"]), 36, (guest, other))
                 self.assertFalse(any(guests.within(row, *guest["at"][:2]) for row in inn["furniture"]), guest)
 
-    def test_only_the_guests_sit_on_their_furniture_and_every_table_is_cut_out_of_the_walk_map(self):
+    def test_only_the_guests_sit_on_their_furniture_and_people_walk_around_what_is_cut_out_of_the_walk_map(self):
         rows = {row.id & 0xFFFFFF: row for row in esp.load(finished()[NAME]).records if row.id >> 24}
         for t, inn in enumerate(INNS):
             for i, row in enumerate(inn["furniture"]):
                 piece = rows[guests.number("furniture", t, i)]
                 self.assertEqual(piece.number(b"XOWN") & 0xFFFFFF, guests.IDS["SIGuests"])
                 cut = rows.get(guests.number("cut", t, i))
-                self.assertEqual(cut is not None, guests.FURNITURE[row["form"]][-1])
+                self.assertEqual(cut is not None, i == 0)  # The table of the Bee, and a bench in the open
                 if cut:
                     self.assertEqual((cut.number(b"NAME"), cut.number(b"XTRI")), (0x21, 49))
                     x, y, z, *turn = struct.unpack("<6f", cut.first(b"DATA"))

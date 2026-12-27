@@ -4,7 +4,7 @@
  "inns": [
   {"name": "Mare", "town": "Whiterun", "room": "01605E", "door": "01A6F4", "crime": "0267EA", "citizens": "028172", "gate": "0E732C", "house": "0165A7", "behind": [223, 980, 63],
    "furniture": [
-    {"form": "0B0105", "at": [-412, 18, 68], "heading": 90},
+    {"form": "02E6CF", "at": [-400, -20, 68], "heading": 270, "open": true},
     {"form": "02E6CF", "at": [186, 100, 68], "heading": 90},
     {"form": "02E6CF", "at": [-440, -775, 68], "heading": 270},
     {"form": "02E6CF", "at": [-201, 255, 68], "heading": 270},

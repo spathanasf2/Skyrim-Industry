@@ -1,9 +1,10 @@
 """Bread, ale, mead and iron ingots in the ordinary shops: the records, and customers in the simulated game.
 
-The land is a stand-in here, whose numbers and days a test can turn. Everything else is the finished mod with the
-merchants, goods and lists of the installed game. Some tests go on with saves of the earlier releases, and the last ones
-play the live test."""
+The land is a stand-in at first, whose numbers and days a test can turn. Everything else is the finished mod with the
+merchants, goods and lists of the installed game. What goes over the counters is then followed into the books of the real
+land. Some tests go on with saves of the earlier releases, and the last ones play the live test."""
 
+from collections import Counter
 from fractions import Fraction
 import functools
 import hashlib
@@ -20,6 +21,7 @@ from integration.branch_plugin import NAME, SCRIPTS
 from integration.build_counter import installed_game
 from integration.compile import SOURCES, build_scripts
 from integration.market import Window, linger
+from integration.session_land import rules
 from integration.vm import Fault
 from integration.wares import ALE, BREAD, INGOT, MEAD, OTHER_BREAD
 from records import iter_records
@@ -82,8 +84,8 @@ def built(ground=StandIn):
 class Town:
     """Both towns, and a customer who goes from counter to counter."""
 
-    def __init__(self, scripts=None):
-        files, known = built()
+    def __init__(self, scripts=None, ground=StandIn):
+        files, known = built(ground)
         self.world(rehearse.world(files, scripts or known, creation_kit() / "Data" / "Skyrim.esm", frame=FRAME,
                                   clamp=True))
 
@@ -164,6 +166,20 @@ class Town:
         self.leave()
         self.game.leave()
         return rows
+
+    def trade(self, name, *deals):
+        """One talk with one window. Each deal is a title and how many the player buys, or below zero sells. Returns by
+        how much the gold in the bag and in the merchant's own purse has changed."""
+        self.speak(name)
+        window = self.look(name)
+        merchant = lambda: self.held("gold", window.person) + self.held("gold", window.chest)  # noqa: E731
+        bag, own = self.held("gold"), merchant()
+        for title, count in deals:
+            offer = window.find(title, window.offers if count > 0 else window.goods)
+            (window.buy if count > 0 else window.sell)(offer, abs(count))
+            linger(self.game, 1)
+        self.leave()
+        return self.held("gold") - bag, merchant() - own
 
     @staticmethod
     def rows(window):
@@ -639,6 +655,336 @@ class SaveTests(Played):
         self.assertEqual(town.faults(), [])
 
 
+# With the books of the real land behind the counters
+
+ROWS = "Went", "Paid", "Came", "Got"
+
+
+class Land(Town):
+    """Both towns with the land that lives behind them."""
+
+    def __init__(self, scripts=None):
+        super().__init__(scripts, land.Land)
+        linger(self.game, 5)
+
+    def copy(self, game=None):
+        twin = object.__new__(Land)
+        twin.game = game or self.game.save()
+        return twin
+
+    @property
+    def books(self):
+        return self.game.instance(self.game.find("SIFabricBooks"), "SIFabric")
+
+    def noted(self):
+        """What the books have not heard of yet: {row: six numbers}."""
+        return {name: list(self.wares[name]) for name in ROWS}
+
+    def coins(self):
+        return sum(self.books["mCoin"])
+
+    def pieces(self):
+        """How many pieces of each good lie at all places of work, on shelves and as raw goods."""
+        found, rules = Counter(), wares.books()
+        for f in range(rules.GROUND0, rules.PLACES):
+            good = self.books["mGood"][f]
+            for row, kind in (("mStock", good), ("mIn1", rules.RAW1[good]), ("mIn2", rules.RAW2[good])):
+                found[kind] += self.books[row][f]
+        return found
+
+    def settle(self):
+        """What SIStreet does before an evening."""
+        return self.game.call(self.game.find("SIWaresQuest"), "Before")
+
+    def nights(self, count=1):
+        """The player waits somewhere out of sight."""
+        self.game.leave()
+        self.game.play(24 * count)
+        return self
+
+
+@functools.lru_cache(maxsize=1)
+def first_day():
+    """The first day of the real land, at ordinary prices whatever land a game begins with. Take a copy."""
+    return Land().evening(days=0, Whiterun=USUAL, Riften=USUAL)
+
+
+class BookTests(unittest.TestCase):
+    """What the player buys and sells goes into the books, once, and nothing else does."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not creation_kit():
+            raise unittest.SkipTest("needs the Creation Kit's compiler and script sources")
+
+    def setUp(self):
+        self.town = first_day().copy()
+        self.assertTrue(self.town.wares["Known"])
+
+    def shopping(self, town=None):
+        """Something at eight counters. Returns what the player has paid and got, and checks the merchants' own gold."""
+        town = town or self.town
+        for what, count in ((ALE, 9), (BREAD, 9), (MEAD, 2), (INGOT, 9)):
+            town.give(what, count)
+        paid = got = 0
+        for name, *deals in (("Hulda", ("Bread", 3), ("Ale", 4), ("Ale", -5)), ("Saadia", ("Nord Mead", 2)),
+                             ("Carlotta", ("Bread", 2), ("Ale", -2)), ("Elrindir", ("Bread", -3), ("Ale", 1)),
+                             ("Keerava", ("Ale", 6), ("Bread", -2)), ("Talen-Jei", ("Nord Mead", -1)),
+                             ("Marise", ("Bread", 1)), ("Balimund", ("Iron Ingot", -4)), ("Asbjorn", ("Iron Ingot", 2))):
+            for deal in deals:
+                bag, own = town.trade(name, deal)
+                self.assertEqual(own, 0, f"{name} {deal} at the cost of the merchant's own gold")
+                self.assertEqual(bag < 0, deal[1] > 0, (name, deal, bag))
+                paid, got = paid - min(0, bag), got + max(0, bag)
+        self.assertEqual(town.faults(), [])
+        return paid, got
+
+    def test_every_coin_and_every_piece_reaches_the_books_once(self):
+        town = self.town
+        coins, pieces = town.coins(), town.pieces()
+        paid, got = self.shopping()
+        self.assertEqual((town.coins(), town.pieces()), (coins, pieces))  # The books hear of it in the evening
+        noted = town.noted()
+        self.assertEqual((sum(noted["Paid"]), sum(noted["Got"])), (paid, got))
+        self.assertEqual(noted["Went"], [5, 7, 0, 1, 6, 4])  # Bread, ale with mead, and ore in Whiterun, then in Riften
+        self.assertEqual(noted["Came"], [3, 7, 0, 2, 1, 8])
+        self.assertGreater(town.settle(), paid + got)
+        self.assertEqual(town.coins() - coins, paid - got)
+        self.assertEqual({good: town.pieces()[good] - pieces[good] for good, _ in wares.stuff()}, {0: -1, 1: -5, 3: 4})
+        self.assertEqual((town.noted(), town.books["mCoin"][510]), (dict.fromkeys(ROWS, [0] * 6), 0))
+        self.assertEqual((town.settle(), town.coins() - coins), (0, paid - got))
+
+    def test_the_evening_finds_what_the_rules_would_find(self):
+        """The same purchases in a land by the rules, before the first evening that is missing: every row is the same
+        after one day, and after an absence."""
+        for days in (1, 3):
+            town = self.town.copy()
+            self.shopping(town)
+            by_the_rules = self.twin(town)
+            for row in range(6):
+                (good, _), place = wares.stuff()[row % 3], list(land.TOWNS.values())[row // 3]
+                went, paid, came, got = (town.noted()[name][row] for name in ROWS)
+                by_the_rules.coin[510] = paid
+                if went > came or paid:
+                    by_the_rules.bought(place, good, max(0, went - came), paid)
+                if came > went or got:
+                    by_the_rules.sold(place, good, max(0, came - went), got)
+                by_the_rules.coin[510] = 0
+            for _ in range(days):
+                by_the_rules.day()
+            town.nights(days)
+            with self.subTest(days=days):
+                self.assertEqual(town.books["sDays"], by_the_rules.days)
+                self.assertEqual([name for name in ("coin", "stock", "in1", "ask", "talk", "food", "tie", "asked", "sign")
+                                  if list(town.books[f"m{name.capitalize()}"]) != list(getattr(by_the_rules, name))], [])
+                self.assertEqual(town.noted(), dict.fromkeys(ROWS, [0] * 6))
+
+    def twin(self, town):
+        """The land by the rules on this very day of this game."""
+        clock = town.game.instance(town.game.find("SIFabricClock"), "SIFabricClock")
+        made = rules().moved(rules().start(), clock["Joined"], town.books["sSeed"])
+        while made.days < town.books["sDays"]:
+            made.day()
+        return made
+
+    def test_a_save_in_the_middle_of_it_and_two_who_ask_at_once(self):
+        town = self.town
+        coins, pieces = town.coins(), town.pieces()[1]
+        paid, got = self.shopping()
+        quest, places = town.game.find("SIWaresQuest"), []
+        thread = town.game.start(quest, "Before")
+        for point in range(1, 40):
+            thread.interrupts[point] = lambda game: places.append(game.save())
+        town.game.finish(thread)
+        self.assertGreater(len(places), 15)
+        for luck, game in enumerate(places):
+            for one in game.threads:
+                one.interrupts.clear()
+            game = game.load()
+            game.chooser = random.Random(luck)  # Now one of the two, now the other
+            other = self.town.copy(game)
+            game.start(other.game.find("SIWaresQuest"), "Before")  # And the clock of the new session asks as well
+            game.settle()
+            self.assertEqual((other.coins() - coins, other.pieces()[1] - pieces, other.books["mCoin"][510]),
+                             (paid - got, -5, 0))
+            self.assertEqual(other.noted(), dict.fromkeys(ROWS, [0] * 6))
+
+    def test_an_evening_in_the_middle_of_a_talk(self):
+        """In the running game time goes on while somebody talks."""
+        town = self.town
+        coins = town.coins()
+        town.speak("Hulda")
+        window = town.look("Hulda")
+        first = window.buy(window.find("Ale"), 3)
+        linger(town.game, 1)
+        town.settle()
+        second = window.buy(window.find("Ale"), 2)
+        linger(town.game, 1)
+        self.assertEqual((town.coins() - coins, sum(town.noted()["Paid"])), (first, second))
+        town.leave()
+        town.settle()
+        self.assertEqual(town.coins() - coins, first + second)
+
+    def test_a_merchant_dies_in_the_middle_of_a_deal(self):
+        town = self.town
+        coins = town.coins()
+        town.speak("Hulda")
+        window = town.look("Hulda")
+        paid = window.buy(window.find("Bread"), 2)
+        town.person("Hulda").Kill(town.game)
+        town.leave()
+        town.settle()
+        self.assertEqual((town.coins() - coins, town.held(BREAD), town.faults()), (paid, 2, []))
+
+    def test_no_till_pays_more_than_it_can_spare(self):
+        """The wages of a week stay in it. The player takes home what nobody can pay for, and hears why."""
+        town = self.town
+        town.give(ALE, 2000)
+        till = town.wares["Till"][4]
+        self.assertGreater(till, town.held("gold", town.game.forms[0x0A0704]))  # Her own 100 are no limit
+        self.assertEqual(town.game.notices, [])
+        bag, own = town.trade("Keerava", *[("Ale", -40)] * (till // 80 + 2))
+        self.assertTrue(0 <= till - bag < 2 and own == 0, (till, bag, own))
+        self.assertEqual(town.held(ALE), 2000 - town.wares["Came"][4])
+        self.assertEqual(town.game.notices, ["There is no coin for more of that here today."])
+        self.assertEqual(town.trade("Talen-Jei", ("Ale", -50))[0], 0)  # The same till stands behind both of them
+        coins = town.coins()
+        town.settle()
+        self.assertEqual((coins - town.coins(), sum(town.noted()["Got"])), (bag, 0))
+        f = town.game.call(town.game.find("SIFabricBooks"), "Counter", 4, 1, 1)
+        self.assertGreaterEqual(town.books["mCoin"][f], town.books["mHands"][f] * town.books["mWage"][f])
+
+    def test_what_a_till_cannot_pay_in_the_evening_it_owes(self):
+        """Between the news and the evening somebody has robbed it."""
+        town = self.town
+        coins = town.coins()
+        town.give(ALE, 50)
+        bag, _ = town.trade("Keerava", ("Ale", -50))
+        f = town.game.call(town.game.find("SIFabricBooks"), "Counter", 4, 1, 1)
+        row, gone = town.books["mCoin"], []
+        for place in range(16, 224):  # Everybody in Riften who sells ale
+            if town.books["mGood"][place] == 1 and town.books["mHome"][place] == 4:
+                left = min(row[place], town.books["mLaid"][place] + 7)
+                gone.append((place, row[place] - left))
+                row[place] = left
+        self.assertIn(f, [place for place, _ in gone])
+        town.settle()
+        self.assertEqual(town.noted()["Got"][4], bag - 7)
+        self.assertEqual(town.noted()["Came"], [0] * 6)
+        for place, coin in gone:  # And it gets its coin back
+            row[place] += coin
+        town.settle()
+        self.assertEqual(town.noted(), dict.fromkeys(ROWS, [0] * 6))
+        self.assertEqual(coins - town.coins(), bag)
+
+    def test_a_counter_never_shows_more_than_lies_in_the_books(self):
+        town = self.town
+        for place in range(16, 224):
+            if town.books["mGood"][place] == 1 and town.books["mHome"][place] == 4:
+                town.books["mStock"][place] = 5
+        town.evening(days=0)
+        self.assertEqual(town.wares["Lying"][4], 5)
+        rows = town.visit("Keerava")
+        self.assertEqual(sum(count for title in ("Ale", "Nord Mead") for count, _ in rows.get(title, ())), 5)
+        town.trade("Keerava", ("Ale", 4))
+        rows = town.visit("Vekel")
+        self.assertEqual(sum(count for title in ("Ale", "Nord Mead") for count, _ in rows.get(title, ())), 1)
+
+    def test_nobody_gets_rich_at_one_counter(self):
+        """Not even with the best tongue of the land, on a day on which everything is cheap."""
+        town = self.town
+        town.game.player.values["speechcraft"] = 180.0  # As good as with every perk and potion
+        for name, title, what in (("Hulda", "Ale", ALE), ("Keerava", "Bread", BREAD), ("Balimund", "Iron Ingot", INGOT)):
+            town.evening(days=0, Whiterun=CHEAP, Riften=CHEAP)
+            before = town.held("gold")
+            town.speak(name)
+            window = town.look(name)
+            for _ in range(5):
+                count = min(6, window.find(title).count)
+                window.buy(window.find(title), count)
+                linger(town.game, 1)
+                window.sell(window.find(title, window.goods), count)
+                linger(town.game, 1)
+            town.leave()
+            with self.subTest(name):
+                self.assertLessEqual(town.held("gold"), before)
+                self.assertEqual(town.held(what), 0)
+        self.assertIn("That is cheap here today. Nobody pays more than it is worth.", town.game.notices)
+
+    def test_something_else_is_bought_in_the_same_moment(self):
+        """Nobody tells a script what a thing has cost. Then a loaf counts for what a loaf can cost."""
+        town = self.town
+        apple = town.game.market.thing(town.game, 0x064B2E)
+        town.speak("Hulda")
+        window = town.look("Hulda")
+        loaf = window.find("Bread")
+        town.game.move(apple, 1, None, window.chest)
+        window.read()
+        window.buy(window.find(loaf.title))
+        dear = next(offer for offer in window.offers if offer.thing is apple)
+        town.game.move(town.game.gold, 400, town.game.player, window.chest)  # The rarest apple of the land
+        window.buy(dear)
+        linger(town.game, 1)
+        town.leave()
+        paid = town.noted()["Paid"][0]
+        self.assertTrue(loaf.price <= paid <= loaf.price + 2, (loaf.price, paid))
+
+    def test_a_merchant_who_has_spent_the_coin_at_once(self):
+        """Somebody buys three loaves and sells a sword before the script looks. The books get what is still there."""
+        town = self.town
+        coins, loaves = town.coins(), town.pieces()[0]
+        town.speak("Hulda")
+        window = town.look("Hulda")
+        paid = window.buy(window.find("Bread"), 3)
+        town.game.move(town.game.gold, town.held("gold", window.chest) - 5, window.chest, None)
+        linger(town.game, 1)
+        self.assertGreater(paid, 5)
+        self.assertEqual((town.held("gold", window.chest), town.noted()["Paid"][0]), (0, 5))
+        town.leave()
+        town.settle()
+        self.assertEqual((town.coins() - coins, town.pieces()[0] - loaves), (5, -3))
+
+    def test_whoever_brings_iron_every_day_is_seen_on_the_smiths_shelf(self):
+        town, seen = self.town, []
+        smith = town.game.call(town.game.find("SIFabricBooks"), "Counter", 4, 3, 1)
+        town.books["mBond"][smith] = 0  # Nobody else has brought him much lately
+        twin = town.copy()
+        for one in (town, twin):
+            for _ in range(3):
+                if one is town:
+                    one.give(INGOT, 5)
+                    one.trade("Balimund", ("Iron Ingot", -5))
+                one.nights()
+            (count, _), = one.visit("Balimund")["Iron Ingot"]
+            smith = one.game.call(one.game.find("SIFabricBooks"), "Counter", 4, 3, 1)
+            seen.append((count, one.books["mTie"][smith] == 510))
+            self.assertEqual(count, one.books["mIn1"][smith] // 2)
+        (more, knows), (less, not_him) = seen
+        self.assertGreater(more, less + 3)
+        self.assertEqual((knows, not_him), (True, False))
+
+
+class PriceTests(unittest.TestCase):
+    def test_nobody_earns_more_than_the_towns_differ(self):
+        """Whoever buys at one counter and sells at another, or tomorrow, whatever they can talk others into: at most the
+        difference between what the thing is worth here and there. That is what a carter earns, and a till ends it."""
+        most = 0
+        for good in wares.GOODS:
+            for speech in (0, 15, 50, 100, 140, 173, 400):
+                asks, pays = price_ext.factors(speech, 0.6, 1.6)
+                for here in good.values:
+                    for there in good.values:
+                        coin = 100 * price_ext.shown(good.worth, pays, False)
+                        _, got = wares.taken(100, coin, there, 10_000, 10_000)
+                        gain = got - 100 * price_ext.shown(here, asks)
+                        self.assertLessEqual(gain, 100 * max(0, there - here), (good.name, speech, here, there))
+                        most = max(most, gain)
+        self.assertGreater(most, 0)  # It pays to be a carter
+        self.assertEqual(wares.taken(100, 500, 9, 120, 1000), (24, 120))
+        self.assertEqual(wares.taken(100, 500, 9, 1200, 7), (7, 35))
+        self.assertEqual(wares.taken(10, 0, 9, 0, 7), (7, 0))
+
+
 def package(name):
     """The folder of an earlier release, or None if nobody has kept it."""
     path = releases.packages().get(name)
@@ -647,6 +993,46 @@ def package(name):
 
 @unittest.skipUnless(creation_kit() and package("town-1"), "needs the Creation Kit and the packages of the releases")
 class OldSaveTests(unittest.TestCase):
+    def test_a_talk_goes_on_from_a_save_of_the_first_land(self):
+        """The save holds it in the middle, with the instructions of that release. What was bought in those days stays
+        outside the books, and what is bought from now on goes into them."""
+        skyrim, (files, scripts) = creation_kit() / "Data" / "Skyrim.esm", built(land.Land)
+        for name in ("town-4", "town-4b"):
+            if not package(name):
+                continue
+            with self.subTest(name):
+                old = takeover.world_of(*takeover.release(package(name), heavy=False), skyrim=skyrim, clamp=True)
+                old.game.settle()
+                old.game.play(5)
+                hulda = old.game.forms[wares.KEEPERS[0].person]
+                old.game.player.arrive(old.game, hulda.cell, hulda.position)
+                hulda.Activate(old.game, old.game.player)
+                linger(old.game, 2)
+                script = old.game.instance(old.game.find("SIWaresQuest"), "SIWares")
+                self.assertTrue([one for one in old.game.threads if "SIWares" in str(one)])
+                script["Dealt"][0] = 30
+                new = rehearse.world(files, scripts, skyrim, frame=FRAME, clamp=True)
+                game = takeover.take_over(old, old.game.save(), new).load()
+                game.living.append(game.talk)  # The simulated update forgets that somebody is talking
+                game.settle()
+                new.game = game
+                new.forms = {key: game.names[thing.name] for key, thing in new.forms.items() if thing.name in game.names}
+                town = Town.world(object.__new__(Land), new)
+                linger(game, 2)
+                window = town.look("Hulda")
+                loaves, bottles, coins = town.held(BREAD), town.held(ALE), town.coins()
+                paid = window.buy(window.find("Bread"), 2) + window.buy(window.find("Ale"))
+                linger(game, 1)
+                town.leave()
+                self.assertEqual((town.held(BREAD) - loaves, town.held(ALE) - bottles, town.faults()), (2, 1, []))
+                self.assertEqual((sum(town.noted()["Paid"]), town.noted()["Went"][:2]), (paid, [2, 1]))
+                town.settle()
+                self.assertEqual((town.coins() - coins, town.wares["Dealt"][0]), (paid, 32))
+                self.assertEqual(list(town.wares["Normal"]), [land.USUAL[what.lower()] for what in wares.NUMBERS])
+                own = town.held("gold", town.game.forms[0x09CAFB])
+                self.assertLess(town.trade("Hulda", ("Nord Mead", 1), ("Bread", -1))[0], 0)
+                self.assertEqual(town.held("gold", town.game.forms[0x09CAFB]), own)
+
     def test_a_save_of_each_release_gets_the_wares_and_loses_nothing(self):
         skyrim, (files, scripts) = creation_kit() / "Data" / "Skyrim.esm", built()
         for name in ("town-1", "town-2", "town-3"):
@@ -692,7 +1078,7 @@ BROKEN = {
         ("            filled[k] = now[k] > pocket[k]\n", "            filled[k] = True\n"),
         PocketTests, "test_a_hundred_talks_and_nothing_gathers_and_nothing_of_theirs_is_lost"),
     "what he sells keeps the stock price": (
-        ("                Exchange()\n                TakeIn()\n", "                Exchange()\n"),
+        ("    If held == 0 && chest.GetItemCount(sold) == 0\n", "    If held == 0\n"),
         SecondPriceTests, "test_what_the_player_sells_goes_to_the_rest"),
     "the price changes during the talk": (
         ("    While patience > 0.0 && (!next || (next == speaker && day == today))",
@@ -708,8 +1094,28 @@ BROKEN = {
         ("            If TableRooms[i] == here\n", "            If False\n"),
         OwnershipTests, "test_the_tables_are_bare_when_bread_is_dear_but_never_before_his_eyes"),
     "a copy stays in his bag": (
-        ("        player.AddItem(Goods.GetAt(good), held, True)", "        player.AddItem(thing, held, True)"),
-        OwnershipTests, "test_what_he_buys_becomes_the_ordinary_thing_and_what_he_owns_never_changes")}
+        ("            player.AddItem(Goods.GetAt(i), out[i], True)", "            player.AddItem(copy[i], out[i], True)"),
+        BookTests, "test_every_coin_and_every_piece_reaches_the_books_once"),
+    "the books hear it every evening anew": (
+        ("    Paid[row] = Paid[row] - cost\n", ""), BookTests, "test_every_coin_and_every_piece_reaches_the_books_once"),
+    "two who ask at once tell it twice": (
+        ("    Paid[row] = Paid[row] - cost\n    Got[row] = 0\n",
+         "    Got[row] = 0\n    Books.Counter(place, good, 1)\n    Paid[row] = 0\n"),
+        BookTests, "test_a_save_in_the_middle_of_it_and_two_who_ask_at_once"),
+    "the merchant keeps the coin as well": (
+        ("            chest.RemoveItem(Gold, due, True)\n", ""),
+        BookTests, "test_every_coin_and_every_piece_reaches_the_books_once"),
+    "the till has no bottom": (
+        ("        takes = has * n / c\n", ""), BookTests, "test_no_till_pays_more_than_it_can_spare"),
+    "whoever talks well gets rich at one counter": (
+        ("            c = Between(c, 0, back[i] * value[i]) * takes / back[i]\n",
+         "            c = c * takes / back[i]\n"), BookTests, "test_nobody_gets_rich_at_one_counter"),
+    "what a till cannot pay is forgotten": (
+        ("        Got[row] = Got[row] + due\n", ""),
+        BookTests, "test_what_a_till_cannot_pay_in_the_evening_it_owes"),
+    "a counter shows what is not there": (
+        ("                If left[i] > lies || (usual[i] > 0 && Pieces[sort] > 1)\n", "                If False\n"),
+        BookTests, "test_a_counter_never_shows_more_than_lies_in_the_books")}
 
 
 def broken(changes):
@@ -734,8 +1140,9 @@ class BrokenTests(Played):
     def test_every_mistake_is_noticed(self):
         _, scripts = built()
         for title, (*changes, tests, name) in BROKEN.items():
-            case = tests(name)
-            case.town = Town({**scripts, "SIWares": broken(changes)}).evening(Whiterun=USUAL, Riften=USUAL)
+            case, spoilt = tests(name), {**scripts, "SIWares": broken(changes)}
+            case.town = (Land(spoilt).evening(days=0, Whiterun=USUAL, Riften=USUAL) if tests is BookTests else
+                         Town(spoilt).evening(Whiterun=USUAL, Riften=USUAL))
             with self.subTest(title), self.assertRaises((AssertionError, ValueError, Fault, AttributeError)):
                 getattr(case, name)()
 

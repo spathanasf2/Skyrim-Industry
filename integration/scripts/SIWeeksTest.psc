@@ -1,22 +1,29 @@
 Scriptname SIWeeksTest extends Quest
-{Two weeks in Whiterun and Riften with everything that the land shows: the inns, the rooms, a barter window at an inn
-and at a smith's, journeys, and a save with a death and a load. Not part of the mod.
+{Some weeks in Whiterun and Riften with everything that the land shows: a payday in person and one that is robbed, the
+inns, the rooms, a barter window at an inn and at a smith's, journeys, a save with a death and a load, gold by the road, a
+rain of gold, and an inn without a bed. Not part of the mod.
 
-It sets no number of the land. It only lets the clock go on, goes where the plan of session_weeks.py says and writes
-down what is there. Nobody sits at the keyboard.}
+It sets no number of the land. It lets the clock go on, goes where the plan of session_weeks.py says, does what a player
+could do there, and writes down what comes of it. The masters choose their paydays, so the books say when to be at a farm.
+Nobody sits at the keyboard.}
 
 SIFabric Property Books Auto
 SIFabricClock Property Clock Auto
 SIWares Property Wares Auto
 SIRooms Property Rooms Auto
 SIUsher Property Usher Auto
+SIStreet Property Crier Auto
 SIBranch Property Branch Auto
+SIPayBag[] Property Bags Auto
+{The pay of each farm with a line, in the order of session_weeks.FARMS.}
+SIHeap Property Heap Auto
 ; The plan, stop by stop
 Int[] Property Kinds Auto
-{0 and 1 an inn, 2 and 3 a street, 4 and 5 a merchant, 6 and 7 a journey to a town, 8 a save, a death and a load, 9 some
-days at once.}
-Int[] Property Days Auto
-{The day of the land on which the player comes there. 0: at once.}
+{0 and 1 an inn, 2 and 3 a street, 4 and 5 a merchant, 6 and 7 a journey to a town, 8 a save, a death and a load, 9 and 10 a
+payday that is seen and one that is robbed, 11 gold by the road, 12 what is left of it, 13 a rain of gold, 14 all beds.}
+Int[] Property Whens Auto
+{How many evenings after the last one the player comes there. Below nought: before the evening on which this farm pays. -999:
+on a day after a thin evening on which no farm pays. 999: at once.}
 Float[] Property Hours Auto
 String[] Property Titles Auto
 ; The places. Whiterun comes first everywhere
@@ -27,6 +34,8 @@ Float[] Property Views Auto
 ObjectReference[] Property Streets Auto
 ObjectReference[] Property Coaches Auto
 {Where the carriages stop.}
+ObjectReference Property Road Auto
+{Between two towns, where carts go by.}
 ObjectReference Property Quiet Auto
 GlobalVariable[] Property Signs Auto
 {How many sit at each inn tonight.}
@@ -52,6 +61,7 @@ Actor player
 Bool started = False
 Int shot = 0
 Int inn = 0 ; Where the player was last
+Int by = 16 ; By which road the gold lies, as a place of the books
 ; Pictures of the screen: how many, how long altogether, the longest, and when the last one came
 Int beats = 0
 Float frames = 0.0
@@ -85,13 +95,6 @@ Event OnUpdate()
         Visit(i)
         i += 1
     EndWhile
-    String row = "dealt"
-    i = 0
-    While Wares.Dealt && i < 6
-        row += "," + Wares.Dealt[i]
-        i += 1
-    EndWhile
-    Say(row)
     Say("done," + shot)
     Debug.CloseUserLog(log)
     Utility.Wait(1.0)
@@ -100,9 +103,7 @@ EndEvent
 
 Function Visit(Int i)
     Int kind = Kinds[i]
-    If Days[i] > 0
-        Until(Days[i], Hours[i], kind == 9)
-    EndIf
+    Come(Whens[i], Hours[i])
     If kind < 2
         inn = kind
         Ready(i)
@@ -122,6 +123,14 @@ Function Visit(Int i)
         Journey(i, kind - 6)
     ElseIf kind == 8
         Again(i)
+    ElseIf kind < 11
+        Payday(i, kind - 9)
+    ElseIf kind < 13
+        Gold(i, kind == 11)
+    ElseIf kind == 13
+        Rain(i)
+    Else
+        Beds(i)
     EndIf
     Numbers(i)
 EndFunction
@@ -132,9 +141,39 @@ Float Function Now()
     Return Utility.GetCurrentGameTime() * 24.0
 EndFunction
 
+; Waits evening by evening, because a master can change their mind until the evening before.
+Function Come(Int when, Float hour)
+    If when == 999
+        Return
+    ElseIf when >= 0
+        Until(Books.sDays + when, hour)
+        Return
+    EndIf
+    Int looks = 12
+    While looks > 0 && !Fits(when)
+        Until(Books.sDays + 1, 20.2)
+        looks -= 1
+    EndWhile
+    Until(Books.sDays, hour)
+EndFunction
+
+Bool Function Fits(Int when)
+    If when > -999
+        Return Books.mPayon[-when] == Books.sDays + 1
+    EndIf
+    Int f = 16
+    While f < 19
+        If Books.mPayon[f] == Books.sDays + 1
+            Return False
+        EndIf
+        f += 1
+    EndWhile
+    Return Signs[0].GetValueInt() < 8
+EndFunction
+
 ; Waits in a quiet room, at most a whole day at once, as the window for waiting does. After each evening the player lets
-; the land work off its day, or with hasty only after the last one.
-Function Until(Int day, Float hour, Bool hasty)
+; the land work off its day.
+Function Until(Int day, Float hour)
     player.MoveTo(Quiet)
     Utility.Wait(1.0)
     If hour >= 19.0 ; Then the next day of the land has begun
@@ -152,7 +191,7 @@ Function Until(Int day, Float hour, Bool hasty)
         EndIf
         Utility.Wait(0.5)
         left = goal - Now()
-        If Clock.Today() > before && (!hasty || left <= 0.01)
+        If Clock.Today() > before
             Evening(heard)
             before = Clock.Today()
             heard = Usher.Heard
@@ -175,6 +214,45 @@ Function Evening(Int heard)
     EndWhile
     Say("evening," + Books.sDays + "," + took + "," + frames / beats + "," + longest + "," + (Usher.Heard - heard))
     Utility.Wait(1.5) ; Wares and rooms have heard of it at the same moment as the guests
+    String row = "books," + Books.sDays
+    Int k = 0
+    While k < Clock.Shown.Length
+        row += "," + Books.mSign[Clock.Shown[k]]
+        k += 1
+    EndWhile
+    Say(row)
+    Float since = Utility.GetCurrentRealTime()
+    While Usher.Pockets.Ready != Books.sDays && Utility.GetCurrentRealTime() - since < 20.0
+        Utility.Wait(0.2)
+    EndWhile
+    If Usher.Pockets.Now() >= 21
+        Return ; Hours went by at once, and they have drunk some of it already
+    EndIf
+    row = "purse," + Books.sDays
+    k = 0
+    While k < Ranks.Length
+        row += "," + Usher.Pockets.Guest(k).Mugs
+        k += 1
+    EndWhile
+    Say(row)
+    row = "tonight," + Books.sDays
+    k = 0
+    While k < Ranks.Length
+        row += "," + Tonight(k)
+        k += 1
+    EndWhile
+    Say(row)
+EndFunction
+
+; What the homes of a guest leave at the inn tonight, by the books.
+Int Function Tonight(Int f)
+    Int n = 0
+    Int i = Usher.Pockets.Next(f, -1)
+    While i >= 0
+        n += Books.mTonight[Usher.Pockets.Home0 + i]
+        i = Usher.Pockets.Next(f, i)
+    EndWhile
+    Return n
 EndFunction
 
 ; What the street says, and how smoothly the game runs here.
@@ -236,8 +314,14 @@ EndFunction
 ; the closed room. So this waits until the usher is done, and writes down every change until then.
 Function Ready(Int i)
     Int want = 0
-    While want < Ranks.Length && Ranks[want] <= Signs[inn].GetValueInt()
-        want += 1
+    Int k = 0
+    While k < Ranks.Length
+        If inn == 0
+            want += (Usher.Pockets.Guest(k).Mugs > 0) as Int
+        Else
+            want += (Ranks[k] <= Signs[inn].GetValueInt()) as Int
+        EndIf
+        k += 1
     EndWhile
     Float began = Utility.GetCurrentRealTime()
     Int before = -1
@@ -258,7 +342,7 @@ Function Ready(Int i)
 EndFunction
 
 ; Each guest who is there or wants to be: the place, whether they are there, what they are about (1 the inn, 2 home, 0
-; something else), whether they sit, and where.
+; something else), whether they sit, where, and the coin in their pocket.
 Function Guests(Int i, Int turn)
     Cell here = Inns[inn].GetParentCell()
     Int k = 0
@@ -274,7 +358,8 @@ Function Guests(Int i, Int turn)
         EndIf
         If inside || about == 1
             String row = i + "," + turn + "," + k + "," + (inside as Int) + "," + about + "," + who.GetSitState()
-            Say("guest," + row + "," + who.GetPositionX() + "," + who.GetPositionY() + "," + who.GetPositionZ())
+            row += "," + who.GetPositionX() + "," + who.GetPositionY() + "," + who.GetPositionZ()
+            Say("guest," + row + "," + who.GetItemCount(Gold))
         EndIf
         k += 1
     EndWhile
@@ -297,6 +382,128 @@ Function Again(Int i)
     EndWhile
     Utility.Wait(9.0) ; Whoever had to come in by the door looks for a seat
     Guests(i, 2)
+    Picture(i)
+EndFunction
+
+; --- What a player can do for the land and against it
+
+; Stands beside the desk of a farm until everybody has had a turn. The second time the player takes the bag after two of them.
+Function Payday(Int i, Int k)
+    SIPayBag bag = Bags[k]
+    SIPayline line = bag.Line
+    Int laid = Books.mLaid[bag.Farm]
+    player.MoveTo(line.Desk, 300.0, -300.0, 60.0)
+    player.SetAngle(5.0, 0.0, player.GetAngleZ() + player.GetHeadingAngle(line.Desk))
+    Float began = Utility.GetCurrentRealTime()
+    GameHour.SetValue(17.52)
+    While bag.Stage < 4 && Utility.GetCurrentRealTime() - began < 30.0
+        Utility.Wait(0.5)
+    EndWhile
+    Int looks = 0
+    While looks < 20 && !(looks > 3 && Near(line)) ; They come from the fields, and whoever pays from their work
+        Utility.Wait(8.0)
+        looks += 1
+        String row = "come," + i + "," + (Utility.GetCurrentRealTime() - began) + "," + bag.Stage + "," + line.Many
+        Say(row + "," + bag.Payer.GetDistance(line.Desk) + "," + First(line))
+    EndWhile
+    Picture(i)
+    If GameHour.GetValue() < 18.01
+        GameHour.SetValue(18.01)
+    EndIf
+    began = Utility.GetCurrentRealTime()
+    Int taken = 0
+    While bag.Stage < 6 && line.Next < 1 && Utility.GetCurrentRealTime() - began < 40.0
+        Utility.Wait(0.5)
+    EndWhile
+    While line.Paying && Utility.GetCurrentRealTime() - began < 100.0
+        If k == 1 && taken == 0 && line.Next >= 2
+            taken = bag.Payer.GetItemCount(Gold)
+            bag.Payer.RemoveItem(Gold, taken, True, player)
+        EndIf
+        Utility.Wait(0.5)
+    EndWhile
+    String told = "line," + i + "," + bag.Day + "," + laid + "," + line.Many + "," + line.Next
+    Say(told + "," + taken + "," + bag.Payer.GetItemCount(Gold))
+    Int n = 0
+    While n < line.Many
+        Actor who = line.Hands[n]
+        String row = Usher.People.Find(who) + "," + line.Due[n] + "," + line.Got[n] + "," + who.GetItemCount(Gold)
+        Say("hand," + i + "," + n + "," + row)
+        n += 1
+    EndWhile
+EndFunction
+
+Bool Function Near(SIPayline line)
+    Return line.Many > 0 && line.Purse().Who().GetDistance(line.Desk) < line.Reach && First(line) < line.Reach
+EndFunction
+
+; How far the first one is from the desk.
+Float Function First(SIPayline line)
+    If line.Many == 0
+        Return 99999.0
+    EndIf
+    Return line.Hands[line.Next].GetDistance(line.Marks[0])
+EndFunction
+
+; Lets a cache of gold fall by the road, or looks some days later what people have left of it.
+Function Gold(Int i, Bool drops)
+    player.MoveTo(Road, 200.0, 0.0, 20.0)
+    Utility.Wait(3.0)
+    If drops
+        player.AddItem(Gold, 20000, True)
+        player.DropObject(Gold, 20000)
+    EndIf
+    Utility.Wait(8.0)
+    Int w = 16
+    While drops && w < 26 ; The place belongs to the town that is nearest
+        If Heap.Sum(w) > 0
+            by = w
+        EndIf
+        w += 1
+    EndWhile
+    Say("gold," + i + "," + Heap.Sum(by) + "," + Books.mLies[by] + "," + by + "," + player.GetItemCount(Gold))
+    Picture(i)
+EndFunction
+
+; Sixty coins for every home of Whiterun, shortly before the evening.
+Function Rain(Int i)
+    Int[] coin = Books.mCoin
+    Int home = Usher.Pockets.Home0
+    Int last = home + Usher.Pockets.Face.Length
+    Int homes = 0
+    Int gave = 0
+    While home < last
+        If Books.mTown[home] == 0
+            coin[510] = coin[510] + 60
+            Int took = Books.Gift(home, 60)
+            coin[510] = coin[510] - (60 - took)
+            homes += 1
+            gave += took
+        EndIf
+        home += 1
+    EndWhile
+    Say("rain," + i + "," + homes + "," + gave + "," + Signs[0].GetValueInt())
+EndFunction
+
+; A rich company takes every bed that is left in Whiterun. Then the player looks around at the Mare.
+Function Beds(Int i)
+    Int[] coin = Books.mCoin
+    Int took = 0
+    Int price = 1
+    While Books.Asks(0) > 0 && price > 0 && took < 60
+        coin[510] = coin[510] + 1000
+        price = Books.Room_for(0, 1000)
+        coin[510] = coin[510] - (1000 - price)
+        took += (price > 0) as Int
+    EndWhile
+    Say("beds," + i + "," + took + "," + Books.Asks(0) + "," + Books.mSlept[0] + "," + Books.mBeds[0])
+    Crier.News()
+    Utility.Wait(8.0)
+    inn = 0
+    player.MoveTo(Inns[0])
+    player.SetPosition(Views[0], Views[1], Views[2])
+    player.SetAngle(0.0, 0.0, Views[3])
+    Utility.Wait(6.0)
     Picture(i)
 EndFunction
 
@@ -353,6 +560,13 @@ Function Trade(Int i, Int k)
     Actor person = Traders[k]
     ObjectReference chest = Chests[k]
     Form thing = Wares.Plain.GetAt(Buys[k])
+    String behind = "behind," + i ; What the shops believe to lie there: pieces, room for more of them, and coin
+    Int place = 0
+    While place < Wares.Lying.Length
+        behind += "," + Wares.Lying[place] + "," + Wares.Room[place] + "," + Wares.Till[place]
+        place += 1
+    EndWhile
+    Say(behind)
     player.AddItem(Errand, Errands[k], True)
     If player.GetParentCell() != person.GetParentCell() || !person.Is3DLoaded()
         person.EvaluatePackage()

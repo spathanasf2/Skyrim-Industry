@@ -1,20 +1,27 @@
-"""The land in the finished mod: its records, a new game, saves of all earlier releases, and its session.
+"""The land in the finished mod: its records, a new game, saves of all earlier releases, and its session. And the clock
+with the street alone: what happens to deeds before an evening.
 
 The rules themselves are tested in test_fabric.py, and there the clock with the engine's own speed limit as well. Here
 everything runs in the simulated game beside the bank, the smithy and the shops. The older saves need the packages of
 the releases, which are kept outside the repository."""
 
 from contextlib import contextmanager
+import copy
+from fractions import Fraction
 import functools
+import hashlib
+from pathlib import Path
 import re
+import shutil
 import struct
+import tempfile
 import unittest
 from unittest.mock import patch
 
-from integration import assembly, branch_plugin, esp, land, rehearse, session_land, takeover
+from integration import assembly, branch_plugin, esp, guests, land, pex, rehearse, session_land, session_renew, takeover, wares
 from integration.branch_plugin import NAME
 from integration.compile import SOURCES
-from integration.fake_game import FakeGame
+from integration.fake_game import FakeGame, GlobalVariable, Quest
 from integration.session_land import checksum, rules
 from tests import whole_mod
 from tests.test_integration_compile import creation_kit
@@ -22,7 +29,9 @@ from tests.test_integration_house import package
 from tests.whole_mod import altered, rewritten
 
 
-SCRIPTS = tuple(dict.fromkeys((*branch_plugin.SCRIPTS, *land.SCRIPTS)))
+# The scripts of the parts that the assembly has, also of those that branch_plugin.py does not name yet
+SCRIPTS = tuple(dict.fromkeys((*branch_plugin.SCRIPTS, *land.SCRIPTS, *(
+    name for part in (guests, wares) for name in getattr(part, "SCRIPTS", ())))))
 OURS = range(0x1700, 0x1B00)
 MOMENT = 0.05  # Hours
 
@@ -53,6 +62,21 @@ def begins():
     return rules().start()
 
 
+def fields(books):
+    """{name in the rules: name in the script} of everything that the books remember. A row of the script has an m before
+    its name, a number an s."""
+    names = {name for owner in books.program.chains[books.key] for name in books.program.scripts[owner].properties}
+    return {name: key for name in vars(begins()) for key in (f"m{name}", f"s{name}") if key in names}
+
+
+def different(books, world):
+    """What is not the same in the books of a game and in a land by the rules."""
+    def plain(value):
+        return list(value) if isinstance(value, list) else value
+
+    return [name for name, key in fields(books).items() if plain(books[key]) != plain(getattr(world, name))]
+
+
 class Life:
     """The land in a simulated game, and the same one by the rules."""
 
@@ -69,13 +93,441 @@ class Life:
         return made
 
     def wrong(self):
-        """The rows and globals that are not those of the rules. A row of the script has an m before its name."""
-        made, script = self.by_the_rules(), rehearse.compiled(("SIFabric",))["SIFabric"]
-        rows = [name[1:] for name in script.properties if name.startswith("m")]
-        found = [name for name in rows if list(self.books["m" + name]) != list(getattr(made, name))]
+        """The rows and globals that are not those of the rules."""
+        made = self.by_the_rules()
+        found = different(self.books, made)
         shown = {land.NAMED(town, what): made.sign[len(land.WHAT) * t + i]
                  for town, t in land.TOWNS.items() for i, what in enumerate(land.WHAT)}
         return found + [name for name, value in shown.items() if self.game.find(name).value != value]
+
+
+# --- The clock and the street alone
+
+PLAYER, MARKET = 510, 0  # The number of the player in the books, and that of the market of Whiterun
+PARTS = "Heap", "Payday", "Pockets", "Lodging"  # In the order in which they are asked. The counters stay out of it here
+NONE, ONCE = [0] * len(PARTS), [1] * len(PARTS)
+QUESTS = {"Books": "SIFabric", "Clock": "SIFabricClock", "Street": "SIStreet"}
+
+
+def broken(name, old, new):
+    """A script with a mistake in it, compiled beside all others of the mod, once for each state of them."""
+    text = (SOURCES / f"{name}.psc").read_text(encoding="ascii")
+    if old not in text:
+        raise ValueError(f"{name}.psc has no longer: {old}")
+    text = text.replace(old, new)
+    needed = text + "".join((SOURCES / f"{one}.psc").read_text(encoding="ascii") for one in land.SCRIPTS)
+    output = rehearse.BUILD / f"{name}-broken-{hashlib.sha256(needed.encode()).hexdigest()[:12]}"
+    if not (output / f"{name}.pex").is_file():
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            for path in SOURCES.glob("*.psc"):
+                shutil.copyfile(path, Path(folder) / path.name)
+            (Path(folder) / f"{name}.psc").write_text(text, encoding="ascii")
+            rehearse.build_scripts([name], output, sources=folder)
+    return pex.read((output / f"{name}.pex").read_bytes())
+
+
+@functools.lru_cache(maxsize=2)
+def earlier(name):
+    """The scripts of an earlier release, and the land with which its games begin."""
+    files, scripts = takeover.release(package(name), heavy=False)
+    books = next(row for row in esp.load(files[NAME]).records if row.name == "SIFabricBooks")
+    start = esp.read_scripts(books.kind, books.first(b"VMAD")).scripts[0].properties
+    return {key: pex.read(scripts[key]) for key in ("SIFabric", "SIFabricClock", "SIFabricPlayer", "SIStreet")}, start
+
+
+class Street:
+    """The land with four parts of the street, in a game that has nothing else. A new game stands at eight in the
+    morning of day 0. Nobody calls the clock but its own timers."""
+
+    changed = {}  # Scripts with a mistake, by name
+
+    def __init__(self, day=0, release=None):
+        """With a release only its land is there, and not a single thread has run yet."""
+        if release:
+            scripts, start = earlier(release)
+        else:
+            scripts = {**rehearse.compiled((*land.SCRIPTS, "SILandPart")), **self.changed}
+            start = land.start_land()
+        self.game = game = FakeGame(list(scripts.values()), frame=Fraction(1, 60), hour=8)
+        game.jump(24 * day)
+        add = lambda name, number: game.add(Quest(name, True, True), number, NAME)  # noqa: E731
+        for i, name in enumerate(QUESTS):
+            setattr(self, name.lower(), add(name, 0x1700 + i))
+        self.parts = [add(name, 0x9000 + i) for i, name in enumerate(PARTS)]
+        game.attach(self.books, "SIFabric", **start)
+        if not release:
+            for part in self.parts:
+                game.attach(part, "SILandPart", Books=self.books)
+        game.attach(self.street, "SIStreet", **({} if release else dict(zip(PARTS, self.parts))))
+        bread = game.add(GlobalVariable("Bread", 0.0), 0x180A, NAME)
+        game.attach(self.clock, "SIFabricClock", Books=self.books, Crier=self.street, Street=[bread], Shown=[land.BREAD],
+                    Roads=[], Ways=[], **({} if release else dict(Purse=sum(start["mCoin"]))))
+        self.first = game.start(self.clock, "OnInit")
+        if not release:
+            self.settle()
+
+    def loaded(self):
+        """A save made at this moment, after its load."""
+        return self.on(self.game.save().load())
+
+    def on(self, game):
+        """The same land in a copy of its game."""
+        other, other.game = object.__new__(type(self)), game
+        for name in QUESTS:
+            setattr(other, name.lower(), game.names[name])
+        other.parts = [game.names[name] for name in PARTS]
+        other.first = game.start(other.clock, "Wake")  # SIFabricPlayer does it after every load
+        return other
+
+    def updated(self):
+        """A save of an earlier release made at this moment, after its load with the scripts and the plugin of today. Every
+        call from script to script takes a picture's time, because in Skyrim nobody moves a land in no time at all."""
+        fresh, game = Street(), self.game.save()
+        game.pace = Fraction(1, 60)
+        known = {name: set(game.names[name].scripts[script.lower()].values) for name, script in QUESTS.items()}
+        game.upgrade(list(fresh.game.program.scripts.values()))
+        for part in PARTS:
+            game.attach(game.names[part], "SILandPart", Books=game.names["Books"])
+        plugin = Street.plugin(fresh)
+        for name, script in QUESTS.items():
+            values = game.names[name].scripts[script.lower()].values
+            for slot, value in plugin[name].items():
+                if slot not in known[name]:  # Whatever the save does not know comes from the plugin
+                    values[slot] = game.names[value.name] if isinstance(value, Quest) else value
+        return self.on(game.load())
+
+    def plugin(self):
+        """What the plugin of today gives the three scripts."""
+        start = {f"::{name.lower()}_var": value for name, value in land.start_land().items()}
+        given = {"Books": start, "Clock": {"::purse_var": sum(land.start_land()["mCoin"])},
+                 "Street": {f"::{name.lower()}_var": self.game.names[name] for name in PARTS}}
+        found = {}
+        for name, script in QUESTS.items():
+            row = self.game.names[name].scripts[script.lower()]
+            found[name] = {slot: self.game.shape(given[name][slot[1]], row.program.fields[slot[0]][slot[1]][1])
+                           for slot in row.values if slot[1] in given[name]}
+        return found
+
+    def settle(self):
+        """Until nobody has anything left to do but whoever sleeps for minutes."""
+        game = self.game
+        game.turn()
+        while any(not thread.wake or thread.wake[1] < game.clocks[thread.wake[0]] + 60 for thread in game.threads):
+            if not game.turn():
+                game.pass_time()
+
+    def jump(self, days=1):
+        """The calendar jumps, as after a night or a year in jail. Whatever comes due has not begun yet."""
+        self.game.jump(24 * days)
+
+    def evening(self, days=1):
+        self.jump(days)
+        self.settle()
+
+    def of(self, thing):
+        """The script of a quest. A part can be given by its number."""
+        (row,) = (self.parts[thing] if isinstance(thing, int) else thing).scripts.values()
+        return row
+
+    def rows(self, name):
+        return [self.of(i)[name] for i in range(len(PARTS))]
+
+    def drop(self, *coins):
+        for i, n in enumerate(coins):
+            self.of(i)["Fresh"] += n
+
+    def model(self):
+        """The land as it stands now, for the rules to go on with."""
+        world, books = begins().copy(), self.of(self.books)
+        for name, key in fields(books).items():
+            old = getattr(world, name)
+            setattr(world, name, type(old)(books[key]))
+        return world
+
+    def wrong(self, world):
+        return different(self.of(self.books), world)
+
+
+def dropped(world, *coins):
+    """The deeds of the test's parts by the rules."""
+    for n in coins:
+        world.coin[PLAYER] += n
+        world.coin[PLAYER] -= n - world.drop(MARKET, n)
+    return world
+
+
+@contextmanager
+def listening(names):
+    """Collects (function, quest) of every call to one of these functions."""
+    heard, enter = [], FakeGame._enter
+
+    def listen(game, thread, call, *more):
+        if call.name.lower() in names and not isinstance(call.target, str):
+            heard.append((call.name, getattr(call.target, "thing", call.target).name))
+        return enter(game, thread, call, *more)
+
+    with patch.object(FakeGame, "_enter", listen):
+        yield heard
+
+
+@unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
+class StreetTests(unittest.TestCase):
+    """What has happened in the street goes into the books before the evening, once."""
+
+    def test_the_parts_are_asked_in_their_order_before_the_evening_and_told_after_it(self):
+        street = Street()
+        street.drop(5000, 20, 3)
+        world = dropped(street.model(), 5000, 20, 3)
+        with listening({"before", "begin", "news"}) as heard:
+            street.evening()
+        self.assertEqual(heard, [("Before", "Street"), *(("Before", name) for name in PARTS), ("Begin", "Books"),
+                                 ("News", "Street"), *(("News", name) for name in PARTS if name != "Pockets")])
+        world.day()
+        self.assertEqual(street.wrong(world), [])
+        self.assertEqual((street.rows("Fresh"), street.of(street.street)["Moved"]), (NONE, 5023))
+        self.assertLess(world.lies[MARKET], 5023)  # Somebody has found some of it that very evening
+
+    def test_only_the_first_of_many_missing_evenings_asks_and_a_load_never_does(self):
+        street = Street()
+        street.drop(900)
+        world = dropped(street.model(), 900)
+        street.evening(9)
+        for _ in range(9):
+            world.day()
+        self.assertEqual((street.rows("Asked"), street.rows("Day"), street.wrong(world)), (ONCE, NONE, []))
+        after = street.loaded()
+        after.settle()
+        self.assertEqual(after.rows("Asked"), ONCE)
+        self.assertEqual([told + (name != "Pockets") for told, name in zip(street.rows("Told"), PARTS)], after.rows("Told"))
+
+    def test_after_a_very_long_absence_they_are_asked_before_whole_weeks_are_left_out(self):
+        """Their notes belong to days of the calendar as it was. The land that has moved on would know other dates."""
+        street = Street()
+        with listening({"before", "later"}) as heard:
+            street.jump(140)
+            while not any(name == "Later" for name, _ in heard):
+                street.game.turn() or street.game.pass_time()
+        self.assertEqual((street.rows("Asked"), street.rows("Day")), (ONCE, NONE))
+
+    def test_a_part_that_does_not_answer_is_left_behind_and_asked_again(self):
+        street = Street()
+        street.of(0)["Slow"] = 5000.0
+        street.drop(700, 70, 7)
+        world, took = dropped(street.model(), 70, 7), self.took(street)
+        self.assertLess(took, 1.7)
+        world.day()
+        self.assertEqual((street.wrong(world), street.rows("Fresh"), street.rows("Answers")), ([], [700, 0, 0, 0], [0, 1, 1, 1]))
+        self.assertEqual(street.of(street.street)["Late"], 1)
+        street.of(0)["Slow"] = 0.0
+        dropped(world, 700)
+        self.assertLess(self.took(street), 0.5)
+        world.day()
+        self.assertEqual((street.wrong(world), street.rows("Fresh")), ([], NONE))
+        # The one who was left behind comes back from its long wait. There is nothing left for it
+        street.game.play(30)
+        street.settle()
+        self.assertEqual((street.rows("Answers"), street.of(street.street)["Moved"]), ([3, 3, 3, 3], 777))
+
+    def took(self, street):
+        """Lets an evening come. Returns the seconds between its first question and its first deed."""
+        game, moments = street.game, {}
+        with listening({"before", "begin"}) as heard:
+            street.jump()
+            while "Begin" not in moments:
+                game.turn() or game.pass_time()
+                for name, _ in heard:
+                    moments.setdefault(name, game.clocks["real"])
+        street.settle()
+        return float(moments["Begin"] - moments["Before"])
+
+    def test_nobody_holds_the_clock_for_more_than_two_seconds(self):
+        street = Street()
+        for i in range(len(PARTS)):
+            street.of(i)["Slow"] = 5000.0
+        self.assertLess(self.took(street), 2.0)
+        for i in range(len(PARTS)):
+            street.of(i)["Slow"] = 0.3  # Slow, but all of them are heard
+        self.assertLess(self.took(street), 1.7)
+        self.assertEqual(street.of(street.street)["Late"], len(PARTS))
+
+    def test_a_save_at_any_moment_of_it_loses_and_doubles_nothing(self):
+        street = Street()
+        street.drop(5000, 20, 3)
+        world, tried = dropped(street.model(), 5000, 20, 3), 0
+        world.day()
+        with listening({"begin"}) as heard:
+            street.jump()
+            for turn in range(10_000):
+                if turn % 7 == 0:
+                    after, tried = street.loaded(), tried + 1
+                    after.settle()
+                    self.assertEqual((after.wrong(world), after.rows("Fresh")), ([], NONE), turn)
+                    heard.clear()
+                street.game.turn() or street.game.pass_time()
+                if heard:
+                    break
+        self.assertGreater(tried, 5)
+
+    def test_a_menu_in_the_middle_of_it_and_a_second_caller(self):
+        """Behind an open menu nobody answers and nobody waits. After five seconds the second caller takes the first one
+        for dead and asks anew. When the menu shuts, both go on at the same moment."""
+        street = Street()
+        street.drop(5000, 20, 3)
+        world = dropped(street.model(), 5000, 20, 3)
+        world.day()
+        with listening({"before", "begin"}) as heard:
+            street.jump()
+            while len(heard) < 2:
+                street.game.turn() or street.game.pass_time()
+            street.game.menu_until = street.game.clocks["real"] + 9
+            street.game.start(street.clock, "Wake")
+            street.settle()
+        self.assertEqual((heard.count(("Before", "Street")), heard.count(("Begin", "Books"))), (2, 1))
+        self.assertEqual((street.wrong(world), street.rows("Fresh")), ([], NONE))
+
+    def test_somebody_else_finishes_a_day_wherever_the_first_one_stops(self):
+        """A day has five phases. If the clock took one of them for its end, the land would stand still in it."""
+        street = Street()
+        world, seen = street.model(), {}
+        world.day()
+        street.jump()
+        while len(seen) < 5:
+            phase = street.of(street.books)["sPhase"]
+            if phase != 4 and phase not in seen and (first := next((
+                    thread for thread in street.game.threads if thread.wake and thread.wake[0] == "play"), None)):
+                seen[phase] = after = street.on(street.game.save())
+                for thread in list(after.game.threads):
+                    if thread is not after.first:
+                        after.game.end(thread)
+                self.assertTrue(first)
+            street.game.turn() or street.game.pass_time()
+        for phase, after in seen.items():
+            after.settle()
+            self.assertEqual(after.wrong(world), [], phase)
+
+
+@unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
+class OldLandTests(unittest.TestCase):
+    """A save that already has a land, with the rules of the step before. It knows neither the new rows nor their meaning,
+    and gets those of a new game's land from the plugin. SIFabric.Renew() has to put that right, once, before anything
+    else is done with the books."""
+
+    def check(self, old, *evenings):
+        """The save as old stands now goes on with the scripts of today, and lives as the rules want it from the renewal
+        on. Returns the phase of the day in which its rows were renewed."""
+        renewed, enter = [], FakeGame._enter
+
+        def listen(game, thread, call, *more):
+            if call.name == "Renew":
+                here = old.on(game)
+                game.end(here.first)
+                renewed.append((here.model(), here.of(here.clock)["Known"]))
+            return enter(game, thread, call, *more)
+
+        with patch.object(FakeGame, "_enter", listen):
+            new = old.updated()
+            new.settle()
+            for days in (*evenings, 1):
+                new.evening(days)
+            again = new.loaded()  # A save of today is not old any more
+            again.settle()
+        books, clock = new.of(new.books), new.of(new.clock)
+        self.assertEqual((len(renewed), clock["Renewed"], again.of(again.clock)["Renewed"], clock["Version"]), (1, 1, 1, 2))
+        world, known = renewed[0]
+        phase, coin = world.phase, sum(world.coin) + sum(world.pot) - world.sea
+        world.renew()
+        while world.phase != 4:
+            world.part()
+        if not known:
+            world = rules().moved(world, clock["Joined"] - world.days, books["sSeed"])
+        while world.days < books["sDays"]:
+            world.day()
+        self.assertEqual(new.wrong(world), [])
+        self.assertEqual(sum(world.coin) + sum(world.pot) - world.sea, coin)
+        self.assertTrue(all(0 <= laid <= held for laid, held in zip(world.laid, world.coin)))
+        return phase
+
+    def grown(self, release="town-4b", day=0):
+        if not package(release):
+            self.skipTest(f"needs the package of {release}")
+        return Street(day, release)
+
+    def test_between_two_evenings(self):
+        for release in ("town-4", "town-4b"):
+            with self.subTest(release):
+                old = self.grown(release, 9)
+                old.settle()
+                old.evening(4)
+                self.assertEqual(self.check(old, 1, 3), 4)
+
+    def test_in_every_part_of_a_day_and_of_an_absence(self):
+        old, seen = self.grown(day=9), set()
+        old.settle()
+        for days in (1, 5):
+            old.jump(days)
+            old.game.turn()
+            for phase in range(4):
+                while old.of(old.books)["sPhase"] != phase:
+                    old.game.turn() or old.game.pass_time()
+                for _ in range(9):
+                    old.game.turn() or old.game.pass_time()
+                with self.subTest(days=days, phase=phase):
+                    seen.add(self.check(old))
+            old.settle()
+        self.assertGreaterEqual(len(seen), 3)
+
+    def test_from_the_first_moment_until_it_has_joined(self):
+        """The first release of the land needs a tenth of a second until it knows its version, and some seconds until it
+        has taken all of its people to the calendar. Nobody else may move them again."""
+        old, tried = self.grown(day=17), 0
+        while not old.of(old.clock)["Known"]:
+            version = old.of(old.clock)["Version"]
+            with self.subTest(version=version, tried=tried):
+                self.check(old)
+            for _ in range(2 if not version else 5):
+                old.game.turn() or old.game.pass_time()
+            tried += 1
+        self.assertGreater(tried, 5)
+
+
+# What could go wrong in the scripts, and which test says so
+BROKEN = {
+    "every missing evening asks the street": (
+        "SIFabricClock", "            asked = True\n", "", StreetTests,
+        "test_only_the_first_of_many_missing_evenings_asks_and_a_load_never_does"),
+    "weeks are left out before the street is heard": (
+        "SIFabricClock", "        If !asked && Books.sPhase == 4 && Behind() > 0 && Crier\n",
+        "        If Books.sPhase == 4\n            Skip()\n        EndIf\n"
+        "        If !asked && Books.sPhase == 4 && Behind() > 0 && Crier\n", StreetTests,
+        "test_after_a_very_long_absence_they_are_asked_before_whole_weeks_are_left_out"),
+    "the clock waits for whoever does not answer": (
+        "SIStreet", "Longest = 1.8", "Longest = 18.0", StreetTests, "test_nobody_holds_the_clock_for_more_than_two_seconds"),
+    "a second caller begins the same day": (
+        "SIFabricClock", "        If Books.sPhase == 4 && Behind() > 0 && holder == me ;",
+        "        If near || Books.sPhase == 4 && Behind() > 0 ;", StreetTests,
+        "test_a_menu_in_the_middle_of_it_and_a_second_caller"),
+    "an evening counts as over": (
+        "SIFabricClock", "Books.sPhase != 4", "Books.sPhase < 4", StreetTests,
+        "test_somebody_else_finishes_a_day_wherever_the_first_one_stops"),
+    "an old land keeps the rows of another one": (
+        "SIFabricClock", "        Books.Renew()\n", "", OldLandTests, "test_between_two_evenings"),
+    "a land from its first moment keeps them": (
+        "SIFabricClock", "Version == 1 || Purse > 0 && Old()", "Version == 1", OldLandTests,
+        "test_from_the_first_moment_until_it_has_joined"),
+    "somebody moves a land that is on its way": (
+        "SIFabricClock", "(Version == Newest || !Known)", "Version == Newest", OldLandTests,
+        "test_from_the_first_moment_until_it_has_joined")}
+
+
+@unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
+class BrokenTests(unittest.TestCase):
+    def test_every_mistake_is_noticed(self):
+        for title, (script, old, new, tests, name) in BROKEN.items():
+            with self.subTest(title), patch.object(Street, "changed", {script: broken(script, old, new)}):
+                result = unittest.TestResult()
+                result.failfast = True
+                tests(name).run(result)
+                self.assertTrue(result.failures or result.errors, f"{name} has not noticed it")
 
 
 @unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
@@ -102,8 +554,9 @@ class RecordTests(unittest.TestCase):
 
     def test_nobody_asks_the_books_while_somebody_waits_for_an_answer(self):
         """A script is locked while another one is inside, and one part of a day can take half a second. So between the
-        first word of a talk and the open window everybody reads globals. Only SIWares asks for the day, in the timer
-        that follows its News(). Conditions could ask a script as well."""
+        first word of a talk and the open window everybody reads globals. Whoever has deeds for the books, and so a
+        Before(), may ask them at other moments. The counters do it with the news and before an evening. Conditions could
+        ask a script as well."""
         asking = set()
         for name in set(SCRIPTS) - set(land.SCRIPTS):
             text = (SOURCES / f"{name}.psc").read_text(encoding="ascii")
@@ -113,22 +566,34 @@ class RecordTests(unittest.TestCase):
                 inside = (re.match(r"(?i)(?:\w+(?:\[\])?\s+)?(?:Function|Event)\s+(\w+)", row) or [None, inside])[1]
                 if inside and any(re.search(rf"(?i)\b{book}\.", row.split(";")[0]) for book in books):
                     asking.add((name, inside))
-        self.assertLessEqual(asking, {("SIWares", "OnUpdate")})
+        deeds = {name for name in SCRIPTS if name != "SIWares" and rehearse.compiled((name,))[name].function("before")}
+        self.assertLessEqual({(name, inside) for name, inside in asking if name not in deeds},
+                             {("SIWares", inside) for inside in ("OnUpdate", "Ask", "Need", "Before", "Hand")})
         asked = {esp.read_condition(data)[0] for row in self.rows for tag, data in row.fields if tag == b"CTDA"}
         self.assertTrue(asked)
         self.assertFalse(asked & {"GetVMQuestVariable", "GetVMScriptVariable", 629, 630})
 
+    def test_the_clock_moves_every_date_that_the_books_remember(self):
+        text = (SOURCES / "SIFabricClock.psc").read_text(encoding="ascii")
+        self.assertEqual({name.lower() for name in re.findall(r"Later\(Books\.m(\w+), days, False\)", text)},
+                         set(rules().STAMPS))
+
     def test_whoever_has_news_to_hear_is_told(self):
-        """SIStreet does not say itself when a part is forgotten, because its properties are Hidden."""
-        scripts, told, waiting = rehearse.compiled(SCRIPTS), set(), set()
+        """SIStreet does not say itself when a part is forgotten, because its properties are Hidden. Nor when one has
+        deeds that it never asks for. A part may tell others of its own, as the lodgers their usher."""
+        scripts, told, waiting, known = rehearse.compiled(SCRIPTS), set(), set(), {}
         for row in self.rows:
             if row.kind == b"QUST" and row.first(b"VMAD"):
                 for item in esp.read_scripts(row.kind, row.first(b"VMAD")).scripts:
+                    forms = {int(value) for value in item.properties.values() if isinstance(value, esp.Form)}
                     if item.name == "SIStreet":
-                        told = {int(form) for form in item.properties.values()}
-                    elif scripts[item.name].function("news"):
+                        told = forms
+                    elif item.name != "SIFabricClock" and any(map(scripts[item.name].function, ("news", "before"))):
                         waiting.add(row.id)
-        self.assertEqual(told, waiting)
+                        known[row.id] = forms
+        self.assertEqual(told, {self.names[name].id for name in land.NEWS.values() if name in self.names})
+        self.assertLessEqual(told, waiting)
+        self.assertLessEqual(waiting - told, set().union(*(known[quest] for quest in told)))
 
 
 @unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
@@ -245,12 +710,34 @@ class OldSaveTests(unittest.TestCase):
                 self.assertEqual((life.books["sDays"], life.wrong()), (days + 2, []))
                 self.assertEqual(*towns)
 
+    def test_a_land_of_the_step_before_goes_on_with_its_own_people(self):
+        """Its rows as the rules want them are in OldLandTests. Here the whole mod is around them."""
+        def coin(books):
+            return sum(books["mCoin"]) + sum(books["mPot"]) - books["sSea"]
+
+        for release in ("town-4", "town-4b"):
+            with self.subTest(release):
+                old = self.grown(release, 9)
+                before, game = Life(old.game), takeover.take_over(old, old.game.save(), world()).load()
+                game.settle()
+                game.play(MOMENT)
+                life = Life(game)
+                self.assertEqual([life.clock[name] for name in ("Renewed", "Version", "Joined")], [1, 2, before.clock["Joined"]])
+                self.assertEqual((life.books["sDays"], coin(life.books)), (9, coin(before.books)))
+                game.play(24 * 8)
+                again = Life(game.save().load())
+                again.game.play(MOMENT)
+                self.assertEqual((again.books["sDays"], again.clock["Renewed"]), (17, 1))
+                self.assertEqual(coin(again.books), coin(before.books))
+                game.audit()
+
 
 @contextmanager
 def with_the_land():
     """whole_mod.play() with the mod above."""
-    scripts = tuple(dict.fromkeys((*session_land.TEST.scripts, *land.SCRIPTS)))
-    with patch.object(whole_mod, "finished", finished), patch.object(session_land.TEST, "scripts", scripts):
+    scripts = tuple(dict.fromkeys((*session_land.TEST.scripts, *SCRIPTS)))
+    with patch.object(whole_mod, "finished", finished), patch.object(session_land.TEST, "scripts", scripts), \
+            patch.object(session_renew.TEST, "scripts", scripts):
         yield
 
 
@@ -278,6 +765,29 @@ class SessionTests(unittest.TestCase):
         with with_the_land(), rewritten(lambda scripts: scripts["SIFabricClock"].function("Join"), 7, 5):
             failed, *_ = whole_mod.play("land")
         self.assertTrue(any("last Sundas" in claim for claim in failed), failed)
+
+
+@unittest.skipUnless(creation_kit() and session_renew.RELEASE.is_dir(), "needs the Creation Kit and the fourth package")
+class RenewSessionTests(unittest.TestCase):
+    def test_the_session_holds(self):
+        with with_the_land():
+            failed, *_ = whole_mod.play("renew")
+        self.assertEqual(failed, [])
+
+    def test_rows_of_another_land_are_noticed(self):
+        """Without the step in Migrate() the masters would pay on the days of other people, and most of them never."""
+        scripts = rehearse.compiled
+        with with_the_land(), patch.object(rehearse, "compiled", lambda names: {
+                **scripts(names), **({"SIFabric": still(scripts(("SIFabric",))["SIFabric"])} if "SIFabric" in names else {})}):
+            failed, *_ = whole_mod.play("renew")
+        self.assertIn("Every master has a payday before them, none behind them", failed)
+
+
+def still(script):
+    """The books with a Renew() that does nothing."""
+    script = copy.deepcopy(script)
+    script.function("Renew").code.clear()
+    return script
 
 
 class RuleTests(unittest.TestCase):

@@ -15,17 +15,34 @@ A window also offers whatever belongs to a counter without lying in its chest, a
   hard times they are gone, so that somebody who only looks around sees it too
 - what the player has just sold. It goes to the rest on the shelf
 
-Swords, and ingots in Whiterun, stay with SIShops. SIWares tells it what the land asks for iron.
+What goes over these counters goes through the books. No script hears of a price, so SIWares looks at the player's gold
+again and again while a window is open. It writes down pieces and coin, and SIStreet has it tell the books before each
+evening, in Before():
+
+- what the player buys leaves the fullest barn or cellar of that town, and the whole coin goes into that till. A counter
+  never shows more than lies there
+- what the player sells goes to whoever deals in it and has most coin. That till pays, but never from the wages of a
+  week, and never more for a piece than it is worth there today. The player takes home what nobody can pay for. So no
+  round trip brings more than the difference between two towns or two days, as for every carter
+- ingots go to one smith, the one who lives from what the player brings. His counter shows the heap that he works from,
+  so whoever brings ore every day sees it grow. He takes what his hands work up in three weeks
+- the merchant's own gold is another purse. The stock game fills it every two days, Hulda's with 100, and it pays for
+  swords and apples. What it lays out for our goods it gets back at once, and what comes in for them it gives up
+
+Swords, and ingots in Whiterun, stay with SIShops, outside the books of the land, as long as the smithy there has books
+of its own. SIWares tells it what the land asks for iron.
 
 If food as a copy ever goes wrong in the running game, leave Wares out of assembly.py. Nobody else needs it.
 """
 
 from collections import namedtuple
+import functools
+import importlib.util
 from pathlib import Path
 
 from integration import branch_plugin as mod, land, price_ext
 from integration.esp import ANYHOW, Alias, AliasOf, Form, Script, bounds, model, numbers, text
-from integration.shops import INGOT, NOT_PLAYABLE
+from integration.shops import GOLD, INGOT, NOT_PLAYABLE
 from records import iter_records
 
 
@@ -44,21 +61,23 @@ GOODS = (
     Good("Ingot", "Iron Ingot", INGOT, "Iron", 7, (4, 5, 6, 7, 8, 9, 11, 12, 14, 16, 18, 21, 25, 28, 35, 42)))
 PLAIN = ((BREAD, 0), (OTHER_BREAD, 0), (ALE, 1), (MEAD, 2), (INGOT, 3))  # Each ordinary thing, and which good it is
 
-# Who sells how many of each good in ordinary times. The stock game gives an inn one loaf, two ales and two meads
-Keeper = namedtuple("Keeper", "name person chest town sells usual partner")
+# Who sells how many of each good in ordinary times. The stock game gives an inn one loaf, two ales and two meads. What
+# somebody buys from the player is a list of its own. An inn's keeper who has perks for it buys ingots as well
+Keeper = namedtuple("Keeper", "name person chest town buys usual partner")
 KEEPERS = (
-    Keeper("Hulda", 0x01A66E, 0x09CAFB, "Whiterun", "SIWaresFood", (8, 10, 8, 0), None),
-    Keeper("Saadia", 0x0D7505, 0x09CAFB, "Whiterun", "SIWaresFood", (8, 10, 8, 0), 0),
-    Keeper("Carlotta", 0x01A675, 0x0ABB41, "Whiterun", "SIWaresLoaves", (12, 0, 0, 0), None),
-    Keeper("Elrindir", 0x01A681, 0x09F258, "Whiterun", "SIWaresDrinks", (0, 6, 6, 0), None),  # Ingots: SIShops
-    Keeper("Keerava", 0x019DC8, 0x0A0704, "Riften", "SIWaresFood", (8, 10, 8, 0), None),
+    Keeper("Hulda", 0x01A66E, 0x09CAFB, "Whiterun", "SIWaresPlain", (8, 10, 8, 0), None),
+    Keeper("Saadia", 0x0D7505, 0x09CAFB, "Whiterun", "SIWaresPlain", (8, 10, 8, 0), 0),
+    Keeper("Carlotta", 0x01A675, 0x0ABB41, "Whiterun", "SIWaresPlain", (12, 0, 0, 0), None),
+    Keeper("Elrindir", 0x01A681, 0x09F258, "Whiterun", "SIWaresFood", (0, 6, 6, 0), None),  # Ingots: SIShops
+    Keeper("Keerava", 0x019DC8, 0x0A0704, "Riften", "SIWaresPlain", (8, 10, 8, 0), None),
     # He sells three drinks of his own beside her. Nothing is laid in for him, but he puts his bottle away as well
-    Keeper("Talen-Jei", 0x019DC9, 0x065C3A, "Riften", "SIWaresDrinks", (0, 0, 0, 0), None),
-    Keeper("Vekel", 0x019DF9, 0x0A31C0, "Riften", "SIWaresFood", (6, 10, 8, 0), None),
-    Keeper("Dirge", 0x019DFA, 0x0A31C0, "Riften", "SIWaresFood", (6, 10, 8, 0), 6),
-    Keeper("Marise", 0x019E14, 0x0A31BA, "Riften", "SIWaresLoaves", (12, 0, 0, 0), None),
-    Keeper("Balimund", 0x019DF1, 0x0A31BD, "Riften", "SIWaresIron", (0, 0, 0, 20), None),
-    Keeper("Asbjorn", 0x019DF3, 0x0A31BD, "Riften", "SIWaresIron", (0, 0, 0, 20), 9))
+    Keeper("Talen-Jei", 0x019DC9, 0x065C3A, "Riften", "SIWaresPlain", (0, 0, 0, 0), None),
+    Keeper("Vekel", 0x019DF9, 0x0A31C0, "Riften", "SIWaresPlain", (6, 10, 8, 0), None),
+    Keeper("Dirge", 0x019DFA, 0x0A31C0, "Riften", "SIWaresPlain", (6, 10, 8, 0), 6),
+    Keeper("Marise", 0x019E14, 0x0A31BA, "Riften", "SIWaresPlain", (12, 0, 0, 0), None),
+    # What the books say about a smith's heap counts here. The number is for as long as nobody knows them
+    Keeper("Balimund", 0x019DF1, 0x0A31BD, "Riften", "SIWaresPlain", (0, 0, 0, 20), None),
+    Keeper("Asbjorn", 0x019DF3, 0x0A31BD, "Riften", "SIWaresPlain", (0, 0, 0, 20), 9))
 
 # Every loose thing in the shops of both towns that is one of the goods and belongs to the shop, with the person who
 # owns it now. bare is the percentage from which on it is gone. Other drinks, such as Brenuin's, stay as they are
@@ -79,9 +98,32 @@ IDS = {"SIWaresQuest": 0x1B00, "SIWaresGoods": 0x1B01, "SIWaresPlain": 0x1B02, "
        "SIWaresMark": 0x1B04, "WaresDesk": 0x1B05, "SIWaresFood": 0x1B06, "SIWaresLoaves": 0x1B07,
        "SIWaresDrinks": 0x1B08, "SIWaresIron": 0x1B09,
        **{f"SI{table.name}": 0x1B10 + i for i, table in enumerate(TABLES)}}
-SELLS = {"SIWaresFood": (BREAD, OTHER_BREAD, ALE, MEAD), "SIWaresLoaves": (BREAD, OTHER_BREAD),
-         "SIWaresDrinks": (ALE, MEAD), "SIWaresIron": (INGOT,)}
+# Lists of ordinary things. The last three are for saves of the first releases, which know them
+LISTS = {"SIWaresPlain": tuple(form for form, _ in PLAIN), "SIWaresFood": (BREAD, OTHER_BREAD, ALE, MEAD),
+         "SIWaresLoaves": (BREAD, OTHER_BREAD), "SIWaresDrinks": (ALE, MEAD), "SIWaresIron": (INGOT,)}
 FIRST_COPY, ROW = 0x1B20, 0x10
+
+
+@functools.lru_cache(maxsize=1)
+def books():
+    """The numbers of the land's rules, fabric/land.py. Under a name of its own, because fabric/ has modules with everyday
+    names."""
+    spec = importlib.util.spec_from_file_location("fabric_land", Path(__file__).parents[1] / "fabric" / "land.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def stuff():
+    """What the books call bread, ale and iron, and how many of their pieces one of ours is. An ingot is two pieces of
+    ore."""
+    rules = books()
+    return (rules.FOOD, 1), (rules.ALE, 1), (rules.ORE, 2)
+
+
+def deals(keeper):
+    """How many of GOODS, from the first one on, go over this counter."""
+    return 1 + max(good for form, good in PLAIN if form in LISTS[keeper.buys])
 
 
 def copies():
@@ -116,6 +158,15 @@ def count(many, percent):
     if percent <= 100:
         return many * 100 // percent
     return 0 if percent >= 1000 or not many else max(1, many * (700 - percent) // (6 * percent))
+
+
+def taken(n, coin, worth, till, room):
+    """The player has sold n pieces and the window has paid coin for them. How many the counter keeps, and for how much:
+    never more than each is worth there today, and never more than the till can spare."""
+    takes, coin = min(n, max(0, room)), min(coin, n * worth)
+    if coin and coin * takes // n > till:
+        takes = max(0, till) * n // coin
+    return takes, coin * takes // n
 
 
 def food(plugin, number, name, record, title, worth):
@@ -165,8 +216,7 @@ class Wares:
             first.append(first[-1] + len(good.values))
         self.listed("SIWaresCopies", made)
         self.listed("SIWaresGoods", [self.stock(good.form) for good in GOODS])
-        self.listed("SIWaresPlain", [self.stock(form) for form, _ in PLAIN])
-        for name, forms in SELLS.items():
+        for name, forms in LISTS.items():
             self.listed(name, map(self.stock, forms))
         plugin.add(b"MISC", IDS["SIWaresMark"], "SIWaresMark", [
             bounds((-1, -1, 0), (1, 1, 1)), (b"FULL", text("Mark")), model(r"Clutter\Coin01.nif"),
@@ -179,7 +229,10 @@ class Wares:
             "SIWares", Books="SIFabricBooks", Shops="SIShopsQuest", Goods="SIWaresGoods", Plain="SIWaresPlain",
             Copies="SIWaresCopies", Mark="SIWaresMark", Desk="WaresDesk",
             Land=[land.NAMED(town, number) for town in land.TOWNS for number in NUMBERS],
-            Middle=[land.USUAL[number.lower()] for number in NUMBERS],
+            Normal=[land.USUAL[number.lower()] for number in NUMBERS], Gold=f"{GOLD:06X}",
+            Places=list(land.TOWNS.values()), Stuff=[good for good, _ in stuff()], Pieces=[n for _, n in stuff()],
+            Ore=[pieces if raw == books().ORE else 0 for raw, pieces in zip(books().RAW1, books().OF1)],
+            Worths=[value for good in GOODS for value in good.values], Worth=[good.worth for good in GOODS],
             Sorts=[NUMBERS.index(good.follows) for good in GOODS], Kinds=[good for _, good in PLAIN],
             Percents=[step for good in GOODS for step in percents(good)], First=first,
             Tables=[f"SI{table.name}" for table in TABLES], TableRooms=[f"{table.room:06X}" for table in TABLES],
@@ -218,7 +271,7 @@ class Wares:
     def keeper(self, number, keeper):
         quest = self.builder.raw("SIWaresQuest")
         given = dict(Wares=Form(quest), Chest=Form(self.stock(keeper.chest)), Town=self.town(keeper),
-                     Sells=Form(self.builder.raw(keeper.sells)), Usual=list(keeper.usual))
+                     Buys=Form(self.builder.raw(keeper.buys)), Deals=deals(keeper), Usual=list(keeper.usual))
         if keeper.partner is not None:
             given["Partner"] = AliasOf(quest, keeper.partner)
         return Alias(number, keeper.name, self.stock(keeper.person), (Script("SIWaresKeeper", given),), ANYHOW)

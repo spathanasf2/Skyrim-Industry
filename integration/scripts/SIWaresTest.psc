@@ -63,8 +63,10 @@ Event OnUpdate()
     EndWhile
     player.AddItem(Gold, 5000, True)
     player.AddItem(Plain.GetAt(2), 3, True)
+    player.AddItem(Plain.GetAt(4), 3, True)
     Settled()
     Numbers("land")
+    Counters("lying")
     i = 0
     While i < Visits.Length
         If i == Pause
@@ -80,11 +82,63 @@ Event OnUpdate()
         i += 1
     EndWhile
     Say(row)
+    Books_()
     Say("done")
     Debug.CloseUserLog("SIWaresTest")
     Utility.Wait(2.0)
     Debug.QuitGame()
 EndEvent
+
+; What the shops believe to lie behind their counters: pieces, room for more of them, and coin.
+Function Counters(String title)
+    String row = title
+    Int i = 0
+    While i < 6
+        row += "," + Wares.Lying[i] + "," + Wares.Room[i] + "," + Wares.Till[i]
+        i += 1
+    EndWhile
+    Say(row)
+EndFunction
+
+; Pieces and coin that the books have not heard of yet.
+String Function Noted()
+    Int went = 0
+    Int cost = 0
+    Int came = 0
+    Int gain = 0
+    Int i = 0
+    While i < 6
+        went += Wares.Went[i]
+        cost += Wares.Paid[i]
+        came += Wares.Came[i]
+        gain += Wares.Got[i]
+        i += 1
+    EndWhile
+    Return went + "," + cost + "," + came + "," + gain
+EndFunction
+
+Int Function Coins()
+    Int[] coin = Books.mCoin
+    Int n = 0
+    Int i = coin.Length
+    While i > 0
+        i -= 1
+        n += coin[i]
+    EndWhile
+    Return n
+EndFunction
+
+; All that was bought and sold since the evening goes into the books now, and once more, which must not change anything.
+Function Books_()
+    String row = "books," + Noted()
+    Int i = 0
+    While i < 2
+        row += "," + Coins()
+        Wares.Before()
+        i += 1
+    EndWhile
+    Say(row + "," + Coins() + "," + Noted())
+EndFunction
 
 ; Until the land has caught up and everybody has heard of it.
 Function Settled()
@@ -109,6 +163,7 @@ EndFunction
 ; Three days in a quiet room. The land works them off by itself. Then its numbers are changed, as if it had been a bad
 ; year.
 Function Days(Int count)
+    String row = "evening," + Noted()
     player.MoveTo(Quiet)
     Utility.Wait(3.0)
     While count > 0
@@ -117,6 +172,7 @@ Function Days(Int count)
         Utility.Wait(1.0)
         Settled()
     EndWhile
+    Say(row + "," + Noted())
     Int i = 0
     While i < 6
         Land[i].SetValueInt(Dear[i])
@@ -125,7 +181,8 @@ Function Days(Int count)
     Wares.News()
     Utility.Wait(2.0)
     Numbers("dear")
-    String row = "tables"
+    Counters("lying")
+    row = "tables"
     i = 0
     While i < Wares.Tables.Length
         row += "," + (Wares.Tables[i].IsDisabled() as Int)
@@ -178,7 +235,9 @@ Function Visit(Int turn, Int who, Int number)
         Utility.WaitMenuMode(0.05)
     EndWhile
     Bool opened = Utility.IsInMenuMode()
-    Utility.WaitMenuMode(6.0)
+    Utility.WaitMenuMode(1.0) ; The window fills the chest when it opens
+    Int own = chest.GetItemCount(Gold) + person.GetItemCount(Gold)
+    Utility.WaitMenuMode(5.0)
     String shelves = chest.GetItemCount(Copies) + "," + chest.GetItemCount(Older) + "," + chest.GetItemCount(Mark)
     shelves += "," + person.GetItemCount(Plain) + "," + Desk.GetItemCount(Plain)
     Shoot("window " + turn + " " + Names[who] + " errand " + number)
@@ -208,6 +267,7 @@ Function Visit(Int turn, Int who, Int number)
     EndWhile
     row += "," + (chest.GetItemCount(Copies) + chest.GetItemCount(Older))
     row += "," + (player.GetItemCount(Copies) + player.GetItemCount(Older))
+    row += "," + (chest.GetItemCount(Gold) + person.GetItemCount(Gold) - own)
     Say("visit," + row)
 EndFunction
 

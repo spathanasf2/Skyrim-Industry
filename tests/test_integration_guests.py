@@ -1,6 +1,7 @@
 """The guests of the two inns: their records, their evenings in the simulated game, and how they join an older save.
 
-In most tests the land keeps silent, and the test says how many sit at the inns."""
+In most tests the land keeps silent. The test writes into its books which homes leave coin at the Mare tonight, and says
+how many sit at the Bee."""
 
 from fractions import Fraction
 import functools
@@ -11,8 +12,8 @@ import struct
 import unittest
 from unittest.mock import patch
 
-from integration import (assembly, branch_plugin, esp, guests, land, live, navmesh, people, rehearse, session_guests,
-                         takeover)
+from integration import (assembly, branch_plugin, esp, fake_pockets, guests, land, live, navmesh, people, rehearse,
+                         session_guests, takeover)
 from integration.branch_plugin import NAME, SCRIPTS
 from integration.fake_people import Actor
 from records import iter_records
@@ -23,6 +24,9 @@ from tests.test_integration_house import package
 
 PLAN = assembly.plan("inns.json")
 INNS, RANKS, EACH = PLAN["inns"], PLAN["ranks"], len(PLAN["ranks"])
+HANDS = [i for i, guest in enumerate(INNS[0]["guests"]) if guest["called"] == guests.HAND]
+HOME0 = 224  # The first home in the books
+WAGE, MUGS = 20, 60  # Coins
 OURS = tuple(dict.fromkeys((*SCRIPTS, *land.SCRIPTS, *guests.SCRIPTS)))
 WHITERUN, WILDS, MARKET, STABLES = 0x01A270, 0x000D74, (25097, -7875, -3380), (19000, -7600, -3400)
 KNOWN = {"worldspace": (b"WRLD",)}  # Until branch_plugin.py has it
@@ -187,6 +191,18 @@ def behind(row):
             for v in sides for u in (-55, 0, 55)]
 
 
+def idle(script, function):
+    """A patch: this function of a script does nothing."""
+    real = rehearse.compiled
+
+    def compiled(names):
+        scripts = real(names)
+        scripts[script].function(function).code[:] = []
+        return scripts
+
+    return patch.object(rehearse, "compiled", compiled)
+
+
 def slow(late, seconds):
     """A patch: these people take so many seconds to choose something new while nobody sees them."""
     choose, since = Actor._choose, {}
@@ -206,6 +222,22 @@ def come(number):
     return sum(rank <= number for rank in RANKS)
 
 
+class Books:
+    """The rows of the land in a game, by the names that Papyrus gives them, and what a script of ours remembers."""
+
+    def __init__(self, thing, script="sifabric"):
+        self.values = thing.scripts[script].values
+
+    def _key(self, name):
+        return next(key for key in self.values if key[1] in (f"::{name}_var".lower(), name.lower()))
+
+    def __getitem__(self, name):
+        return self.values[self._key(name)]
+
+    def __setitem__(self, name, value):
+        self.values[self._key(name)] = value
+
+
 class Evenings:
     """The two inns in a simulated game."""
 
@@ -223,10 +255,48 @@ class Evenings:
     def people(self):
         return [self.game.find(f"ACHR {guests.number('guest', t, i):06X}") for t in range(2) for i in range(EACH)]
 
-    def news(self, mare, bee):
-        """The land has worked off a day, and says how many sit at each inn."""
+    @property
+    def books(self):
+        return Books(self.game.find("SIFabricBooks"))
+
+    @property
+    def pockets(self):
+        return self.game.find("SIPocketsQuest")
+
+    @property
+    def known(self):
+        return Books(self.pockets, "sipockets")
+
+    def note(self, face):
+        """What the pocket of a guest remembers."""
+        return Books(self.pockets.aliases[face], "siguest")
+
+    def homes(self, face):
+        """The homes in the books for which a guest stands."""
+        return [HOME0 + i for i, one in enumerate(self.known["Face"]) if one == face]
+
+    def coin(self, face):
+        return self.people[face].items.get(self.game.gold, 0)
+
+    def news(self, mare, bee, coins=MUGS):
+        """The land has worked off a day. It says how many homes sit at the Bee. At the Mare as many people come as came by
+        the number of the land up to the last release, each with so much coin."""
         for inn, number in zip(INNS, (mare, bee)):
             self.game.find(land.NAMED(inn["town"], "Inn")).value = float(number)
+        self.evening(dict.fromkeys(range(come(mare)), coins))
+
+    def evening(self, purses):
+        """The books say that these guests leave so much at the inn tonight, as {number: coins}. It is the first of their
+        homes that does. The innkeeper has it already."""
+        books = self.books
+        books["sDays"] = math.floor(self.game.clocks["game"] / 24 + Fraction(5, 24))
+        self.game.call(self.pockets, "Know")
+        self.game.settle()
+        tonight, host = books["mTonight"], books["mHost"][0]
+        tonight[HOME0:] = [0] * (len(tonight) - HOME0)
+        for face, coins in purses.items():
+            tonight[self.homes(face)[0]] = coins
+        books["mCoin"][host] = max(books["mCoin"][host], sum(purses.values()))
         self.game.call(self.usher, "News")
 
     def at(self, hour):
@@ -273,7 +343,7 @@ class RecordTests(unittest.TestCase):
         self.assertEqual({form & 0xFFFFFF for form in self.mine}, {
             *range(0x1D00, 0x1D0E), *range(0x1D10, 0x1D19), *range(0x1D20, 0x1D25), *range(0x1D28, 0x1D2B), 0x1D30,
             0x1D38,
-            *(first + i for first in range(0x1D40, 0x1DE0, 20) for i in range(EACH))})
+            *(first + i for first in range(0x1D40, 0x1DE0, 20) for i in range(EACH)), 0x1DE0, 0x1DE1, 0x1DE2})
         self.assertEqual([self.own(sort, 1, 18).id & 0xFFFFFF for sort in guests.SORTS],
                          [0x1DA2, 0x1DB6, 0x1DCA, 0x1DDE])
 
@@ -284,7 +354,7 @@ class RecordTests(unittest.TestCase):
         held = {dict(row.groups).get(esp.CELL) for row in self.mine.values() if row.kind in esp.PLACED}
         self.assertEqual(held, rooms | {self.names["SIGuestLodge"].id})
 
-    def test_the_number_of_the_evening_says_who_comes(self):
+    def test_a_mug_in_the_pocket_or_the_number_of_the_evening_says_who_comes(self):
         self.assertEqual([come(number) for number in (0, 5, 17, 27, 34, 60)], [0, 5, 11, 16, 19, 19])
         for t, inn in enumerate(INNS):
             tonight = self.names[land.NAMED(inn["town"], "Inn")].id
@@ -295,12 +365,28 @@ class RecordTests(unittest.TestCase):
                 evening, home = (self.rows[int.from_bytes(data, "little")]
                                  for tag, data in person.fields if tag == b"PKID")
                 asks = [esp.read_condition(data) for tag, data in evening.fields if tag == b"CTDA"]
-                self.assertEqual([(ask[0], ask[1], ask[2], ask[3]) for ask in asks],
-                                 [("GetFactionRank", self.names["SIGuests"].id, "<=", tonight)])
+                self.assertEqual([(ask[0], ask[1], ask[2], ask[3]) for ask in asks], [
+                    ("GetFactionRank", self.names["SIGuests"].id, "<=", tonight) if t else
+                    ("GetItemCount", 0xF, ">=", self.names["SIMug"].id)])
                 self.assertEqual(struct.unpack("<bbBbb3xi", evening.first(b"PSDT")), (-1, -1, 0, 20, -1, 240))
                 self.assertIsNone(home.first(b"CTDA"))
                 there, = struct.unpack("<4xI", self.own("guest", t, i).first(b"XLKR"))
                 self.assertEqual(there, self.own("place", t, i).id)
+
+    def test_the_script_of_the_pockets_knows_who_is_who(self):
+        quest = self.names["SIPocketsQuest"]
+        attached = esp.read_scripts(quest.kind, quest.first(b"VMAD"))
+        given = attached.scripts[0].properties
+        self.assertEqual((given["Hands"], given["Lines"]), (HANDS, PLAN["lines"]))
+        self.assertEqual((len(HANDS), len(given["Alone"]), len(given["Face"])), (12, EACH, guests.HOMES))
+        self.assertEqual({*given["Alone"], *given["Face"]}, {-1})
+        held = [int.from_bytes(data, "little") for tag, data in quest.fields if tag == b"ALFR"]
+        self.assertEqual(held, [self.own("guest", 0, i).id for i in range(EACH)])
+        till = self.rows[given["Till"]]
+        self.assertEqual(dict(till.groups).get(esp.CELL), self.names["SIGuestLodge"].id)
+        usher = self.names["SIUsherQuest"]
+        given = esp.read_scripts(usher.kind, usher.first(b"VMAD")).scripts[0].properties
+        self.assertEqual(given["Pockets"], quest.id)
 
     def test_they_are_strangers_whom_one_can_kill(self):
         for t in range(2):
@@ -499,9 +585,15 @@ class EveningTests(unittest.TestCase):
         inns, seen = Evenings(world(living()).game, news=None), []
         for _ in range(8):
             inns.at(21.5)
-            signs = [int(inns.game.find(land.NAMED(inn["town"], "Inn")).value) for inn in INNS]
-            self.assertEqual(inns.inside(), tuple(map(come, signs)), signs)
-            seen.append(signs)
+            sign = int(inns.game.find(land.NAMED("Riften", "Inn")).value)
+            tonight, out = inns.books["mTonight"], set()
+            for i, face in enumerate(inns.known["Face"]):
+                self.assertEqual(face >= 0, inns.books["mTown"][HOME0 + i] == 0)
+                if face >= 0 and tonight[HOME0 + i] > 0:
+                    out.add(face)
+            left = {face for face in out if inns.coin(face) >= inns.game.find("SIMug").value}
+            self.assertEqual(inns.inside(), (len(left), come(sign)))
+            seen.append((len(out), sign))
         for town in zip(*seen):
             self.assertGreater(max(town), 2 * sorted(town)[len(town) // 2], town)
 
@@ -531,14 +623,15 @@ class EveningTests(unittest.TestCase):
         self.assertEqual(inns.inside(), (EACH, 0))
 
     def test_a_payday_reached_by_waiting_is_full_at_once(self):
-        """The land needs some seconds for the day. Until then its number is that of the evening before."""
+        """The land needs some seconds for the day. Until then its number is that of the evening before, and nobody has
+        coin for the Mare."""
         inns = Evenings()
         inns.at(19.3)
         inns.news(3, 3)
         inns.at(12)
         inns.game.wait(9)
         inns.game.play(0.05)
-        self.assertEqual(inns.inside(), (3, 3))
+        self.assertEqual(inns.inside(), (0, 3))
         inns.news(34, 22)
         inns.game.play(0.05)
         self.assertEqual(inns.inside(), (EACH, come(22)))
@@ -671,6 +764,8 @@ class EveningTests(unittest.TestCase):
         inns.at(23)
         self.assertEqual((inns.inside(), victim.disabled), ((EACH - 1, EACH), False))
         for day in range(1, 9):  # Seen dead at five past nine, so after seven days another one comes at five past ten
+            inns.at(19.3)
+            inns.news(34, 34)
             inns.at(21)
             with self.subTest(day=day):
                 self.assertEqual((inns.inside(), victim.dead), ((EACH - (day < 8), EACH), day < 8))
@@ -717,6 +812,8 @@ class EveningTests(unittest.TestCase):
         self.assertEqual((inns.inside(), inns.home()), ((0, EACH), EACH))
         for hour in (0.3, 19.3, 20.2, 20.6):
             inns.at(hour)
+            if hour == 19.3:
+                inns.news(34, 34)
             self.assertEqual({who.cell.name for who in inns.people[:EACH]}, {"SIGuestLodge"}, hour)
         door.locked = False
         inns.at(21.9)
@@ -781,6 +878,9 @@ class EveningTests(unittest.TestCase):
                     inns.game.play(0.1)
                 if dice.random() < 0.3:
                     inns = Evenings(inns.game.load(), news=(mare, bee))
+                if inns.game.game_hour.value < 19.2:  # Otherwise that evening has been reckoned
+                    inns.at(19.3)
+                inns.news(mare, bee)
                 inns.at(23)
                 with self.subTest(seed=seed, day=day):
                     self.assertEqual(inns.inside(), (come(mare), come(bee)))
@@ -799,6 +899,324 @@ class EveningTests(unittest.TestCase):
             inns.news(5, 5)
             inns.at(3)
             self.assertEqual(inns.home(), 2 * EACH)
+
+
+@unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
+class FaceTests(unittest.TestCase):
+    """Who stands for whom. The homes are those of the land with which a game begins."""
+
+    def crews(self, inns):
+        """The homes whose people stand in the line of each farm. The master is not among them."""
+        boss, owner = inns.books["mBoss"], inns.books["mOwner"]
+        return {farm: {home for home in range(HOME0, HOME0 + guests.HOMES) if boss[home] == farm and owner[farm] != home}
+                for farm in PLAN["lines"]}
+
+    def held(self, inns):
+        """{home: guest} for the homes of Whiterun, after a look at what always has to be true."""
+        face, alone, town = inns.known["Face"], inns.known["Alone"], inns.books["mTown"]
+        for i, one in enumerate(face):
+            self.assertEqual(one >= 0, town[HOME0 + i] == 0, i)
+        for one, home in enumerate(alone):
+            if home >= 0:
+                self.assertIn(one, HANDS)
+                self.assertEqual(face[home], one)
+        return {HOME0 + i: one for i, one in enumerate(face) if one >= 0}
+
+    def move(self, inns, home, town=None, boss=None):
+        if town is not None:
+            inns.books["mTown"][home] = town
+            inns.books["mBoss"][home] = -1
+        if boss is not None:
+            inns.books["mBoss"][home] = boss
+        inns.game.call(inns.pockets, "Know")
+        inns.game.settle()
+
+    def small(self, many=5):
+        """The inns in a land whose farms with a line have so many hands each, before anybody has a face."""
+        inns = Evenings(news=None)
+        books = inns.books
+        free = [home for home in range(HOME0, HOME0 + guests.HOMES)
+                if books["mTown"][home] == 0 and home not in books["mOwner"]]
+        for home in free:
+            books["mBoss"][home] = -1
+        for i, farm in enumerate(PLAN["lines"]):
+            for home in free[many * i:many * (i + 1)]:
+                books["mBoss"][home] = farm
+        inns.news(0, 0)
+        inns.game.settle()
+        return inns
+
+    def test_every_hand_of_a_farm_with_a_line_has_a_face_alone(self):
+        inns = self.small()
+        held, crews = self.held(inns), self.crews(inns)
+        hands = [home for crew in crews.values() for home in crew]
+        self.assertGreater(len(hands), 5)
+        self.assertEqual(len({held[home] for home in hands}), len(hands))
+        self.assertEqual({len(inns.homes(held[home])) for home in hands}, {1})
+        many = [len(inns.homes(one)) for one in range(EACH) if inns.known["Alone"][one] < 0]
+        self.assertGreater(min(many), 0)  # Nobody is left without a home
+        self.assertLessEqual(max(many) - min(many), 1)
+
+    def test_a_face_keeps_its_homes_whatever_they_do(self):
+        inns = self.small()
+        before, crew = self.held(inns), sorted(self.crews(inns)[PLAN["lines"][0]])
+        self.move(inns, crew[0], boss=16)  # Works elsewhere now
+        self.assertEqual(self.held(inns), before)
+        self.move(inns, crew[1], town=4)
+        after = self.held(inns)
+        self.assertEqual({home: one for home, one in before.items() if home != crew[1]}, after)
+        self.move(inns, crew[1], town=0)  # Back again, but without a master there
+        after = self.held(inns)
+        self.assertEqual(inns.known["Alone"][after[crew[1]]], -1)
+        self.move(inns, crew[1], boss=PLAN["lines"][1])
+        self.assertEqual(len(inns.homes(self.held(inns)[crew[1]])), 1)
+
+    def test_when_there_are_more_hands_than_faces_two_who_work_together_share_one(self):
+        inns = self.small()
+        first, second = PLAN["lines"]
+        gone = sorted(self.crews(inns)[first])[0]
+        self.move(inns, gone, boss=-1)
+        idle = [home for home in self.held(inns) if inns.books["mBoss"][home] not in (first, second)
+                and home != gone and inns.books["mOwner"][second] != home and inns.books["mOwner"][first] != home]
+        for home in idle[:8]:
+            self.move(inns, home, boss=second)
+        held, crews = self.held(inns), self.crews(inns)
+        self.assertGreater(sum(map(len, crews.values())), len(HANDS))
+        self.assertGreater(len(inns.homes(held[gone])), 1)  # That face was needed
+        for farm, crew in crews.items():
+            for home in crew:
+                self.assertIn(held[home], HANDS)
+                self.assertTrue(set(inns.homes(held[home])) <= crew, farm)
+                self.assertLess(len(inns.homes(held[home])), 3)
+        self.move(inns, idle[0], boss=second)  # And nobody changes places on the next evening
+        self.assertEqual(self.held(inns), held)
+
+    def test_the_last_home_of_the_land_has_a_face_like_all_others(self):
+        inns = self.small()
+        last = HOME0 + guests.HOMES - 1
+        self.move(inns, last, town=0)
+        face = self.held(inns)[last]
+        self.assertEqual(inns.homes(face)[-1], last)
+        inns.at(19.3)
+        inns.evening({})
+        inns.books["mTonight"][last] = MUGS
+        inns.at(20.9)
+        self.assertEqual(inns.coin(face), MUGS)
+        inns.game.rob(inns.people[face])
+        inns.game.settle()
+        self.assertEqual(inns.note(face)["Stolen"], MUGS)
+        inns.game.call(inns.pockets, "Before")
+        inns.game.settle()
+        self.assertEqual(inns.note(face)["Stolen"], 0)
+
+    def test_the_payday_part_gets_the_hands_and_books_what_they_got(self):
+        inns = self.small()
+        farm, books = PLAN["lines"][0], inns.books
+        crew, day = sorted(self.crews(inns)[farm]), books["sDays"]
+        books["mPayon"][farm], books["mDue"][farm] = day + 1, WAGE
+        for home in crew:
+            books["mSeen"][home], books["mAway"][home], books["mEarly"][home] = day - 6, 0, 0
+        books["mCoin"][farm], books["mLaid"][farm] = 500, WAGE * (len(crew) - 1)
+        inns.game.call(inns.pockets, "Muster", farm)
+        inns.game.settle()
+        people, due = inns.known["Crew"], inns.known["Due"]
+        self.assertEqual([who for who in people if who], [inns.people[self.held(inns)[home]] for home in crew])
+        self.assertEqual(list(due[:len(crew)]), [WAGE] * len(crew))
+        coin = {home: books["mCoin"][home] for home in crew}
+        for home in crew:
+            inns.game.call(inns.pockets, "Handed", farm, inns.people[self.held(inns)[home]], WAGE)
+        inns.game.settle()
+        got = {home: books["mCoin"][home] - coin[home] for home in crew}
+        self.assertEqual(sorted(got.values()), [0] + [WAGE] * (len(crew) - 1))  # The last one: nothing is laid out for them
+        self.assertEqual((books["mCoin"][farm], books["mLaid"][farm]), (500 - WAGE * (len(crew) - 1), 0))
+
+
+@unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
+class PocketTests(unittest.TestCase):
+    """Real coin in the pockets of the guests of the Mare, and what becomes of it in the books."""
+
+    def setUp(self):
+        self.inns = Evenings()
+        self.game, self.till = self.inns.game, self.inns.game.find("REFR 001DE2")
+
+    def out(self, *purses, hour=21.0):
+        """An evening on which the first guests go out with so much coin, a little before this hour."""
+        self.inns.at(19.3)
+        self.inns.evening(dict(enumerate(purses)))
+        self.inns.at(hour)
+
+    def here(self):
+        return [i for i in range(EACH) if self.inns.people[i].cell.id == int(INNS[0]["room"], 16)]
+
+    def books(self, *faces):
+        """The coin of these guests' homes and of the innkeeper in the books."""
+        books = self.inns.books
+        return [sum(books["mCoin"][home] for home in self.inns.homes(face)) for face in faces] + [
+            books["mCoin"][books["mHost"][0]]]
+
+    def settle(self):
+        """What SIStreet does before the next evening. Returns the coin that went in, after a look at the rest."""
+        self.game.settle()
+        held, player = sum(self.inns.books["mCoin"]), self.inns.books["mCoin"][510]
+        self.game.call(self.inns.pockets, "Before")
+        self.game.settle()
+        self.assertEqual(self.inns.books["mCoin"][510], player)
+        return sum(self.inns.books["mCoin"]) - held
+
+    def test_a_mug_an_hour_goes_into_the_till_and_whoever_has_none_left_goes_home(self):
+        mug = int(self.inns.books["mAsk"][self.inns.books["mHost"][0]] // 10)
+        self.out(mug, 2 * mug, 3 * mug + 1, 9 * mug, hour=20.9)
+        self.assertEqual(self.game.find("SIMug").value, mug)
+        self.assertEqual((self.here(), self.till.items.get(self.game.gold, 0)), ([0, 1, 2, 3], 0))
+        seen = []
+        for hour in (21.9, 22.9, 23.9, 0.9):
+            self.inns.at(hour)
+            seen.append((self.here(), [self.inns.coin(i) for i in range(4)]))
+        self.assertEqual([who for who, _ in seen], [[1, 2, 3], [2, 3], [3], []])
+        self.assertEqual([coins[:3] for _, coins in seen], [[0, mug, 2 * mug + 1], [0, 0, mug + 1], [0, 0, 1], [0, 0, 0]])
+        pockets = [coins[3] for _, coins in seen]
+        self.assertEqual(pockets[-1], 0)
+        self.assertEqual(max(a - b for a, b in zip([9 * mug, *pockets], pockets)), -(-9 * mug // 4))
+        self.assertEqual(self.till.items[self.game.gold], 15 * mug + 1)
+        self.inns.at(2)
+        self.assertEqual((self.inns.home(), self.settle()), (2 * EACH, 0))
+
+    def test_after_hours_that_nobody_saw_only_those_are_there_who_still_have_coin(self):
+        mug = int(self.inns.books["mAsk"][self.inns.books["mHost"][0]] // 10)
+        self.inns.at(12)
+        self.game.wait(10.5)
+        self.inns.evening({0: mug, 1: 2 * mug, 2: 3 * mug, 3: 9 * mug})
+        self.game.play(0.2)
+        self.assertEqual(self.here(), [2, 3])
+
+    def test_coin_that_the_game_throws_away_when_it_first_loads_somebody_is_put_back(self):
+        self.out(MUGS, MUGS, MUGS, hour=20.8)
+        self.inns.enter(0)
+        self.game.play(0.05)
+        self.assertEqual([self.inns.coin(i) for i in range(4)], [MUGS] * 3 + [0])
+        self.assertTrue(all(self.inns.people[i].known for i in range(3)))
+        self.game.play(0.1)
+        self.assertEqual((self.here(), self.settle()), ([0, 1, 2], 0))
+
+    def test_without_that_everybody_would_get_up_when_the_player_comes_in(self):
+        """A planted fault: nobody puts the coin back."""
+        with idle("SIGuest", "Mend"):
+            self.setUp()
+        with self.assertRaises(AssertionError):
+            self.test_coin_that_the_game_throws_away_when_it_first_loads_somebody_is_put_back()
+
+    def test_a_stolen_purse_empties_a_seat_and_the_home_has_lost_it(self):
+        self.out(MUGS, MUGS, hour=20.8)
+        self.inns.enter(0)
+        self.game.play(0.05)
+        before, coin = self.books(0, 1), self.inns.books["mTries"][:]
+        self.assertEqual(self.game.rob(self.inns.people[0]), MUGS)
+        self.game.play(0.5)
+        self.assertNotIn(0, self.here())
+        self.assertIn(1, self.here())
+        self.assertEqual(self.settle(), -MUGS)  # It is the player's now, whose coin the books do not know
+        after = self.books(0, 1)
+        self.assertEqual([b - a for a, b in zip(before, after)], [0, 0, -MUGS])  # The innkeeper never sees it
+        self.assertGreater(sum(self.inns.books["mTries"]), sum(coin))
+        self.assertEqual((self.settle(), self.inns.note(0)["Stolen"]), (0, 0))  # Asked twice, booked once
+
+    def test_a_coin_slipped_into_a_pocket_fills_a_seat(self):
+        mug = int(self.inns.books["mAsk"][self.inns.books["mHost"][0]] // 10)
+        self.out(MUGS, hour=20.2)
+        who, home = self.inns.people[4], self.inns.homes(4)[0]
+        self.game.move(self.game.gold, 500, None, self.game.player)
+        self.game.move(self.game.gold, mug + 1, self.game.player, who)
+        before, purse = self.books(4), self.inns.books["mCoin"][home]
+        self.game.settle()
+        self.game.call(self.inns.usher, "News")  # In the closed room nobody could do this, so nobody looks
+        self.inns.at(20.95)
+        self.assertEqual(self.here(), [0, 4])
+        self.inns.at(21.9)  # One mug is drunk, the coin that is left buys none
+        self.assertEqual((self.here(), self.inns.coin(4)), ([0], 1))
+        self.assertEqual(self.settle(), mug + 1)
+        self.assertEqual([b - a for a, b in zip(before, self.books(4))], [1, mug])
+        self.assertEqual(self.inns.books["mCoin"][home], purse + 1)
+        self.inns.at(19.3)
+        self.inns.evening({0: MUGS})
+        self.game.play(0.02)
+        self.assertEqual((self.inns.coin(4), self.settle()), (0, 0))  # The rest is at home
+
+    def test_what_a_dead_guest_had_on_them_belongs_to_the_home_until_somebody_takes_it(self):
+        self.out(MUGS, MUGS, hour=20.8)
+        self.inns.enter(0)
+        self.game.play(0.05)
+        before = self.books(0, 1)
+        for i in (0, 1):
+            self.inns.people[i].Kill(self.game, self.game.player)
+        self.inns.at(19.3)
+        self.assertEqual(self.settle(), 0)
+        self.inns.evening({0: MUGS, 1: MUGS, 2: MUGS})
+        self.game.play(0.1)
+        self.assertEqual([self.inns.coin(i) for i in (0, 1, 2)], [MUGS] * 3)  # No second purse for a body
+        rest = self.books(0)
+        self.assertEqual(self.game.rob(self.inns.people[0]), MUGS)
+        self.assertEqual(self.settle(), -MUGS)
+        self.assertEqual([b - a for a, b in zip(rest, self.books(0))], [0, -MUGS])
+        self.game.leave()
+        self.game.wait(8 * 24)
+        self.game.play(2)
+        self.assertEqual([self.inns.people[i].dead for i in (0, 1)], [False, False])
+        self.assertEqual([self.inns.coin(i) for i in (0, 1)], [0, 0])
+        self.assertEqual((self.settle(), len(before)), (0, 3))
+
+    def test_pay_in_the_pocket_can_be_stolen_and_goes_home_with_the_evening(self):
+        payer, hand = self.inns.people[18], self.inns.people[0]
+        home = self.inns.homes(0)[0]
+        self.inns.at(18)
+        self.game.move(self.game.gold, 2 * WAGE, None, payer)
+        self.game.move(self.game.gold, WAGE, payer, hand)
+        self.inns.books["mCoin"][home] += WAGE  # As Handed does
+        purse = self.inns.books["mCoin"][home]
+        self.assertEqual(self.inns.note(0)["Pay"], 0 if self.game.threads else WAGE)
+        self.game.settle()
+        self.game.rob(hand, count=5)
+        self.game.settle()
+        self.assertEqual((self.settle(), self.inns.books["mCoin"][home]), (-5, purse - 5))
+        self.inns.at(19.3)
+        self.inns.evening({})
+        self.game.play(0.02)
+        self.assertEqual((self.inns.coin(0), self.settle()), (0, 0))
+
+    def test_what_the_books_cannot_give_today_they_give_later(self):
+        self.out(MUGS)
+        home, host = self.inns.homes(0), self.inns.books["mHost"][0]
+        books = self.inns.books
+        coin = {one: books["mCoin"][one] for one in home}
+        for one in (*home, host):
+            books["mCoin"][one] = 0
+        self.game.rob(self.inns.people[0])
+        self.game.settle()
+        self.assertEqual((self.settle(), self.inns.note(0)["Stolen"]), (0, MUGS))
+        for one in home:
+            books["mCoin"][one] = coin[one] + MUGS
+        self.assertEqual((self.settle(), self.inns.note(0)["Stolen"]), (-MUGS, 0))
+
+    def test_a_gold_rain_in_midweek_fills_the_room(self):
+        """Sixty coins for every home of Whiterun just before a thin evening. The real land, with the calendar's days."""
+        inns = Evenings(world(living()).game, news=None)
+        seen = []
+        for day in range(9):
+            inns.at(21)
+            seen.append(inns.inside()[0])
+        thin = min(range(3, 9), key=lambda day: seen[day]) - 1
+        inns = Evenings(world(living()).game, news=None)
+        for day in range(thin):
+            inns.at(21)
+        inns.at(18)
+        for home in range(HOME0, HOME0 + guests.HOMES):
+            if inns.books["mTown"][home] == 0:
+                inns.books["mCoin"][home] += 60
+        inns.at(21)
+        rain = [inns.inside()[0]]
+        inns.at(21)
+        rain.append(inns.inside()[0])
+        self.assertLess(seen[thin], 9, seen)
+        self.assertGreater(max(rain), 13, (seen, rain))
 
 
 @unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
@@ -822,13 +1240,18 @@ class SessionTests(unittest.TestCase):
                     "Mare, 17 in the land: all of them are there when the player comes in",
                     "Mare, 4 in the land: the first 4 want to be there",
                     "Mare, 4 in the land: all of them are there when the player comes in",
-                    "Mare: the more come, the more sit"}),
+                    "Mare: the more come, the more sit", "Whoever has lost their purse gets up",
+                    "Whoever had coin for one mug only gets up"}),
                 ("half of the Bee's guests have no home in the evening", whole_mod.altered(
                     "SIToTheHouseBee", b"PSDT", ends_at_noon), {  # On the first evening nobody was there before
                     "Bee, 17 in the land: all of them are there when the player comes in",
                     "Bee, 4 in the land: all of them are there when the player comes in"})):
             with self.subTest(title):
                 self.assertEqual(set(play(change)[0]), complaints)
+        with idle("SIGuest", "OnItemRemoved"), self.subTest("nobody hears what is taken out of a pocket"):
+            self.assertEqual(set(play()[0]), {
+                "What the player took is gone from the books, what they gave is there, and both only once",
+                "A dead guest still has their coin, and the pocket knows who took it"})
 
     def test_every_claim_about_an_inn_can_fail(self):
         _, log, _ = play()
@@ -845,9 +1268,18 @@ class SessionTests(unittest.TestCase):
                 ("guests,home,37", "guests,home,36", "All but the dead one"),
                 ("guests,first,1,0,", "guests,first,1,3,", "Whoever waits at the Mare"),
                 ("guests,first,1,0,", "guests,first,1,0,-345.0,-430.0,64.0,", "Whoever waits at the Mare"),
-                ("guests,first,1,0,", "guests,first,0,0,", "And everybody comes in"),
+                ("guests,meant,", f"guests,meant,{'1' * 20}\nguests,meant,", "And everybody comes in"),
                 ("guests,life,a day later,1,1", "guests,life,a day later,1,0", "The dead one lies there"),
-                ("guests,done,20", "guests,done,19", "The session reached its end")):
+                ("guests,coin,34,1140,1140", "guests,coin,34,1140,0", "Mare: every pocket holds"),
+                ("guests,seats,", "guests,seats,99,99\nguests,seats,", "The land has given coin"),
+                ("guests,taken,60,", "guests,taken,60,9", "Whoever has lost their purse"),
+                ("guests,given,45,", "guests,given,45,9", "Whoever is given coin"),
+                ("guests,mug,", "guests,mug,3,168,126,41,2.0,0,9\nguests,mug,", "When the hour is full"),
+                ("guests,mug,", "guests,mug,3,168,126,42,2.0,1,9\nguests,mug,", "Whoever had coin for one mug"),
+                ("guests,books,", "guests,books,9,9,114,0,0,0\nguests,books,", "What the player took is gone"),
+                ("guests,body,60,60,60", "guests,body,60,60,0", "A dead guest still has"),
+                ("guests,settled,0,", "guests,settled,60,", "And on the next evening the land"),
+                ("guests,done,21", "guests,done,20", "The session reached its end")):
             with self.subTest(complaint):
                 claims = session_guests.met(whole_mod.other_words(log, old, new))
                 failed = [claim for claim, held, _ in claims if held is False]
@@ -856,10 +1288,40 @@ class SessionTests(unittest.TestCase):
 
 @unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
 class OldSaveTests(unittest.TestCase):
+    def test_whoever_sits_at_the_mare_during_the_update_stays_that_evening(self):
+        """Up to town-4b a number of the land sent them there. The books of that evening say nothing of coin."""
+        name = next((name for name in ("town-4b", "town-4") if package(name)), None)
+        if not name:
+            self.skipTest("nobody has kept the package of the last release")
+        old = takeover.world_of(*takeover.release(package(name), heavy=False),
+                                skyrim=creation_kit() / "Data" / "Skyrim.esm", clamp=True)
+        old.game.settle()
+        inns, before = Evenings(old.game, news=None), 0
+        for _ in range(8):
+            inns.at(21)
+            before = inns.inside()[0]
+            if before > 9:
+                break
+        self.assertGreater(before, 9)
+        inns = Evenings(takeover.take_over(old, old.game.save(), world(living())).load(), news=None)
+        inns.game.play(0.4)
+        self.assertEqual(inns.inside()[0], before)
+        inns.enter(0)
+        inns.game.play(0.4)
+        self.assertEqual((inns.inside()[0], inns.coin(0) > 0), (before, True))
+        inns.game.leave()
+        for _ in range(3):  # From the next evening on their purses count
+            inns.at(19.6)
+            tonight = sum(inns.books["mTonight"][home] for home in range(HOME0, HOME0 + guests.HOMES)
+                          if inns.books["mTown"][home] == 0)
+            self.assertEqual(sum(inns.coin(i) for i in range(EACH)), tonight)
+            inns.at(3)
+            self.assertEqual(inns.home(), 2 * EACH)
+
     def test_every_earlier_release_gets_its_guests(self):
         """And none of the people whom the save knows is lost for it."""
         played = 0
-        for release in ("town-1", "town-2", "town-3"):
+        for release in ("town-1", "town-2", "town-3", "town-4", "town-4b"):
             if not package(release):
                 continue
             with self.subTest(release=release):
@@ -872,7 +1334,7 @@ class OldSaveTests(unittest.TestCase):
                 inns = Evenings(game)
                 inns.at(19.3)
                 inns.news(17, 34)
-                inns.at(21.5)
+                inns.at(21)  # Here nobody has called Renew(), so the price of a mug is any number
                 self.assertEqual(inns.inside(), (11, EACH))
                 inns.at(3)
                 self.assertEqual(inns.home(), 2 * EACH)

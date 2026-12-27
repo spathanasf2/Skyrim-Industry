@@ -1,12 +1,13 @@
-"""The land joins a save of the first release and lives there for two weeks.
+"""The land joins a save of the first release and lives there for more than two weeks.
 
-    python -B -m integration.live land       about six minutes
+    python -B -m integration.live land       about eight minutes
     python -B -m integration.rehearse land   the same with a save that the simulated game makes
 
 SILandTest begins in a new game and lets it save. swap() of session_takeover.py puts the kept save of the first release
 in that place, the player dies, and Skyrim loads the old game with the new files. The land joins it on the last Sundas
 before that day, with a luck of its own. Then come a quiet evening, one with an open barter window, one with a talk, a week
-at once behind an open window, and a save, a death and a load in the middle of a day.
+at once behind an open window, and a save, a death and a load in the middle of a day. At last somebody in the street does
+not answer when the evening asks what has happened there: SILandPart, in the place of the gold on the ground.
 
 After each step the script writes a checksum of six rows of the land. fabric/model.py lives the same days with the same
 luck, so a single coin in another pocket would be noticed. Everybody may wait only as long as without the land: the smith
@@ -34,7 +35,9 @@ from records import headers
 
 
 PLUGIN, WARE = "SILandTest.esp", "Iron Ingot"
-STEPS = "joined", "today", "evening", "window", "talk", "absence", "life", "last"
+STEPS = "joined", "today", "evening", "window", "talk", "absence", "life", "slow", "last"
+DROPS = 3000, 200  # Coins that our part has dropped. The first ones reach the books after the evening called slow
+VISITOR, MARKET = 510, 0  # The player in the books, and the market of Whiterun
 ROWS = "coin", "boss", "town", "talk", "stock", "sign"  # Of the land, in the order of the script
 WINDOWS = "quiet", "reckoning", "absence"
 TALKS = "quiet", "before", "soon", "reckoning", "alone", "away", "absence"  # The land is asleep in alone and away
@@ -53,8 +56,10 @@ def files(scripts):
         bounds((-1, -1, 0), (1, 1, 1)), (b"FULL", text(robot.ERRAND)), model(r"Clutter\Coin01.nif"),
         (b"KSIZ", numbers("I", 1)), (b"KWDA", numbers("I", form(session_days.FOR_ALL))),
         (b"DATA", numbers("If", 0, 0))])
+    part = shop.quest("SILandTestPart", Script("SILandPart", dict(Books=form("SIFabricBooks"))))
     shop.quest("SILandTestQuest", Script("SILandTest", dict(
-        Books=form("SIFabricBooks"), Clock=form("SIFabricClock"), Branch=form("SIBranchQuest"),
+        Books=form("SIFabricBooks"), Clock=form("SIFabricClock"), Crier=form("SIStreetQuest"), Part=part,
+        Branch=form("SIBranchQuest"),
         Shops=form("SIShopsQuest"), Smith=form(session_days.ULFBERTH), Shelf=form(session_days.HIS_CHEST), Errand=errand,
         Ingot=form(session_takeover.IRON), **{key: form(CLOCK[key]) for key in ("GameHour", "TimeScale")})))
     stock = headers(installed_game() / "Data" / MASTER, foreign(shop.plugin.records.values()))
@@ -138,6 +143,12 @@ def checksum(row):
     return total
 
 
+def dropped(world, coins):
+    """The deed of our part by the rules."""
+    world.coin[VISITOR] += coins
+    world.coin[VISITOR] -= coins - world.drop(MARKET, coins)
+
+
 def part(world, phase, turn):
     """How many parts of the day after this one are over when the land first stands there."""
     world, done = world.copy(), 0
@@ -162,7 +173,7 @@ def met(log):
     yield ("A new game was loaded, and then the older one", len(begun) == 2 and begun[0][0] < 3 <= begun[1][0]
            and "not_replaced" not in found, "; ".join(f"day {row[0]:.1f}" for row in begun))
     joined, luck, today, version = map(int, line("land") or [-1] * 4)
-    yield ("The land has joined on the last Sundas of the calendar", 0 <= joined == today - today % 7 and version == 1,
+    yield ("The land has joined on the last Sundas of the calendar", 0 <= joined == today - today % 7 and version == 2,
            f"day {joined} of {today}, luck {luck}")
 
     world, days = fabric.moved(fabric.start(), max(joined, 0), luck), {}
@@ -172,6 +183,8 @@ def met(log):
             yield f"{name}: the books were read", False, ""
             continue
         day, phase, took, picture, longest, right, all_, now, *sums = row
+        for coins in DROPS if name == "last" else ():
+            dropped(world, coins)
         while world.days < min(day, max(joined, 0) + 60):
             world.day()
         days[name] = world.copy()
@@ -188,6 +201,25 @@ def met(log):
     half, loaded = line("half") or [0, 4], line("loaded") or [0, 0, 4]
     yield ("It was saved in the middle of a day and went on from there",  # Eight seconds later it may be over
            half[1] < 4 and loaded[:2] == [1, half[0]], f"day {half[0]:g}, phase {half[1]:g}, then {loaded[2]:g}")
+
+    street = [list(map(int, row[1:])) for row in found.get("street", [])]
+    evenings, late, moved = zip(*street) if street else ((), (), ())
+    yield ("The street was asked before the evenings of each step, and until the end everybody has answered in time",
+           len(street) == len(STEPS) and all(a < b for a, b in zip(evenings, evenings[1:])) and not any(late[:-2]),
+           f"asked {', '.join(map(str, evenings))} times, late {late[-3:]}")
+    asks = {name: line("asks", name) for name in STEPS[-2:]}
+    if all(asks.values()) and street:
+        times, _, waits = asks["slow"]
+        yield ("Somebody does not answer. The evening goes on without them after two seconds at most",
+               times == 1 and 1 < waits <= 2.2 and late[-2] == 1, f"it began {waits:.2f} s after the question")
+        silent, spoke = (list(map(int, *found.get(key, [[-1, -1]]))) for key in ("silent", "late"))
+        yield ("What they had to say went into the books later, all of it and once", silent == [0, DROPS[0]]
+               and spoke == [1, 0] and moved[-1] - moved[-3] == sum(DROPS), f"{moved[-1] - moved[-3]} coins")
+        times, _, waits = asks["last"]
+        yield ("With the next evening they were asked again and answered in time", times == 1 and waits < 1.5
+               and late[-1] == 1, f"it began {waits:.2f} s after the question")
+    else:
+        yield "The part of the test was asked", False, f"{asks}"
 
     towns = [list(map(float, row[1:])) for row in found.get("town", [])]
     # A day of the land ends at seven in the evening, one of the bank at midnight. The first step is in the afternoon
@@ -257,6 +289,6 @@ def judge(log):
     return journal.report(met(log))
 
 
-TEST = live.Test(files, ("SILandTest", "SIAlone", *SCRIPTS), (NAME, PLUGIN), "SILandTest", "land,done", judge, 780,
-                 during=session_takeover.during, prepare=prepare,
+TEST = live.Test(files, tuple(dict.fromkeys(("SILandTest", "SILandPart", "SIAlone", *land.SCRIPTS, *SCRIPTS))),
+                 (NAME, PLUGIN), "SILandTest", "land,done", judge, 900, during=session_takeover.during, prepare=prepare,
                  simulated=dict(clamp=True, frame=Fraction(1, 60), classes=instead(simulated)))

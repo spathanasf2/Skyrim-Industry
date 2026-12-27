@@ -5,18 +5,20 @@ dearth, and in its ground and its people, or one town would be dear for years wh
    python -B start_values.py [write] [file]         the land for the plugin, {property of SIFabric: number or row}. integration/land.py asks for it
    python -B start_values.py usual [lands]          what the two towns show in the long run, for USUAL and USUAL_HOMES in integration/land.py
    python -B start_values.py search [first] [lands] which lands have an ordinary first day. After a change of the rules another one may have to be chosen
+   python -B start_values.py weeks [seed luck]      its first eight weeks with six lucks: does a gold rain fill the inns, and have the farms of Whiterun hands to pay
    python -B start_values.py year [lives] [day] [seed luck]   what the first year of many lives of a start land shows, in percent of the usual.
                                                     day is the one on which it joins the calendar, as in a game that has gone on
 
-It is seven years old, because 7 x 365 days are whole weeks. With another number the paydays would fall on another day of the week as soon as the
-years before count as days below nought, and the first week would have two or none.
+It is seven years old, because 7 x 365 days are whole weeks. With another number every payday would fall on another day of the week as soon as the
+years before count as days below nought.
 
-HOW THIS ONE WAS FOUND. 283 lands were asked for the middle of each price in four last years and the years after them. They differ for good: of
-ten lands one has its bread in Whiterun at 50 in the long run and one at 104. The 46 whose six prices all lay nearest to the usual got 3,786 last
-years with other dice, and about one in 100 of them ended on a day without complaints(). 63 start lands had 20 first years each and the best seven
-60 more. In land 12 with the luck 213 the six middles lie between 92 and 115 percent of the usual in 80 lives, and between 77 and 123 if it joins
-in another season. The one before it, 149 with the luck 9, had a fine first day, but in the middle of its first year bread in Riften stood at 148
-and ale at 138.
+HOW THIS ONE WAS FOUND. Nobody writes the paydays down since step 2, and strongrooms live from what they earn, so everything was measured anew. 140 lands gave
+bread 75, ale 98 and iron 225 percent of the stock game's prices, 44 homes in Whiterun and 64 in Riften. Of the last days of about 125 lands with twelve last
+years each 40 were without complaints(). Then each had 8 first years and its first eight weeks with six lucks (`weeks`): in some of them the inns brew so little at
+first that their taps are dry after payday, and then no gold in the world brings a guest there. In land 102 with the luck 3 a gold rain fills the inn of
+Whiterun on 96 and that of Riften on 98 of 100 evenings. In 60 first years the six middles lie between 78 and 114 percent of the usual, and between 72 and 133 if
+it joins in another season. The hands of Whiterun's farms are paid on the sixth day, only Pelagia's on the second and then with the others, those of Riften on the
+fifth.
 """
 import json
 import os
@@ -30,9 +32,9 @@ import model
 sys.path.append(str(build_script.HERE.parent))
 from integration.land import ALE, BREAD, HOMES, INN, IRON, TOWNS, USUAL, USUAL_HOMES  # noqa: E402
 
-SEED, LUCK, YEARS = 12, 213, 7  # The dice of all years but the last, those of the last one, and how many
+SEED, LUCK, YEARS = 102, 3, 7  # The dice of all years but the last, those of the last one, and how many
 LAST_YEARS = 12
-STAMPS = "seen away shame coat armed neat when until shut owing patrol".split()  # Rows of days. eta is one as well, but there 0 is no day
+STAMPS = "seen away shame coat armed neat when until shut owing patrol payon".split()  # Rows of days. eta is one as well, but there 0 is no day
 WORKERS = min(5, os.cpu_count() or 1)
 
 
@@ -167,6 +169,37 @@ def year(lives, day=0, *land):
         print(line, flush=True)
 
 
+def rain(world, town, coins=60):
+    """How many homes sit at the inn of a town, tonight or tomorrow, whichever is more, if everybody there finds so many coins today."""
+    world = world.copy()
+    for home in range(model.P0, model.LAST):
+        if world.town[home] == town:
+            world.coin[model.STRANGER] += coins
+            world.gift(home, coins)
+    seen = []
+    for _ in range(2):
+        world.day()
+        seen.append(sign(world, town, INN))
+    return max(seen)
+
+
+def weeks(seed=SEED, luck=LUCK, lucks=6, days=56):
+    """{town: percent of evenings, one in three, on which such a rain brings half as many guests as the fullest evening of the week before}, and {farm of
+    Whiterun: how many hands stood in line on each payday, without the master}."""
+    first, filled, lines = start(seed, luck), {town: [] for town in TOWNS}, {f: [] for f in range(model.GROUND0, model.GROUND0 + 3)}
+    for own in range(1, lucks + 1):
+        world = moved(first, 0, own)
+        for day in range(days):
+            for f, row in lines.items():
+                if world.payon[f] == world.days + 1:
+                    row.append(sum(world.boss[i] == f and world.owner[f] != i for i in range(model.P0, model.LAST)))
+            if day > 5 and day % 3 == 0:
+                for town, t in TOWNS.items():
+                    filled[town].append(2 * rain(world, t) >= max(world.inn[7 * t:7 * t + 7]))
+            world.day()
+    return {town: 100 * sum(row) // len(row) for town, row in filled.items()}, lines
+
+
 def usual(lands):
     """The middle of bread, ale and iron over both towns, and of the homes in each of them."""
     with Pool(WORKERS) as pool:
@@ -192,6 +225,8 @@ def main():
         print(*usual(int(more[0]) if more else 60))
     elif what == "search":
         search(*map(int, more or (1, 60)))
+    elif what == "weeks":
+        print(*weeks(*map(int, more)))
     elif what == "year":
         year(*map(int, more or (20,)))
     else:

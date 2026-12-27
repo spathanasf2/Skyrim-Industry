@@ -1,11 +1,12 @@
 Scriptname SIFabricClock extends Quest
 {Works off the days of SIFabric in small parts and then shows the street its numbers. Nobody else turns the days. It wakes
-by itself every evening and after a load, and never lets two callers turn them at once. Everything else in the mod looks
-only at the globals. The day of the books is always the day of the calendar.}
+by itself every evening and after a load, and never lets two callers turn them at once. Before an evening it asks the
+street what has happened there. Everything else in the mod looks at the globals and rows of the evening before. The day of
+the books is always the day of the calendar.}
 
 SIFabric Property Books Auto
 SIStreet Property Crier Auto
-{Tells the other parts of the mod that there are new numbers.}
+{Asks the other parts of the mod before an evening, and tells them that there are new numbers after it.}
 GlobalVariable[] Property Street Auto
 {One for each number that the street sees. A save keeps this row for ever, so more towns need a row of their own.}
 Int[] Property Shown Auto
@@ -17,9 +18,14 @@ Int[] Property Ways Auto
 
 Int Property Longest = 91 AutoReadOnly
 {Days. If more are missing, whole weeks of them never happen, or the game would reckon for the better part of an hour.}
-Int Property Newest = 1 AutoReadOnly
+Int Property Purse Auto
+{All coin of the land with which a new game begins. Says whether the books come from an older plugin. A save keeps it, so a
+later release that has to know the same needs another name for it.}
+Int Property Newest = 2 AutoReadOnly
 Int Property Version = 0 Auto Hidden
 {The shape of the rows in this save. Raised with every step of Migrate().}
+Int Property Renewed = 0 Auto Hidden
+{How often old rows were brought up to date, for tests. Never more than once.}
 Bool Property Known = False Auto Hidden
 {The land has joined this game.}
 Int Property Joined = -1 Auto Hidden
@@ -31,6 +37,7 @@ Int Property Got Auto Hidden
 Bool running = False
 Int holder = 0 ; The caller who turns the days now. A later one takes their place if they are dead
 Int beat = 0 ; Grows while they live
+Bool renewing = False ; Somebody has sent the books to bring their rows up to date
 
 Event OnInit()
     Wake()
@@ -64,10 +71,11 @@ Float Function Next()
 EndFunction
 
 ; Days that are missing in the books, with the one that has begun and is not over. The books themselves know both, so
-; nothing is lost if whoever turns them stops in the middle.
+; nothing is lost if whoever turns them stops in the middle. A day has the phases 0 to 3, then 5, its evening, and 4 when it
+; is over.
 Int Function Behind()
     Int n = Today() - Books.sDays
-    If Books.sPhase < 4
+    If Books.sPhase != 4
         n += 1
     EndIf
     Return n
@@ -78,39 +86,49 @@ EndFunction
 ; twice, with a second payday.
 Bool Function Due()
     Int n = Behind()
-    Return Books.sPhase < 4 || n > 0 || n < -1
+    Return Books.sPhase != 4 || n > 0 || n < -1
 EndFunction
 
 ; Only one at a time. Whoever comes second goes away, because the first one looks at the calendar again before they stop.
 ; If the first one does not move for five seconds, they are dead or stand still in a menu, and the new one goes on where
-; they stopped. These are five looks, not one, or somebody who opens the menu of the game would make everybody look dead.
+; they stopped. These are fifty looks, not one, or somebody who opens the menu of the game would make everybody look dead.
 ; After an update nobody waits: a save can hold somebody in the middle of a day with the old instructions, who would go on
-; before Migrate() has seen the rows.
+; before Migrate() has seen the rows. Only the move of a land to its first day is never left half done, by nobody.
 Function CatchUp()
-    If running && Version == Newest
-        Int seen = beat
-        Int looks = 5
-        While looks > 0
-            Utility.WaitMenuMode(1.0)
-            If !running || beat != seen
-                Return
-            EndIf
-            looks -= 1
-        EndWhile
-    EndIf
+    Int seen = beat
+    Int looks = 50
+    While running && looks > 0 && (Version == Newest || !Known)
+        Utility.WaitMenuMode(0.1)
+        looks -= 1
+        If Version == Newest && (!running || beat != seen)
+            Return
+        ElseIf beat != seen
+            seen = beat
+            looks = 50
+        EndIf
+    EndWhile
     running = True
     holder += 1
     Int me = holder
     Migrate()
-    If !Known
+    If !Known && holder == me
         Join()
     EndIf
+    Bool asked = False
     While holder == me && Due()
-        If Books.sPhase == 4
+        If !asked && Books.sPhase == 4 && Behind() > 0 && Crier
+            ; What has happened in the street belongs into the first evening that is missing, and before any date is moved. In
+            ; the others nobody was there. It takes two seconds at most, less than a second caller waits
+            asked = True
+            beat += 1
+            Crier.Before()
+            beat += 1
+        EndIf
+        If Books.sPhase == 4 && holder == me
             Skip()
         EndIf
         Bool near = Behind() < 2
-        If Books.sPhase == 4 && Behind() > 0
+        If Books.sPhase == 4 && Behind() > 0 && holder == me ; In a menu somebody else may have taken over meanwhile
             Books.Begin()
         EndIf
         While holder == me && Books.Part() > 0
@@ -176,6 +194,7 @@ Function Move(Int days)
     Later(Books.mShut, days, False)
     Later(Books.mOwing, days, False)
     Later(Books.mPatrol, days, False)
+    Later(Books.mPayon, days, False)
     Later(Books.mEta, days, True)
     Books.sDays = Books.sDays + days
 EndFunction
@@ -235,9 +254,36 @@ EndFunction
 ; What a newer version of this script has to change in an old save, one step after the other. Rows never change their
 ; length: later people and places have empty numbers from the first day on. A step that changes rows belongs into a
 ; function of SIFabric, which then waits until nobody else is in there.
+; Two callers can be here at once, because the books take half a second for it. The later one waits for the earlier one.
 Function Migrate()
+    Int looks = 100
+    While renewing && looks > 0 ; Ten seconds without an end: that caller will not come back
+        Utility.WaitMenuMode(0.1)
+        looks -= 1
+    EndWhile
     If Version >= Newest
         Return
     EndIf
+    renewing = True ; Before the first question to the books, which opens this script to others
+    ; 2: paydays that masters choose, evenings from the purse, beds with a price. The save has the old rows and gets the new
+    ; ones as the plugin has them, for a land that is not this one. A save from the first moment of its land has no version
+    ; yet, but the coin of an older land
+    If Version == 1 || Purse > 0 && Old()
+        Renewed += 1
+        Books.Renew()
+    EndIf
     Version = Newest
+    renewing = False
+EndFunction
+
+; Not the land that this plugin begins with, though nobody has lived in it yet.
+Bool Function Old()
+    Int[] coin = Books.mCoin
+    Int n = 0
+    Int i = coin.Length
+    While i > 0
+        i -= 1
+        n += coin[i]
+    EndWhile
+    Return n != Purse
 EndFunction

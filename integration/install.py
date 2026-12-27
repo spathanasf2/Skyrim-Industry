@@ -3,16 +3,19 @@
     python -m integration.install             build the mod, add its files and switch it on
     python -m integration.install --package build/branch/SkyrimIndustry.zip    use a package that is there
     python -m integration.install --rare      with enchanted gear made rare (docs/RARE.md). --no-rare takes that out
+    python -m integration.install --heavy     with coin that weighs (docs/BRANCH.md). --no-heavy takes that out
     python -m integration.install --remove    take all of that out again
     python -m integration.install --status    say what is installed
 
 Only the plugin, its start list, the pictures on its signs and the compiled scripts go into the Data
-folder. The optional weight of coin stays out. Rare gear comes only if asked for, and then stays through
-updates. A record with the checksum of every added file lies in .local/installed.json. A file of the
+folder. Rare gear and the weight of coin are plugins of their own. They come only if asked for, and then stay
+through updates. A record with the checksum of every added file lies in .local/installed.json. A file of the
 same name but with other bytes, which the record does not know, belongs to somebody else, and then the
 command stops before it changes anything. A plugin that is on already keeps its place in the list. Saves
 are never touched, and a version that would take something out of the saves of the installed one is
 refused.
+With --heavy every coin weighs 0.01 from the next load of any save on. Nobody's gold is moved. Whoever carries
+more than three times their limit has to drop some of it before they can walk away.
 A test session takes the mod out for as long as it lasts and puts it back.
 """
 
@@ -174,9 +177,12 @@ def main():
     what.add_argument("--status", action="store_true", help="only say what is installed")
     parser.add_argument("--rare", action=argparse.BooleanOptionalAction,
                         help="install with or without rare enchanted gear (default: as it is now)")
+    parser.add_argument("--heavy", action=argparse.BooleanOptionalAction,
+                        help="install with or without the weight of coin (default: as it is now)")
     args = parser.parse_args()
-    if args.rare is not None and (args.remove or args.status):
-        parser.error("--rare and --no-rare belong to an installation. --remove takes everything out")
+    for name, option in ("rare", args.rare), ("heavy", args.heavy):
+        if option is not None and (args.remove or args.status):
+            parser.error(f"--{name} and --no-{name} belong to an installation. --remove takes everything out")
     try:
         places = session.installed()
         if args.remove:
@@ -192,6 +198,8 @@ def main():
             files, known = contents(package), session.record(places) or {"files": {}}
             if args.rare or args.rare is None and rare.NAME in known["files"]:
                 files |= rare.build(places.game / "Data")
+            if args.heavy or args.heavy is None and branch_plugin.HEAVY_COIN in known["files"]:
+                files |= branch_plugin.heavy_coin(branch_plugin.gold_coin(places.game / "Data"))
             check_saves(files, places)
             install(files, places)
         print("\n".join(status(places)))

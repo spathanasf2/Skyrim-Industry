@@ -37,7 +37,6 @@ FOLK = wide(n * BIG for n in (33, 34, 36, 42, 45, 15, 10, 9, 8, 8))
 BEDS = wide(n * BIG for n in (50, 52, 54, 60, 66, 24, 18, 16, 16, 14))
 WILD = wide((n * BIG for n in (3, 3, 4, 3, 4, 2, 1, 2, 3, 2)), 1)  # How many homes can live from what grows wild. Chosen
 LORD = wide((0, 0, 1, 0, 1, 1, 1, 0, 0, 0))  # Read: 0 the Empire, 1 the Stormcloaks, on the first day of the game
-PAYS = wide((5, 4, 3, 2, 1, 0, 0, 6, 6, 0))  # The day of the week on which all places of a town pay. Chosen so that the days are even
 # Days on foot with a load, after the measured ways: half an hour of the land is three hours of the road. The last column is the way out of
 # the land: by ship from Solitude, Windhelm and Dawnstar, over the passes from Riften, Markarth and Falkreath
 _WAYS = ((0, 2, 2, 2, 2, 2, 2, 1, 2, 1), (2, 0, 3, 2, 4, 1, 2, 1, 2, 3), (2, 3, 0, 3, 2, 2, 1, 2, 3, 2), (2, 2, 3, 0, 4, 2, 4, 2, 2, 2), (2, 4, 2, 4, 0, 3, 2, 3, 2, 2),
@@ -71,6 +70,7 @@ for _t, _town in enumerate(GROUND):
                 BESIDE[_f], PLOT[_t * 3 + _k] = PLOT[_t * 3 + _k], _f
 PLOT, BESIDE = tuple(PLOT), tuple(BESIDE)
 SOILS = (120, 100, 100), (95, 105, 95), (100, 90, 110), (75, 85, 130), (120, 110, 95), (90, 105, 120), (90, 90, 100), (90, 100, 100), (90, 130, 90), (80, 120, 100)  # How rich farm, forest and vein are in the middle of a hold. Chosen
+SLEEPS = wide((3, 5, 5, 5, 4, 3, 3, 3, 3, 3), 3)  # Beds that the inn of a town lets. Chosen
 ROOM = 5, 4, 5  # Hands that can work well on one farm, in one forest, in one mine
 WEAR = 60, 130, 90  # What a day's work takes from it, in parts of a million. A mine lasts four hands about eight years
 HEAL = 14, 12, 0  # And how it comes back in a week, in parts of a thousand of what is missing
@@ -93,10 +93,11 @@ FOREIGN, HARBOUR = 3, 8  # The mark of a merchant from another land, and how man
 WANT = ALE, ALE, CLOTH, WOOD, TOOL, FINE, ARMS, FINE, CLOTH, FINE  # The fuller the purse, the more of this row is open
 WANTS = len(WANT)
 LEAST = 7, 1, 4, 8, 1, 1, 1, 1, 1, 1  # How many pieces somebody wants at least
-MOST = 0, 200, 100, 0, 6, 3, 8, 6, 0, 0  # And at most in a week, for pleasure
+MOST = 0, 21, 100, 0, 6, 3, 8, 6, 0, 0  # And at most in a week, for pleasure
 NEAT = 0, 0, 6, 0, 60, 0, 0, 0, 0, 0  # Days that a piece keeps a house in good order
 MAKES = FOOD, WOOD, ORE, TOOL, ALE, CLOTH, GUARD, KEEPING, FOOD, FOOD, FOOD
 MAKER = FARM, INN, MILL, MINE, SMITHY, SMITHY, TAILOR, SMITHY, WATCH, KEEP  # Which trade makes a good
+PURSE, PIECES = 500, 40  # Coins in a purse, of 3 cm each, as the owner has decided, and how many purses or sacks lie in one place at most
 POW = 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024
 MEAL = 1  # Pieces of food a day
 SIGNS = 20  # Numbers that each town shows to the street
@@ -104,4 +105,4 @@ SIGNS = 20  # Numbers that each town shows to the street
 CENSUS = ((69, 12, 3, 8, 0, 5, 3, 0), (45, 20, 14, 8, 0, 9, 2, 2), (57, 12, 4, 3, 8, 5, 9, 2), (28, 7, 38, 5, 16, 3, 1, 2), (50, 11, 1, 0, 9, 5, 15, 9),
           (72, 8, 4, 4, 4, 3, 3, 2), (58, 7, 9, 3, 6, 9, 6, 2), (66, 8, 12, 5, 0, 6, 3, 0), (70, 12, 4, 3, 5, 5, 1, 0), (69, 12, 7, 4, 0, 8, 0, 0))
 PRAY = (60, 40), (10, 90), (10, 80), (5, 95), (0, 20), (0, 80), (0, 20), (0, 20)
-BAD = 0, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0  # Which memories make somebody look for comfort
+BAD = 0, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0  # Which memories make somebody look for comfort

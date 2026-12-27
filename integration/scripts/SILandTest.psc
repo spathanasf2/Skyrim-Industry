@@ -1,5 +1,5 @@
 Scriptname SILandTest extends Quest
-{The land joins an older game and lives there for two weeks. Not part of the mod.
+{The land joins an older game and lives there for more than two weeks. Not part of the mod.
 
 It begins twice: in a new game, whose save is replaced before the player dies, and then in the old one. After each step
 it writes down what stands in the books, and integration/session_land.py lives the same days by the rules. Meanwhile a
@@ -7,6 +7,9 @@ customer measures how long the smith, his window and the counter of the bank mak
 
 SIFabric Property Books Auto
 SIFabricClock Property Clock Auto
+SIStreet Property Crier Auto
+SILandPart Property Part Auto
+{Stands in the place of the gold on the ground at the end, to answer late.}
 SIBranch Property Branch Auto
 SIShops Property Shops Auto
 Actor Property Smith Auto
@@ -40,6 +43,11 @@ Event OnUpdate()
     SIAlone.Settle()
     player = Game.GetPlayer()
     Say("begin," + Utility.GetCurrentGameTime() + "," + Clock.Joined + "," + Books.sDays + "," + Books.sPhase)
+    If Clock.Renewed > 0
+        Older() ; session_renew.py: the older game has a land already
+        Leave()
+        Return
+    EndIf
     If Utility.GetCurrentGameTime() < 3.0
         SIAlone.Survive("SILandTest")
         Say("not_replaced")
@@ -124,10 +132,81 @@ Event OnUpdate()
     Bool loaded = SIAlone.Survive("SILandTest")
     Say("loaded," + (loaded as Int) + "," + Books.sDays + "," + Books.sPhase)
     Finish("life")
-    Jump(1)
+
+    ; Somebody in the street does not answer when the evening asks. It goes on without them after two seconds at most. What
+    ; they have to say comes later, between two evenings, and with the next evening they are asked again
+    SIPart owner = Crier.Heap
+    Part.Slow = 60.0 ; Longer than any evening takes
+    Part.Fresh = 3000
+    Crier.Heap = Part
+    Asks("slow")
+    Finish("slow")
+    Float began = Utility.GetCurrentRealTime()
+    Say("silent," + Part.Answers + "," + Part.Fresh)
+    While Part.Answers == 0 && Utility.GetCurrentRealTime() - began < 80.0
+        Utility.Wait(0.5)
+    EndWhile
+    Say("late," + Part.Answers + "," + Part.Fresh)
+    Part.Slow = 0.0
+    Part.Fresh = 200
+    Asks("last")
     Finish("last")
+    Crier.Heap = owner
     Leave()
 EndEvent
+
+; A land with the rows of an earlier release. They have been brought up to date once, and it goes on for more than a week.
+Function Older()
+    Debug.SetGodMode(True)
+    TimeScale.SetValue(1.0)
+    Utility.Wait(10.0)
+    goal = Clock.Today()
+    Finish("renewed")
+    Int[] payon = Books.mPayon
+    Int[] tonight = Books.mTonight
+    String line = "renewed," + Clock.Renewed + "," + Clock.Version + "," + Clock.Joined + "," + Clock.Today()
+    Say(line + "," + payon.Length + "," + tonight.Length + "," + (Books.mCoin).Length)
+    GameHour.SetValue(19.4)
+    Utility.Wait(0.5)
+    goal = Clock.Today()
+    Int left = 10
+    While left > 0
+        Finish("later")
+        Look_around()
+        left -= 1
+        If left > 0
+            Jump(1)
+        EndIf
+    EndWhile
+EndFunction
+
+; All coin of the land, the guests of both towns, and how many masters should have paid by now and have not.
+Function Look_around()
+    Int[] coin = Books.mCoin
+    Int[] pot = Books.mPot
+    Int[] signs = Books.mSign
+    Int[] payon = Books.mPayon
+    Int[] kind = Books.mKind
+    Int today = Books.sDays
+    Int all = 0 - Books.sSea
+    Int late = 0
+    Int i = coin.Length
+    While i > 0
+        i -= 1
+        all += coin[i]
+        If i < kind.Length && i >= 16
+            If kind[i] >= 0 && kind[i] < 6 && payon[i] <= today
+                late += 1
+            EndIf
+        EndIf
+    EndWhile
+    i = pot.Length
+    While i > 0
+        i -= 1
+        all += pot[i]
+    EndWhile
+    Say("evening," + today + "," + all + "," + signs[5] + "," + signs[85] + "," + late)
+EndFunction
 
 Function Leave()
     Say("done")
@@ -157,6 +236,22 @@ Function Begins()
     Say("begins," + goal + "," + Books.sDays + "," + Books.sPhase + "," + (Utility.GetCurrentRealTime() - began))
 EndFunction
 
+; The next evening. How long until our part is asked, and how long does it wait then until it begins?
+Function Asks(String name)
+    Int asked = Part.Asked
+    Jump(1)
+    Float began = Utility.GetCurrentRealTime()
+    Float now = began
+    While Part.Asked == asked && now - began < 12.0
+        now = Utility.GetCurrentRealTime()
+    EndWhile
+    Float heard = now
+    While Books.sPhase == 4 && Books.sDays < goal && now - heard < 12.0
+        now = Utility.GetCurrentRealTime()
+    EndWhile
+    Say("asks," + name + "," + (Part.Asked - asked) + "," + (heard - began) + "," + (now - heard))
+EndFunction
+
 ; Until the books are on the day of the calendar and the street has its numbers.
 Function Finish(String name)
     Float began = Utility.GetCurrentRealTime()
@@ -181,6 +276,7 @@ Function Finish(String name)
     Bool answers = Branch.Refresh()
     line = "town," + name + "," + (answers as Int) + "," + Branch.DayNumber + "," + Branch.VaultCoin
     Say(line + "," + Branch.VaultBox.GetItemCount(Branch.Gold))
+    Say("street," + name + "," + Crier.Evening + "," + Crier.Late + "," + Crier.Moved)
 EndFunction
 
 Function Rest()

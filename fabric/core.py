@@ -14,7 +14,7 @@ from land import *
 
 HOME, TILL, ROAD = 0, 1, 2  # Where coin and goods lie that somebody may want to take
 # What people remember. The number is also the place of the sentence in model.SAYS
-HIRED, FIRED, UNPAID, FOUNDED, CLOSED, ROBBED, SEIZED, MOVED, REFUSED, LENT, FLED, EMPTY, LACK, BROKE, CAME, FULL, LOST, DEED, TRIBUTE, STOLE, FROST, SOLD, WORN, FOUNDV = range(24)
+HIRED, FIRED, UNPAID, FOUNDED, CLOSED, ROBBED, SEIZED, MOVED, REFUSED, LENT, FLED, EMPTY, LACK, BROKE, CAME, FULL, LOST, DEED, TRIBUTE, STOLE, FROST, SOLD, WORN, FOUNDV, LUCK = range(25)
 
 
 class Core:
@@ -104,6 +104,12 @@ class Core:
             x += self.kin
         if self.shame[j] > self.days:
             x -= 25
+        n = self.boss[i]
+        if self.tie[i] == j:  # He knows him himself, or the place where he works lives on him
+            x += self.bond[i]
+        elif n >= 0:
+            if self.tie[n] == j:
+                x += self.bond[n]
         if x > 40:
             return 40
         if x < -40:
@@ -117,6 +123,26 @@ class Core:
         self.think_of(t * MARKS + self.race[j], n)
         self.think_of(t * MARKS + self.faith[j], n)
         self.think_of(t * MARKS + self.side[j], n)
+
+    def meet(self, i, j, n):
+        """i has had n coins' worth of what he lives from: a hand his pay, a place its raw goods, anybody a loan or a gift. From whom he has most he knows best: one name and one number
+        for everybody, in quarters of a week's wage. What comes from others wears it off. Of less than a quarter of a week nobody takes note."""
+        if j < P0 or i < 0 or i == j:
+            return
+        t = self.home[i] if i < P0 else self.town[i]
+        if t < 0:
+            return
+        n = n * 4 // (self.paid[t] + 1)
+        if n > 4:
+            n = 4
+        if self.tie[i] == j:
+            n += self.bond[i]
+            self.bond[i] = n if n < 20 else 20
+        elif n > 0:
+            self.bond[i] -= n
+            if self.bond[i] < 0:
+                self.tie[i] = j
+                self.bond[i] = n
 
     def think_of(self, x, n):
         n += self.regard[x]
@@ -155,14 +181,10 @@ class Core:
         self.phase = 0
         self.turn_ = (13 - self.days % 7) % 7
         self.hand = -1
-        t = 0
-        while t < TOWNS:  # Yesterday's guests have gone home
-            self.inn[t * 7 + (self.days + 6) % 7] = 0
-            t += 1
 
     def part(self):
-        """The next thing of this day: a town, a place with its week's work, one of its hands who comes for his pay, a cart, or somebody without
-        a master. All places of a town pay on the same day of the week. Returns 0 when the day is over."""
+        """The next thing of this day: a town, a place whose master pays today, one of its hands who comes for his pay, a master who fetches the
+        coin for tomorrow, a cart, somebody without a master, and at last the evening. Returns 0 when the day is over."""
         if self.phase == 0:
             if self.turn_ < TOWNS:
                 self.council(self.turn_)
@@ -173,24 +195,34 @@ class Core:
                 self.turn_ = GROUND0 - 1
         elif self.phase == 1:
             if self.hand >= 0:
-                if self.seen[self.hand] < self.days:
+                if self.seen[self.hand] < self.days and self.away[self.hand] <= self.days:  # Whoever is out of town does not have it. It stays owed
                     self.live(self.hand)
                 self.hand = self.boss.find(self.turn_, self.hand + 1)
+                if self.hand < 0:  # What nobody came for goes back into the till
+                    self.laid[self.turn_] = 0
                 return 1
-            while self.here < TOWNS:
-                n = (PAYS[self.here] + self.days) % 7
-                f = -1
-                if n == 0 or n == 4:
-                    f = self.home.find(self.here, self.turn_ + 1)
-                if f < 0:
-                    self.here += 1
-                    self.turn_ = GROUND0 - 1
-                else:
-                    self.turn_ = f
-                    k = self.kind[f]
-                    if n == 0 and k >= 0 and k < CART or n == 4 and k == BAND:  # Robbers have days of their own
-                        self.payday(f)
-                        return 1
+            n = 0
+            f = self.turn_ + 1
+            if f < PLACES:
+                f = self.payon.find(self.days + self.here, f)
+            while f >= 0 and f < PLACES and n < 3:
+                self.turn_ = f
+                k = self.kind[f]
+                if self.here == 0 and k >= 0 and k != CART and k != HALL:
+                    self.payday(f)
+                    return 1
+                elif self.here == 1 and k >= 0 and k < KEEP:
+                    self.ready(f)
+                    n += 1
+                f += 1
+                if f < PLACES:
+                    f = self.payon.find(self.days + self.here, f)
+            if n > 0:
+                return 1
+            if self.here == 0:
+                self.here = 1
+                self.turn_ = GROUND0 - 1
+                return 1
             self.phase = 2
             self.turn_ = FREE + self.days % 3
         elif self.phase == 2:
@@ -208,24 +240,79 @@ class Core:
             self.turn_ = P0 + (13 - self.days % 7) % 7
         elif self.phase == 4:
             return 0
+        elif self.phase == 5:  # The evening. First the inns count their beds
+            n = 0
+            while self.turn_ < TOWNS and n < 5:
+                if self.lies[self.turn_] + self.lies[WIDE + self.turn_] > 0 and self.here < 2 * self.trips:
+                    self.finders(self.turn_, self.here)
+                    self.here += 1
+                    return 1
+                self.here = 0
+                self.inns(self.turn_)
+                self.turn_ += 1
+                n += 1
+            while self.turn_ < P0 and n < 5:  # Then the carters who are not at home
+                f = self.kind.find(CART, self.turn_ if self.turn_ > FREE else FREE)
+                self.turn_ = P0
+                if f >= 0 and f < P0:
+                    self.turn_ = f + 1
+                    if self.eta[f] == 0 and (self.town[f] != self.home[f] or self.mine[f] == FOREIGN):
+                        self.carter(f)
+                        n += 1
+            if self.turn_ < P0:
+                return 1
+            n = 0
+            while self.turn_ < LAST and n < 6:
+                f = self.turn_
+                self.turn_ += 1
+                self.tonight[f] = 0
+                if self.coin[f] > self.floor[f] or self.lodge[f] > 0:
+                    self.evening(f)
+                    n += 1
+            if n > 0:
+                return 1
+            self.signs()
+            self.phase = 4  # The day is over
+            return 0
         else:
             while self.turn_ < LAST:
                 f = self.turn_
                 self.turn_ += 7
-                if self.seen[f] < self.days:
+                if self.seen[f] < self.days and self.away[f] <= self.days:
                     if self.boss[f] < 0:
                         self.live(f)
                         return 1
                     elif self.kind[self.boss[f]] == CART:
                         self.live(f)
                         return 1
-            self.signs()
-            self.phase = 4  # The day is over
-            return 0
+            self.phase = 5
+            self.turn_ = 0
+            self.here = 0
         return 1
 
+    def ready(self, f):
+        """Tomorrow a week's work is owed. Tonight its master counts out the coin for it, from the till and the strongroom, and keeps it by him until his hands come.
+        If it does not reach, and what his shelf brings in half a week would fill the gap, he puts them off by a day, three times at most."""
+        n = 0
+        x = self.boss.find(f, P0)
+        while x >= 0:
+            if self.away[x] <= self.days + 1:
+                n += self.wage[f] * (self.days + 1 - self.seen[x]) // 7
+            x = self.boss.find(f, x + 1)
+        if self.saved[f] > 0:
+            self.withdraw(f, 2 * n)
+        x = (n - self.coin[f]) * 20
+        if x > 0 and self.late[f] < 3 and x < self.sells[f] * self.ask[f] and x < 2 * self.stock[f] * self.ask[f]:
+            self.late[f] += 1
+            self.payon[f] += 1
+            return
+        self.due[f] = self.wage[f]
+        self.laid[f] = n if n < self.coin[f] else self.coin[f]
+
     def payday(self, f):
-        """A place does its week's work, and then all its hands come for their pay on the same day."""
+        """A place does its week's work, and then all its hands come for their pay. Its master has chosen the day: a week after the last one. Pay that came late
+        does not change the next day. But his hands want their coin on the evening on which the others go out. So he moves his day by one each week,
+        until it is that one."""
         k = self.kind[f]
         if k == BAND:
             self.camp(f)
@@ -233,8 +320,21 @@ class Core:
             self.keep(f)
         else:
             self.work(f)
-        if self.kind[f] == k:
-            self.hand = self.boss.find(f, P0)
+        self.given[f] = 0
+        n = self.late[f]
+        self.late[f] = 0
+        self.payon[f] = self.days + 7 - n
+        if self.kind[f] != k:
+            return
+        if k < CART:
+            x = (self.gala(self.home[f]) + n) % 7
+            if x > 3:
+                self.payon[f] -= 1
+            elif x > 0:
+                self.payon[f] += 1
+        self.hand = self.boss.find(f, P0)
+        if self.hand < 0:
+            self.laid[f] = 0
 
     # --- A person, once a week
 
@@ -253,9 +353,8 @@ class Core:
         self.seen[i] = self.days
         food = self.talk[t * GOODS + FOOD]
         bread = food * 7 // 10 + 1
-        if self.away[i] > self.days:
-            self.eat(i, n, 0)
-            return
+        if self.coin[i] < self.floor[i]:  # To less he is used at once
+            self.floor[i] = self.coin[i]
         # 1. His pay, or what grows wild
         got = 0
         wild = 0
@@ -266,6 +365,7 @@ class Core:
         else:
             got = self.wages(i, f, t, n, food, bread)
             self.pays[i] = self.near(self.pays[i], got * 7 // n)
+        self.early[i] = 0
         self.eat(i, n, wild)
         f = self.boss[i]
         week = self.pays[i]
@@ -309,9 +409,15 @@ class Core:
             self.used[WOOD] += n
             self.chill[i] = 1 if n < want else 0
         # 4. Wishes. 5. Where his coin lies tonight. 6. What he owes. 7. Other people's boxes. 8. How others live
-        self.wish(i, t, bread, week, got)
-        if self.debt[i] > 0:
+        if self.debt[i] > 0 and care > 5:  # The careful pay their debts before their wishes
             self.repay(i, bread)
+            self.wishes(i, t, bread, week)
+        else:
+            self.wishes(i, t, bread, week)
+            if self.debt[i] > 0:
+                self.repay(i, bread)
+            if care < 3 and f >= 0 and self.hunger[i] == 0 and self.coin[i] < week:  # And some want company even if it has to be borrowed
+                self.borrow(i, t, week, 1000)
         self.save(i, t, HOME, week)
         if f >= 0 and self.kind[f] != BAND:
             self.tempt(i, f, t, week)
@@ -325,6 +431,7 @@ class Core:
         if self.coat[i] < self.days:
             n += 4
         self.show(i, n)
+        self.boast(i, self.town[i])
 
     def show(self, i, n):
         t = self.town[i] * SIGNS
@@ -342,7 +449,18 @@ class Core:
         due = self.wage[f] * n // 7
         if self.kind[f] == BAND and self.owner[f] < 0:
             due = self.coin[f] // self.hands[f]
-        got = self.pay(f, i, due)
+        got = due
+        if self.kind[f] < KEEP:  # Paid is what was counted out for it, and at the wage of the week that is over. If that is gone he gets nothing
+            due = self.due[f] * n // 7
+            if n < 7:  # For somebody new he goes to the till
+                self.laid[f] += due
+            got = due - self.early[i] if due > self.early[i] else 0  # What he has had in his hand since the afternoon he does not get again
+            if got > self.laid[f]:
+                got = self.laid[f]
+        got = self.pay(f, i, got)
+        if self.kind[f] < KEEP:
+            self.laid[f] -= got
+            got += self.early[i]
         if got < due:  # What the street sees of the last payday: all, some or nothing
             self.owing[f] = self.days
             if got == 0 or self.gave[f] == 0:
@@ -351,6 +469,7 @@ class Core:
                 self.gave[f] = 1
         if self.owner[f] == i or self.kind[f] == BAND and self.owner[f] < 0:
             return got
+        self.meet(i, self.owner[f], got)
         if self.open[f] < 0:
             self.open[f] = 0
             self.note(FIRED, i, f, self.wage[f])
@@ -358,8 +477,13 @@ class Core:
         elif got < due:  # Whoever got too little expects the same again, and looks what else there is
             self.note(UNPAID, i, f, due - got)
             self.blame(t, self.owner[f], -1)
+            if self.coin[i] + self.saved[i] < 2 * bread:  # Before he begs he asks for a loan, at almost any price
+                self.borrow(i, t, due, 1000)
             if got * 10 < self.gather(t) * food or got < bread and self.coin[i] + self.saved[i] < bread:
-                self.leave(i)
+                if self.tie[i] == self.owner[f] and self.bond[i] >= 10:  # He knows his master and waits a week, twice at most
+                    self.bond[i] -= 10
+                else:
+                    self.leave(i)
         elif self.hunger[i] > 1 and due * 10 < self.gather(t) * food:  # Nobody can live from that
             self.leave(i)
         elif due > self.paid[t]:
@@ -380,10 +504,10 @@ class Core:
             self.hunger[i] += 1
             self.used[FOOD] += have
 
-    def wish(self, i, t, bread, week, got):
-        """A quarter of his pay, once there is bread, and slowly what he owns beyond some weeks of safety. The more it is, the more there is that he can wish for: ale first,
-        then clothes, household iron, wood for the house, a weapon, fine things last. Of two wishes he takes the one that is cheaper than
-        it used to be. A worn coat comes first."""
+    def wishes(self, i, t, bread, week):
+        """Slowly what he owns beyond some weeks of safety, and once there is bread a third of what he has in his purse beyond what he is used to,
+        wherever it comes from. The more it is, the more there is that he can wish for: company first, then clothes, household iron, wood for
+        the house, a weapon, fine things last. Of two wishes he takes the one that is cheaper than it used to be. A worn coat comes first."""
         n = (1 + i * 5 % 8) * week // 2
         if self.boss[i] < 0:  # Whoever does not know what the next week brings keeps more
             n = 4 * n
@@ -391,8 +515,9 @@ class Core:
             n = 4 * n
         part = self.coin[i] + self.saved[i] - n
         part = part // self.spend if part > 0 else 0
-        if self.coin[i] > bread and self.hunger[i] == 0:  # It is payday, and the larder is full
-            part += got // 3
+        n = self.coin[i] - self.floor[i]
+        if n > 0 and self.coin[i] > bread and self.hunger[i] == 0:
+            part += n // 3
         if part < 3:
             return
         if BAD[self.what[i]] > 0 and self.when[i] > self.days - 14:  # Whoever has had trouble goes to the temple
@@ -413,9 +538,9 @@ class Core:
                 part = self.coin[i]
         j = 0
         while j * 5 < w and part > 2:
-            n = self.coin[i]
+            n = self.coin[i] + self.floor[i]
             self.pick(i, t, j, w, part)
-            part -= n - self.coin[i]
+            part -= n - self.coin[i] - self.floor[i]
             j += 1
         j = 0
         while j < 4 and part > self.paid[t]:  # What he found no goods for he lets others do for him: people without work keep his house
@@ -441,6 +566,12 @@ class Core:
             b = x
             x = n
             n = b
+        if a == ALE:  # Company is not bought in advance. So much deeper he lets himself look into his purse in the evenings
+            n = MOST[ALE] * self.talk[t * GOODS + ALE] // 10
+            if n > part:
+                n = part
+            self.floor[i] = self.floor[i] - n if self.floor[i] > n else 0
+            return
         top = part * 10 // LEAST[a]
         n = 2 * self.talk[t * GOODS + a] * n // (x if x > 0 else 1)  # He gives up to twice as much for it as for the other wish
         if n < top:
@@ -479,13 +610,8 @@ class Core:
         return n * 1600 // w
 
     def enjoy(self, i, t, g, n):
-        """What he has of it. Only signs: who sits at the inn, who wears what."""
-        if g == ALE:
-            w = 0
-            while w < 7 and w * 3 < n:  # Three mugs an evening
-                self.inn[t * 7 + (self.days + w) % 7] += 1
-                w += 1
-        elif g == CLOTH:
+        """What he has of it. Only signs: who wears what, whose house is in order."""
+        if g == CLOTH:
             if self.coat[i] < self.days:
                 self.coat[i] = self.days
             self.coat[i] += n * 180
@@ -497,6 +623,203 @@ class Core:
             if self.neat[i] < self.days:
                 self.neat[i] = self.days
             self.neat[i] += n * NEAT[g]
+
+    # --- Coin without an owner. It lies at a place, whoever has let it fall, and whoever comes by takes it
+
+    def grab(self, x, where, n):
+        """x takes up to n coins from the ground and carries them home. Everybody knows afterwards what he has found, and nobody whose it was."""
+        if n > self.lies[where]:
+            n = self.lies[where]
+        if n <= 0:
+            return 0
+        self.lies[where] -= n
+        self.coin[x] += n
+        t = where % WIDE
+        self.drain[t] -= n
+        self.keepsake(x, LUCK, x, -1, n)
+        return n
+
+    def piece(self, n):
+        """In what pieces n coins lie there: forty purses at most, then forty sacks that grow until one is as much as somebody can carry. What is more is a heap,
+        and goes by such loads."""
+        n = n // PIECES + 1
+        if n < PURSE:
+            return PURSE
+        if n > self.carry:
+            return self.carry
+        return n
+
+    def finders(self, t, way):
+        """An evening on which coin lies on the market of a town or by its road. It goes piece by piece. On the market everybody comes: first whoever has time or
+        hunger, then who has been at work. Nobody goes a second time before all others have been there, because he has to bring the first load home. An evening is
+        long enough for a few ways, and way counts them, twice each."""
+        if way == 0:
+            self.each = self.piece(self.lies[t])
+        s = self.somebody(t, t, 140 + way)
+        i = s
+        while i >= 0 and self.lies[t] > 0:
+            if self.away[i] <= self.days:
+                n = 1  # Has he stood about today?
+                if self.hunger[i] == 0:
+                    n = self.free(i, t)
+                if n != way % 2:
+                    self.grab(i, t, self.each)
+            i = self.town.find(t, i + 1)
+            if i < 0 or i >= LAST:
+                i = self.town.find(t, P0)
+            if i == s:
+                i = -1
+        s = WIDE + t
+        if self.lies[s] == 0 or way > 0:
+            return
+        f = self.kind.find(CART, FREE)  # By the road each cart that sets out today or comes in tomorrow. Every second one looks to the right side
+        while f >= 0:
+            if self.eta[f] > self.days:
+                n = 0
+                if self.town[f] == t and self.eta[f] == self.days + 1:
+                    n = 1
+                elif self.prior[f] == t and self.eta[f] - self.days >= DAYS[t * WIDE + self.town[f]]:
+                    n = 1
+                if n > 0:
+                    n = self.dice(2, f, 141)
+                    if n == 0:
+                        i = self.boss.find(f, P0)
+                        self.grab(i if i >= 0 else f, s, self.carry)
+            f = self.kind.find(CART, f + 1)
+        i = self.town.find(t, P0)
+        while i >= 0 and self.lies[s] > 0:
+            if self.away[i] <= self.days:
+                f = self.boss[i]
+                n = 0
+                if f < 0:
+                    n = 14  # Who lives from what grows wild is out there once a week
+                elif self.kind[f] == BAND:
+                    n = 2  # And robbers every day
+                if n > 0:
+                    n = self.dice(n, i, 142)
+                    if n == 0:
+                        self.grab(i, s, self.carry)
+            i = self.town.find(t, i + 1)
+
+    # --- The evening
+
+    def gala(self, t):
+        """In how many days the evening comes round again on which most sat at the inn lately. Nought: on today's evening hardly fewer sat there."""
+        n = 6
+        best = self.inn[t * 7 + self.days % 7] * 5 // 4
+        when = 0
+        while n > 0:
+            x = self.inn[t * 7 + (self.days + n) % 7]
+            if x > best:
+                best = x
+                when = n
+            n -= 1
+        return when
+
+    def inns(self, t):
+        """What a bed costs tonight. After a night on which all were taken an eighth more, after one with half of them empty an eighth less, and never less than
+        a loaf. Yesterday's guests have gone home."""
+        self.inn[t * 7 + self.days % 7] = 0
+        n = -1
+        f = self.first[t * GOODS + ALE]
+        while f >= 0:  # The house with most hands lets rooms
+            if self.kind[f] == INN and self.hands[f] > 0:
+                if n < 0:
+                    n = f
+                elif self.hands[f] > self.hands[n]:
+                    n = f
+            f = self.after[f]
+        self.host[t] = n
+        self.tap[t] = self.first[t * GOODS + ALE]
+        n = SLEEPS[t] if n >= 0 else 0
+        x = self.bed[t]
+        if self.slept[t] >= self.beds[t] and self.beds[t] > 0:
+            x += x // 8 + 1
+        elif self.slept[t] * 2 <= self.beds[t]:
+            x -= x // 8 + 1
+        f = self.talk[t * GOODS + FOOD] // 10 + 1
+        self.bed[t] = x if x > f else f
+        self.beds[t] = n
+        self.slept[t] = 0
+        self.outside[t] = 0
+
+    def asks(self, t):
+        """What the next bed costs somebody who comes later than the others. The fewer are left, the more. Nought if none is left."""
+        n = self.beds[t] + 1 - self.slept[t]
+        if n < 2:
+            return 0
+        return self.bed[t] * (self.beds[t] + 1) // n
+
+    def last_bed(self, t):
+        """All beds are taken. For how much the guest who came last gives up his. Nought if nobody would."""
+        if self.slept[t] == 0 or self.slept[t] < self.beds[t] or self.sleeper[t] < 0:
+            return 0
+        return self.bed[t] * (self.beds[t] + 1)
+
+    def rest_at(self, x, t, top):
+        """Somebody looks for a bed for tonight and gives at most so much for it."""
+        n = self.bed[t]
+        if n > top or self.slept[t] >= self.beds[t]:
+            self.outside[t] += 1
+            return 0
+        self.pay(x, self.host[t], n)
+        self.slept[t] += 1
+        self.sleeper[t] = x
+        return n
+
+    def carter(self, f):
+        """A carter who is not at home, or the crew of a merchant from another land. They give a tenth of the coin that they have with them at most."""
+        self.rest_at(f, self.town[f], self.coin[f] // 10)
+
+    def evening(self, i):
+        """He asks his purse. If there is more in it than he is used to, wherever it comes from, he takes a part of it to the inn, and the next evening a
+        part of the rest, until it no longer buys a mug. A week's bread stays at home."""
+        t = self.town[i]
+        if self.away[i] > self.days:
+            return
+        if self.lodge[i] > 0:  # He has come from elsewhere and has no home here yet
+            self.lodge[i] -= 1
+            self.rest_at(i, t, self.coin[i] // 10)
+        n = self.coin[i] - self.floor[i]
+        w = self.coin[i] - self.talk[t * GOODS + FOOD] * 7 // 10
+        if n > w:
+            n = w
+        if n <= 0 or self.hunger[i] > 0:
+            return
+        w = 9 - i * 5 % 8  # The daring leave half of it there, the careful little. Whoever has time or a cold home takes twice as much
+        if self.chill[i] > 0 or self.free(i, t) > 0:
+            w = 2 * w
+        n = n * w // 16 if w < 16 else n
+        if n * 10 < self.talk[t * GOODS + ALE]:  # Not worth a mug. He gets used to having it
+            self.floor[i] = self.coin[i]
+            return
+        row = t * GOODS + ALE
+        w = n * 10 // self.talk[row] + 1
+        if w > 6:
+            w = 6
+        f = self.tap[t]
+        if f >= 0:
+            x = self.after[f]  # He looks into two houses, the next guest into the next two
+            if x < 0:
+                x = self.first[row]
+            self.tap[t] = x
+            if self.stock[x] > 0:
+                if self.stock[f] == 0 or self.ask[x] < self.ask[f]:
+                    f = x
+            if self.stock[f] == 0:
+                f = -1
+        x = self.coin[i]
+        if f >= 0:
+            w = self.deal(i, t, row, f, w, n, 2 * self.talk[row])
+        else:  # Both are dry, or nobody here pours. He asks everywhere, and the town hears of it
+            w = self.buy(i, t, ALE, w, n, 2 * self.talk[row])
+        if w > 0:
+            self.used[ALE] += w
+            self.tonight[i] = x - self.coin[i]
+            self.inn[t * 7 + self.days % 7] += 1
+            self.floor[i] += (self.coin[i] - self.floor[i]) // 2  # A part of the rest is no longer new to him
+        else:  # Too dear, or nothing left
+            self.floor[i] = self.coin[i]
 
     # --- Danger. Whatever lies in sight can be taken
 
@@ -515,8 +838,12 @@ class Core:
                 n += 1
         else:
             n = 1 + self.safe[x]
+            if self.kind[x] == KEEP:  # Here they sleep beside the box. That is their work
+                n += self.hands[x]
         if self.until[x] >= self.days:
             n += 2
+        if n > 8:
+            n = 8
         if self.sky[t] == ROUGH and n > 0:  # Nobody sees far in rain and snow
             n -= 1
         return n
@@ -541,9 +868,24 @@ class Core:
         """Hundredths of a coin that somebody expects to lose in a week with n coins in sight and e pairs of eyes."""
         if n <= 0:
             return 0
+        x = 0
+        if n > 4 * self.bag and place != ROAD:  # So much is worth a plan. The more robbers there are in the town, the sooner
+            v = self.crowd[t * KINDS + BAND]
+            x = 300 + 1500 * (v if v < 3 else 3)
+            v = self.haul * (v if v > 2 else 2)
+            x = x * (n if n < v else v) // (100 * POW[e + 1])
         if n > self.bag:
             n = self.bag
-        return self.fear[t * 3 + place] * n // (100 * POW[e + 1])
+        return self.fear[t * 3 + place] * n // (100 * POW[e + 1]) + x
+
+    def boast(self, x, t):
+        """If he has more to show than anybody else the whole town talks about him, and those who live from it hear that too."""
+        n = self.sight(x)
+        if n > 4 * self.bag and x != self.fame[t]:
+            if self.fame[t] < 0:
+                self.fame[t] = x
+            elif n > self.sight(self.fame[t]):
+                self.fame[t] = x
 
     def protect(self, x, t, place, weeks):
         """A place may hide its coin better: an inner door, a cellar, one step at a time. That costs three weeks' wages once, and its owner looks as
@@ -551,7 +893,7 @@ class Core:
         nobody offers that, the town hears what he would have paid."""
         if place == TILL and self.coin[x] > 60:
             self.bait[t * 3 + TILL] += 1
-        if self.fear[t * 3 + place] < 200:
+        if self.fear[t * 3 + place] < 200 and self.sight(x) <= 4 * self.bag:
             return 0
         e = self.eyes(x, t)
         n = self.loss(t, place, self.sight(x), e)
@@ -562,6 +904,14 @@ class Core:
                 if q >= 0:  # Somebody of the town builds it
                     self.pay(x, q, price)
                     self.safe[x] += 1
+                    return 0
+        elif self.armed[x] < self.days and place == HOME:  # A weapon of his own does half a guard's work for a year
+            price = self.talk[t * GOODS + ARMS] // 10
+            if self.coin[x] > 2 * price and n * 2 * self.care(x) > 100 * price:
+                q = self.buy(x, t, ARMS, 1, self.coin[x] // 2, self.talk[t * GOODS + ARMS] * 5 // 4)
+                if q > 0:
+                    self.used[ARMS] += q
+                    self.enjoy(x, t, ARMS, q)
                     return 0
         n = (n - n // 4) // 10  # For ten guards, in coins
         if n < 20:
@@ -585,8 +935,11 @@ class Core:
         if place == TILL:
             i = self.owner[x]
             free = self.coin[x] - week - self.hide * self.hands[x]
-        elif free > 20:
-            self.bait[t * 3 + HOME] += 1
+        else:
+            if free > 20:
+                self.bait[t * 3 + HOME] += 1
+            if self.coin[x] > self.floor[x]:  # What is new in his purse he wants to have at hand
+                free -= self.coin[x] - self.floor[x]
         if k < 0 and free < 10:
             return
         care = self.care(i)
@@ -596,17 +949,12 @@ class Core:
         if k >= 0:
             if self.kind[k] != KEEP or self.town[k] != t:
                 return
-            n = (self.saved[x] * abs(self.fee[k]) + self.dice(10000, x, 21)) // 10000  # His fee, or his interest
-            if self.fee[k] < 0:
-                n = -n
-            if n > self.saved[x]:
-                n = self.saved[x]
-            self.saved[x] -= n
-            self.owed[k] -= n
+            self.dues(x, k)
             n = 0
             if i >= P0:
                 n = self.like(i, self.owner[k])
-            if self.fee[k] * (self.saved[x] // 100) > risk or self.coin[k] * 16 < self.owed[k] * care - n or self.shut[k] > self.days - 14:
+            g = self.rent(k, self.saved[x])
+            if g > 0 and g > risk // (self.saved[x] // 100 + 1) or self.coin[k] < self.owed[k] // 16 * care - self.down(n, 16) or self.shut[k] > self.days - 14:
                 self.withdraw(x, self.saved[x] if place == HOME else self.saved[x] + self.coin[x])
                 return
             if self.coin[x] < week:
@@ -617,7 +965,7 @@ class Core:
         best = -1
         f = self.first[t * GOODS + KEEPING]
         while f >= 0:
-            if self.hands[f] > 0 and self.owner[f] != i and self.shut[f] < self.days - 60 and self.coin[f] * 16 >= self.owed[f] * care:
+            if self.hands[f] > 0 and self.owner[f] != i and self.shut[f] < self.days - 60 and self.coin[f] >= self.owed[f] // 16 * care:
                 if best < 0:
                     best = f
                 elif self.fee[f] < self.fee[best]:
@@ -626,20 +974,50 @@ class Core:
         n = risk * 100 // (free + self.saved[x] + 1)  # What it is worth to him, in parts of ten thousand
         if n > 400:
             n = 400
-        if best < 0 or self.fee[best] >= n:
+        g = 0
+        if best >= 0:
+            g = self.rent(best, free + self.saved[x])
+        if best < 0 or g >= n:
             if self.saved[x] == 0:  # The town hears what he would have paid, and he looks for a guard
                 self.talk[t * GOODS + KEEPING] = self.step(self.talk[t * GOODS + KEEPING], n)
-                if place == HOME:
-                    self.protect(x, t, HOME, 1)
+            if place == HOME and (self.saved[x] == 0 or self.coin[x] > 4 * self.bag):
+                self.protect(x, t, HOME, 1)
             return
         if self.saved[x] > 0 and best != k:
             return
         if free > self.coin[best]:  # Nobody gives more than what he sees lying there
             free = self.coin[best]
+        n = (1 + self.gear[best]) * self.box - self.coin[best]  # And what does not go into the boxes has to stay at home
+        if free > n:
+            self.rest[best] = 4 * self.box if free - n > 4 * self.box else free - n
+            free = n
+        if free <= 0:
+            return
         self.pay(x, best, free)
         self.saved[x] += free
         self.owed[best] += free
         self.bank[x] = best
+        if place == HOME and self.coin[x] > 4 * self.bag:  # And for what is left he looks for a guard
+            self.protect(x, t, HOME, 1)
+
+    def rent(self, k, n):
+        """What strongroom k asks for n coins, in parts of ten thousand a week, below nought what it pays. More than a box full costs less for each
+        coin, because the next boxes stand beside the first and the same eyes watch them."""
+        if n <= self.box or self.fee[k] <= 0:
+            return self.fee[k]
+        return self.fee[k] * (25 + 75 * (self.box // 100) // (n // 100)) // 100
+
+    def dues(self, x, k):
+        """The fee of a week, or the interest. In two parts, because the savings of somebody very rich times a fee do not fit."""
+        g = self.rent(k, self.saved[x])
+        n = abs(g)
+        n = self.saved[x] // 10000 * n + (self.saved[x] % 10000 * n + self.dice(10000, x, 21)) // 10000
+        if g < 0:
+            n = -n
+        if n > self.saved[x]:
+            n = self.saved[x]
+        self.saved[x] -= n
+        self.owed[k] -= n
 
     def cash(self, x):
         """He takes all his coin out of the strongroom. What the box cannot pay today it never pays."""
@@ -682,13 +1060,17 @@ class Core:
         i = self.owner[f]
         self.done[f] = 0
         self.protect(f, t, TILL, 1)
+        x = self.bank.find(f, LAST)
+        while x >= 0:  # Whoever does not live in the land pays as well
+            self.dues(x, f)
+            x = self.bank.find(f, x + 1)
         # He remembers the last time that his box was too small, and forgets it slowly
         if self.shut[f] > self.days - 7:
             self.back[f] = self.back[f] + (100 - self.back[f]) // 2
-        elif self.back[f] > 10:
+        elif self.back[f] > 10 + 5 * self.care(i):
             self.back[f] -= 1 + self.back[f] // 32
         own = self.coin[f] + self.lent[f] - self.owed[f]
-        spare = self.coin[f] - self.owed[f] * self.back[f] // 100
+        spare = self.coin[f] - self.owed[f] // 100 * self.back[f]
         if spare * 8 > self.owed[f]:
             self.rate[f] -= 1 + self.rate[f] // self.slow
         elif spare < 0:
@@ -698,8 +1080,11 @@ class Core:
         # His fee: up while more comes, down while less comes, but never below what his box costs him in thefts less half of what debtors bring.
         # His own days he wants to see paid too, as far as people say that keeping is worth it
         n = self.loss(t, TILL, self.coin[f], self.eyes(f, t)) * 100 - self.lent[f] * self.rate[f] // 2
-        x = self.down(n + self.wage[f] * 10000, self.owed[f] + 100)
-        n = self.down(n, self.owed[f] + 100)
+        x = self.owed[f] + 100
+        if x < self.coin[f]:  # As much again as lies there he could keep at the same cost
+            x = self.coin[f]
+        n = self.down(n, x)
+        x = n + self.wage[f] * 10000 // x
         if x > self.talk[t * GOODS + KEEPING]:
             x = self.talk[t * GOODS + KEEPING]
         if n < x:
@@ -710,22 +1095,45 @@ class Core:
             self.fee[f] -= 1 + abs(self.fee[f]) // self.slow
         if self.fee[f] < n:
             self.fee[f] = n
+        if self.fee[f] > 400:
+            self.fee[f] = 400
         self.last[f] = self.owed[f]
         self.talk[t * GOODS + KEEPING] = self.step(self.talk[t * GOODS + KEEPING], self.fee[f] if self.fee[f] > 1 else 1)
         self.unlink(self.first, self.after, t * GOODS + KEEPING, f)
         self.link(self.first, self.after, t * GOODS + KEEPING, f)
         self.wage[f] = self.paid[t]
+        if own < self.fund[f] and own > 0:  # The more of what he put in is gone, the less he pays himself and his men
+            self.wage[f] = self.wage[f] * (own * 100 // self.fund[f]) // 100 + 1
         if own < 0 and (self.shut[f] > self.days - 7 or self.coin[f] == 0):  # It cannot pay and will not be able to: everybody gets his part
             self.burst(f, t)
         n = own - self.owed[f] // 4 - 200  # Only what is his own can be a gain
+        if n > own - self.fund[f]:  # And only what he did not put in himself
+            n = own - self.fund[f]
         if n > 0:
-            x = self.owed[f] * self.back[f] // 100
+            x = self.owed[f] // 100 * self.back[f]
             self.share(f, self.coin[f] - n if self.coin[f] - n > x else x)
-        x = self.fee[f] if self.fee[f] > 0 else 0  # What it brings in a week. In two parts, because the savings of somebody very rich times a fee do not fit
-        n = self.owed[f] // 10000 * x + self.lent[f] // 10000 * self.rate[f] + (self.owed[f] % 10000 * x + self.lent[f] % 10000 * self.rate[f]) // 10000
-        self.shy[f] = self.shy[f] + 1 if n < self.wage[f] or self.hands[f] == 0 else 0
+        # Like every place he gives up after some weeks without hands, or with less than half of what he put in. Coin that has become boxes and walls is not lost
+        n = own + self.gear[f] * self.talk[t * GOODS + TOOL] // 10 + self.safe[f] * 3 * self.paid[t] // 2
+        self.shy[f] = self.shy[f] + 1 if n * 2 < self.fund[f] or self.hands[f] == 0 else 0
         if self.hands[f] == 0:
             self.offer(f, 1)
+        else:  # Another pair of eyes, if what it saves is worth its wage
+            n = self.loss(t, TILL, self.coin[f], self.eyes(f, t))
+            n = n // 200
+            if self.hands[f] > 1 and n < self.wage[f]:
+                self.offer(f, -1)
+            else:
+                self.offer(f, 1 if n > self.wage[f] and self.shut[f] < self.days - 7 else 0)
+        n = 0
+        x = (self.coin[f] + self.rest[f]) // self.box - self.gear[f]
+        self.rest[f] = 0
+        k = x if x < 4 else 4
+        while n < k and own > 4 * self.paid[t]:  # Another strongbox, and somebody who makes room for it
+            x = self.buy(f, t, TOOL, 1, own // 4 if own // 4 < self.coin[f] else self.coin[f], 2 * self.talk[t * GOODS + TOOL])
+            self.gear[f] += x
+            own -= self.pay(f, self.somebody(t, f, 131), x * self.paid[t]) + x * self.talk[t * GOODS + TOOL] // 10
+            n = n + 1 if x > 0 else k
+        self.boast(f, t)
         if self.shy[f] >= self.weeks:
             self.burst(f, t)
             self.fail(f)
@@ -750,8 +1158,9 @@ class Core:
 
     def borrow(self, x, t, need, most):
         """Somebody needs coin. He asks the strongrooms of the town and two people. The cheapest lends, and takes what the second cheapest
-        would have asked. If there is no second one, he takes what the other can bear at most. Returns what he got."""
-        if self.debt[x] > 0 or need < 5:
+        would have asked. If there is no second one, he takes what the other can bear at most. A strongroom looks at what it could take from him,
+        and asks more where that is only his pay. It lends once more to a home that owes it, the others do not. Returns what he got."""
+        if need < 5:
             return 0
         i = x
         if x < P0:
@@ -763,15 +1172,35 @@ class Core:
         best = -1
         low = most
         second = most
+        old = self.debt[x]
         f = self.first[t * GOODS + KEEPING]
+        if old > 0:
+            f = self.lender[x]
+            if x < P0 or f >= P0:
+                return 0
+            if self.kind[f] != KEEP or self.town[f] != t:
+                return 0
+        dear = 0
+        if f >= 0:
+            n = self.pledge(x, i)
+            if n < need + old:
+                dear = 300
+                if x >= P0:
+                    if self.boss[x] >= 0:
+                        n += 4 * self.pays[x]
+                if n < need + old:
+                    f = -1
         while f >= 0:
-            if self.coin[f] - self.owed[f] * self.back[f] // 100 > need and self.coin[f] > need * 2 and self.rate[f] <= low:
-                second = low
-                low = self.rate[f]
-                best = f
-            f = self.after[f]
+            if self.hands[f] > 0 and self.rate[f] + dear <= low:
+                n = self.coin[f] + self.lent[f] - self.owed[f]  # What is his own. No single debtor may be able to ruin him
+                n = 4 * n - (need + old) * (2 + self.care(self.owner[f]))
+                if n > 0 and self.coin[f] - self.owed[f] // 100 * self.back[f] > need and self.coin[f] > need * 2:
+                    second = low
+                    low = self.rate[f] + dear
+                    best = f
+            f = self.after[f] if old == 0 else -1
         n = 0
-        while n < 2:
+        while n < 2 and old == 0:
             q = self.somebody(t, x, 30 + n)
             if q >= 0 and q != i and self.coin[q] > need + 50 and self.debt[q] == 0:
                 r = 150 + (1 + q * 5 % 8) * 25 - 3 * self.like(q, i)
@@ -785,15 +1214,28 @@ class Core:
         if best < 0:
             return 0
         if best < P0:
-            second = low
+            if old > 0 and second < self.cost_[x]:
+                second = self.cost_[x]
             self.lent[best] += need
         self.pay(best, x, need)
-        self.debt[x] = need
+        self.debt[x] += need
         self.lender[x] = best
         self.cost_[x] = second
-        self.missed[x] = 0
+        if old == 0:
+            self.missed[x] = 0
         self.note(LENT, best, x, need)
+        self.meet(x, best if best >= P0 else self.owner[best], need)
         return need
+
+    def pledge(self, x, i):
+        """What a strongroom could take from him if he does not pay: ground and workshops that are his, less what already stands against them. A cart rolls away."""
+        n = 0
+        f = self.owner.find(i, GROUND0)
+        while f >= 0:
+            if self.kind[f] < KEEP and self.shy[f] < self.weeks:
+                n += self.value(f) - self.debt[f]
+            f = self.owner.find(i, f + 1)
+        return n
 
     def repay(self, x, keep):
         """Interest first, then a part of the debt. Whoever cannot pay the interest for four weeks loses what he owns."""
@@ -801,7 +1243,9 @@ class Core:
         due = (self.debt[x] * self.cost_[x] + 9999) // 10000
         have = self.coin[x] - keep
         n = 0
-        if have > 0:
+        if x < P0:  # A place pays the interest before it thinks of the next wages, or its master would lose it for a trifle
+            n = self.pay(x, k, due)
+        elif have > 0:
             n = self.pay(x, k, due if due < have else have)
         if n < due:
             self.missed[x] += 1
@@ -809,7 +1253,14 @@ class Core:
                 self.default(x)
             return
         self.missed[x] = 0
+        if have < due:
+            return
         n = (have - due) // 2
+        if x >= P0:  # One pays back all he can at once, another nothing but the interest
+            if self.care(x) > 5:
+                n = have - due
+            elif self.care(x) < 3:
+                n = 0
         if n > self.debt[x]:
             n = self.debt[x]
         if n > 0:
@@ -898,6 +1349,8 @@ class Core:
         if self.kind[f] == KEEP and self.owner[f] == i:
             if self.owed[f] < gain // 2:
                 return
+            if gain > self.haul:  # More he cannot carry
+                gain = self.haul
             odds = 95  # By morning everybody knows. But then he is far away
         elif self.owner[f] == i:
             return
@@ -910,7 +1363,10 @@ class Core:
         if self.hunger[i] > 0 or self.debt[i] > 0:
             peace = peace // 2
         if self.kind[f] == KEEP and self.owner[f] == i:
-            if gain < peace + (self.gain[f] + week) * 26 + self.lent[f] - self.owed[f] // 2:
+            n = self.lent[f] + self.coin[f] - self.owed[f]  # What is his own he would only take from himself, or leave behind
+            if n < 0:
+                n = 0
+            if gain < peace + (self.gain[f] + week) * 26 + n:
                 return
             self.note(STOLE, f, i, gain)
             self.pay(f, i, gain)
@@ -947,9 +1403,20 @@ class Core:
         luck = self.dice(FOLKS * TOWNS * 16, i, 4)  # One throw for everything that he thinks of this week
         # Better paid work here
         now = self.pays[i]
+        if f >= 0:  # He measures an offer by what he is paid here, not by what he had before he came
+            if self.gave[f] == 2 and self.wage[f] > now:
+                now = self.wage[f]
         best = now + now // 8
         place = -1
-        g = self.posted[t]
+        if self.bond[i] >= 8:
+            if f < 0:  # Whoever has no work asks his old master first
+                g = self.owner.find(self.tie[i], GROUND0)
+                if g >= 0:
+                    if self.open[g] == 1 and self.home[g] == t and self.wage[g] > now:
+                        place = g
+            elif self.owner[f] == self.tie[i]:
+                best += now * self.bond[i] // 40
+        g = self.posted[t] if place < 0 else -1
         n = 0
         while g >= 0 and n < 3:
             if self.wage[g] > best and g != f:
@@ -1034,13 +1501,22 @@ class Core:
                     e = g
             n += 1
         n = e * (self.coin[i] // 2 + 3 * self.pays[i]) // (e + 2)
-        if best <= n:
-            return 0
-        return (best - n) * self.strikes
+        best = (best - n) * self.strikes if best > n else 0
+        q = self.fame[t]
+        if q >= 0:  # And at what the whole town talks about. With others he may carry it off, every other week
+            v = self.sight(q) // 2
+            if v > self.haul:
+                v = self.haul
+            v = v // POW[self.eyes(q, t) + 2] - n
+            if v > best:
+                return v
+        return best
 
     def suits(self, f, i):
         """A master takes a stranger half of the time, somebody whom he trusts more often."""
         j = self.owner[f]
+        if self.tie[i] == j and self.bond[i] >= 8:  # He has worked for him before
+            return 1
         if j >= P0:
             if self.dice(100, i, 6) >= 50 + self.like(j, i):
                 return 0
@@ -1069,6 +1545,7 @@ class Core:
         self.town[i] = u
         self.show(i, x)
         self.away[i] = self.days + DAYS[t * WIDE + u] + 1
+        self.lodge[i] = 7  # So many nights he needs a bed until he has found a home
 
     def leave(self, i):
         f = self.boss[i]
@@ -1153,6 +1630,14 @@ class Core:
                     q = f
                     k = MAKER[g]
                 luck = luck // GOODS
+        q = self.fame[t]
+        if q >= 0 and t == self.town[i]:
+            if self.sight(q) > self.box:  # A fortune in sight comes to everybody's mind: to take it, or to keep it for him
+                n = self.dice(4, i, 17)
+                if n == 0:
+                    k = BAND
+                elif n == 1:
+                    k = KEEP
         need = 2 * (self.talk[row + FOOD] * 7 // 10)
         f = -1
         fresh = 0
@@ -1167,9 +1652,13 @@ class Core:
                 if self.kind[q] == CART and self.gain[q] < worth:
                     worth = (worth + self.gain[q]) // 2
         elif k == KEEP:
-            need += 200
+            need += 12 * wage
             if have * 2 < need:
                 return 0
+            q = self.first[row + KEEPING]
+            if q >= 0:  # There is one already that nobody fills
+                if self.owed[q] * 2 < self.coin[q]:
+                    return 0
             q = 0
             n = 0
             while n < 4:  # What lies about in the homes of four people
@@ -1179,6 +1668,12 @@ class Core:
                         q += self.sight(g)
                 n += 1
             f = self.first[row + self.dice(CARRIED, i, 64)]  # And in the till of a shop, of which there is one for every three homes
+            g = self.fame[t]
+            if g >= P0:  # Whom everybody calls rich needs one
+                if self.saved[g] == 0:
+                    fresh = self.loss(t, HOME, self.sight(g), self.eyes(g, t)) // 200  # Half of what he has to fear
+            if q > 1000000:  # Else the number would not fit
+                q = 1000000
             n = q * self.folk[t] // 4
             if f >= 0:
                 n += self.sight(f) * self.folk[t] // 3
@@ -1187,7 +1682,8 @@ class Core:
                 n = 16 * have
             if n > 30000:
                 n = 30000
-            worth = n * self.talk[row + KEEPING] // 10000 + n // 200
+            worth = n * self.talk[row + KEEPING] // 10000 + n // 200 + fresh
+            fresh = 0
         elif k == BAND:
             if self.dice(8, i, 18) + 2 * self.hunger[i] < 2 + self.care(i) or self.town[i] != t:
                 return 0
@@ -1357,6 +1853,10 @@ class Core:
         if cost < 1:
             cost = 1
         self.spent = cost
+        if b < P0:
+            if self.good[f] == RAW1[self.good[b]] and self.good[f] != TOOL:  # What his work is made of
+                self.meet(b, self.owner[f], cost)
+                self.meet(self.owner[b], self.owner[f], cost)
         tax = cost // self.tax
         self.coin[b] -= cost
         self.coin[t] += tax
@@ -1448,6 +1948,8 @@ class Core:
         self.back[f] = 60
         self.rate[f] = 150
         self.shut[f] = -99
+        self.tie[f] = -1
+        self.bond[f] = 0
         self.fee[f] = self.talk[t * GOODS + KEEPING] // 2
         self.good[f] = FOOD
         if k < KEEP:
@@ -1466,6 +1968,11 @@ class Core:
         self.owner[f] = i
         self.shy[f] = 0
         self.fund[f] = 0
+        n = self.gala(t)
+        self.payon[f] = self.days + (n if n > 1 else n + 7)  # He pays for the first time when the others do
+        self.laid[f] = 0
+        self.given[f] = 0
+        self.late[f] = 0
         self.gave[f] = 2
         self.owing[f] = -99
         self.done[f] = 0
@@ -1474,6 +1981,7 @@ class Core:
         self.ask[f] = self.talk[t * GOODS + self.good[f]]
         n = self.talk[t * GOODS + FOOD] * 7 // 10
         self.wage[f] = self.paid[t] if self.paid[t] > n else n
+        self.due[f] = self.wage[f]
 
     def come(self, f, t):
         self.town[f] = t
@@ -1533,8 +2041,8 @@ class Core:
             y = RATE[good] * self.rich[f] // 100 * self.soil[f] // 1000 + 1  # And a loaf costs what the whole year costs
         raws = self.raws(good, t)
         if self.saved[f] > 0:  # Out of the strongroom comes what this week needs
-            self.withdraw(f, 2 * hands * wage + raws * full // 10)
-        have = self.coin[f] + self.saved[f]
+            self.withdraw(f, 2 * hands * wage + raws * full // 10 - self.given[f])
+        have = self.coin[f] + self.saved[f] + self.given[f]  # What he has handed out this afternoon counts as if it still lay there. Else it would matter who saw it
         more = self.more[f]
         if left <= 0 and self.fresh > 0:
             more += more // self.slow
@@ -1583,6 +2091,12 @@ class Core:
         self.offer(f, n)
         # Raw goods for a good week, gear, a guard for the till, debts, and the rest is for the owner
         need = bill
+        rest = bill - self.given[f]  # Of this week's pay he does not touch what is counted out
+        half = bill // 2 - self.given[f]
+        if rest < self.laid[f]:
+            rest = self.laid[f]
+        if half < self.laid[f]:
+            half = self.laid[f]
         if worth > wage and i >= P0 and have < bill * 2 + raws * full // 10:  # What the place lacks its master puts in, if it pays
             n = self.coin[i] + self.saved[i] - 2 * self.talk[row + FOOD]
             x = bill * 2 + raws * full // 10 + (self.talk[row + TOOL] // 10 if self.gear[f] < self.hands[f] else 0) - have
@@ -1596,29 +2110,30 @@ class Core:
             n = full * OF1[good] * 5 // 4 - self.in1[f]
             if n > 0:
                 need += n * self.talk[row + RAW1[good]] // 10
-                n = self.buy(f, t, RAW1[good], n, self.coin[f] - bill if self.coin[f] > bill else 0, self.bear(ask, raws, OF1[good], self.talk[row + RAW1[good]]))
+                n = self.buy(f, t, RAW1[good], n, self.coin[f] - rest if self.coin[f] > rest else 0, self.bear(ask, raws, OF1[good], self.talk[row + RAW1[good]]))
                 self.in1[f] += n
             n = full * OF2[good] * 5 // 4 - self.in2[f]
             if n > 0:
                 need += n * self.talk[row + RAW2[good]] // 10
-                n = self.buy(f, t, RAW2[good], n, self.coin[f] - bill // 2 if self.coin[f] > bill // 2 else 0, self.bear(ask, raws, OF2[good], self.talk[row + RAW2[good]]))
+                n = self.buy(f, t, RAW2[good], n, self.coin[f] - half if self.coin[f] > half else 0, self.bear(ask, raws, OF2[good], self.talk[row + RAW2[good]]))
                 self.in2[f] += n
-        self.equip(f, t, worth, bill)
+        self.outfit(f, t, worth, bill, half)
         self.protect(f, t, TILL, 1)
         if self.debt[f] > 0:
-            self.repay(f, bill)
-        elif self.coin[f] + self.saved[f] < need and worth > wage:
+            self.repay(f, rest)
+        elif self.coin[f] + self.saved[f] + self.given[f] < need and worth > wage:
             self.borrow(f, t, need, 400)
         if self.kind[f] != k or self.shy[f] >= self.weeks:
             return
         self.share(f, need * (4 + care) // 4)
-        have = self.coin[f] + self.saved[f]
+        have = self.coin[f] + self.saved[f] + self.given[f]
         n = have + (self.stock[f] * ask + self.gear[f] * self.talk[row + TOOL]) // 20  # Coin that has become goods and gear is not lost
-        self.shy[f] = self.shy[f] + 1 if have * 2 < wage or n * 2 < self.fund[f] or self.hands[f] == 0 else 0
+        self.shy[f] = self.shy[f] + 1 if have * 2 < wage or n * 2 < self.fund[f] or self.hands[f] == 0 and self.fresh == 0 else 0
         if self.shy[f] >= self.weeks:
             self.fail(f)
         elif i >= P0:
-            self.save(f, t, TILL, bill)
+            self.save(f, t, TILL, rest)
+            self.boast(f, t)
 
     def bear(self, ask, raws, each, now):
         """What he can give for ten pieces of a raw good, if everything else costs what it costs."""
@@ -1680,16 +2195,18 @@ class Core:
         self.brings[f] += self.down(made * 16 - self.brings[f], 8)  # What it is wont to bring and how many work there, in sixteenths
         self.team[f] += self.down(self.hands[f] * 16 - self.team[f], 8)
 
-    def equip(self, f, t, worth, bill):
+    def outfit(self, f, t, worth, bill, half):
         """One more set of gear, on credit if need be, if a third of a hand's work is worth more than what it wears off and its interest."""
         if self.gear[f] >= self.hands[f] or worth <= 0:
             return
         n = self.talk[t * GOODS + TOOL] // 10
         if worth // 3 < n // self.lasts + n // 50:
             return
-        if self.coin[f] < n + bill:
+        if self.coin[f] + self.given[f] < n + bill:
             self.borrow(f, t, n + bill, 400)
-        n = self.buy(f, t, TOOL, 1, self.coin[f] - bill // 2, (worth // 3) * 10 * self.lasts // 2)
+        if self.coin[f] <= half:
+            return
+        n = self.buy(f, t, TOOL, 1, self.coin[f] - half, (worth // 3) * 10 * self.lasts // 2)
         self.gear[f] += n
 
     def share(self, f, keep):
@@ -1700,7 +2217,7 @@ class Core:
             self.fund[f] = n
         if keep < self.fund[f]:
             keep = self.fund[f]
-        n = self.coin[f] + self.saved[f]
+        n = self.coin[f] + self.saved[f] + self.given[f]
         n = (n - keep) // 2 if n > keep else 0
         if i < 0:
             return
@@ -1709,7 +2226,8 @@ class Core:
         self.gain[f] = self.near(self.gain[f], n)
         if n > self.coin[f] and self.saved[f] > 0:
             self.withdraw(f, n)
-        self.pay(f, i, n)
+        x = self.coin[f] - self.laid[f]
+        self.pay(f, i, n if n < x else x)
         if i >= P0:
             self.pays[i] += n // 4
 
@@ -2222,7 +2740,7 @@ class Core:
                 self.borrow(f, t, v, 300)
             self.turn(f, g)
             top = self.news[u * GOODS + g] * 7 // 8
-            v = self.coin[f] - wage
+            v = self.coin[f] - wage if self.coin[f] > wage else 0
             q = self.first[t * GOODS + g]
             while q >= 0 and self.stock[f] < n:  # From one after the other, as long as it is worth the way
                 if self.kind[q] != CART and self.stock[q] > 0:
@@ -2269,11 +2787,18 @@ class Core:
         k = self.first[t * GOODS + KEEPING]
         if k < 0 or n < 100:
             return
-        price = n * (5 + self.care(self.owner[f]) // 4) // 400 + 1
-        if self.coin[k] < 3 * v or price * 400 > n * (3 + self.care(self.owner[f])):
+        price = n // 50 + 1
+        if self.coin[k] < 3 * v or self.coin[k] + self.lent[k] - self.owed[k] < 3 * v or price * 400 > n * (6 + self.care(self.owner[f])):
             return
         self.pay(f, k, price)
         self.surety[f] = k
+
+    def cover(self, x, n):
+        """A strongroom makes good what it stood for."""
+        k = self.surety[x]
+        if k >= 0:
+            if self.kind[k] == KEEP:
+                self.pay(k, x, n)
 
     # --- Robbing is a trade like others
 
@@ -2287,7 +2812,7 @@ class Core:
             if self.stock[f] == 0 or self.dice(4, f, 60) == 0:
                 self.close(f)
             return
-        j = 0
+        j = self.plan(f, t, n)
         while j < n * self.strikes and self.hands[f] > 0:
             self.strike(f, t, j)
             j += 1
@@ -2298,6 +2823,57 @@ class Core:
         if self.owner[f] >= 0:
             self.share(f, 4 * n * self.wage[f])
 
+    def plan(self, f, t, n):
+        """Several of them can carry a strongbox away. What the whole town talks about they watch for a week, and then all go there together, if it
+        promises each of them more than two usual weeks. In that week they do nothing else. Alone nobody dares. Returns how many strikes that costs."""
+        x = self.surety[f]
+        self.surety[f] = -1
+        if x < 0:
+            if n > 1:
+                x = self.fame[t]
+                if x >= 0:
+                    j = self.sight(x) // n
+                    if j > self.haul:
+                        j = self.haul
+                    if x >= P0:
+                        if self.boss[x] == f:
+                            return 0
+                    v = 2 * self.pays[self.boss.find(f, P0)]
+                    if v < self.bag:
+                        v = self.bag
+                    if j // POW[self.eyes(x, t) + 1] > v:
+                        self.surety[f] = x
+            return 0
+        if self.town[x] != t:
+            return 0
+        place = HOME if x >= P0 else TILL
+        e = self.eyes(x, t)
+        self.tries[t * 3 + place] += n
+        if self.dice(2 * POW[e], f, 72) == 0:
+            v = self.sight(x)
+            j = self.pay(x, f, v if v < n * self.haul else n * self.haul)
+            self.harm[t] += j
+            self.note(ROBBED, x, f, j)
+            self.blame(t, self.boss.find(f, P0), -3)
+        else:
+            q = self.boss.find(f, P0)
+            while q >= 0:
+                j = self.boss.find(f, q + 1)
+                if self.dice(e + 9, q, 73) < e:
+                    self.seize(q, x)
+                q = j
+        return n * self.strikes
+
+    def seize(self, q, x):
+        """Somebody holds him. Half of his coin goes to whom he wanted to rob, and he sits for three weeks."""
+        n = self.pay(q, x, self.coin[q] // 2)
+        self.note(SEIZED, q, x, n)
+        self.leave(q)
+        self.shame[q] = self.days + 180
+        self.away[q] = self.days + 21
+        self.eat(q, 21, 0)
+        self.seen[q] = self.away[q]
+
     def prey(self, f, t, x):
         """What he may expect to get at x, before he is seen."""
         if x < 0 or x == f:
@@ -2305,7 +2881,7 @@ class Core:
         if x >= P0:
             if self.boss[x] == f:
                 return 0
-        elif self.kind[x] == BAND:
+        elif self.kind[x] == BAND or self.town[x] != t:
             return 0
         n = self.sight(x)
         if n > self.bag:
@@ -2333,7 +2909,9 @@ class Core:
                     if self.kind[q] != CART or self.eta[q] == 0:
                         q = -1
             else:
-                q = self.somebody(t, who, 60 + n)
+                q = self.fame[t] if n == 3 else -1  # Everybody knows as well who is rich
+                if q < 0:
+                    q = self.somebody(t, who, 60 + n)
             v = self.prey(f, t, q)
             if v > best:
                 best = v
@@ -2353,6 +2931,7 @@ class Core:
             if n * 6 * POW[e + 1] <= v * self.care(self.owner[x]) and self.until[x] < self.days:
                 n = self.pay(x, f, n)
                 self.harm[t] += n
+                self.until[x] = self.days + 6  # For a week nobody else dares to come
                 self.note(TRIBUTE, x, f, n)
                 self.blame(t, self.boss.find(f, P0), -1)
                 return
@@ -2385,16 +2964,9 @@ class Core:
             if self.owner[f] >= 0:
                 self.think_of(t * MARKS + SIDE0 + LORD[self.owner[f]], -2)
             if x < P0:
-                k = self.surety[x]
-                if k >= 0:
-                    if self.kind[k] == KEEP:
-                        self.pay(k, x, v)
+                self.cover(x, v)
         elif self.dice(e + 9, who, 71) < e:
-            n = self.pay(q, x, self.coin[q] // 2)
-            self.note(SEIZED, q, x, n)
-            self.leave(q)
-            self.shame[q] = self.days + 180
-            self.away[q] = self.days + 21
+            self.seize(q, x)
 
     # --- A town, once a week
 
@@ -2476,6 +3048,9 @@ class Core:
                 self.used[GUARD] += 1
         # What the hall does not need, and what lies in the poor box beyond the need of the poor, goes to people for mending roads and roofs.
         # Where the other side is hated the hall keeps more and thinks of war
+        if self.coin[t] > 200 and self.regard[t * MARKS + SIDE0 + 1 - LORD[t]] < 0:  # Where the other side is disliked the hall fills its armory, as long as arms are not dear
+            n = self.buy(t, t, ARMS, 1, self.coin[t] - 200, self.wont[row + ARMS] // 16 * 9 // 8)
+            self.used[ARMS] += n
         n = self.coin[t] - 200
         if self.war > 0 and self.regard[t * MARKS + SIDE0 + 1 - LORD[t]] < -self.hate:
             self.quarrel(t)
@@ -2488,6 +3063,10 @@ class Core:
             q = self.somebody(t, t, 55)
             self.coin[q] += n // 2
         self.pious[t] = 0
+        x = self.fame[t]
+        if x >= 0:
+            if self.town[x] != t or self.sight(x) <= 4 * self.bag:
+                self.fame[t] = -1
         if t == 1:
             g = 0
             while g < CARRIED:  # The far harbour goes back to its own prices
@@ -2598,10 +3177,64 @@ class Core:
         self.food[i] = 10
         self.made[FOOD] += 10
         self.coin[i] = coin
+        self.floor[i] = coin
+        self.lodge[i] = 7
         self.sea += coin
         self.craft[i] = -1
         self.folk[t] += 1
         self.idle[t] += 1
+
+    def renew(self):
+        """An older save meets these rules. Each place goes on paying on its day, a week after its hands last came, and everybody is used to what he has."""
+        if self.phase == 1:
+            self.here = 0
+            self.turn_ = GROUND0 - 1
+        today = self.days  # The first day on which somebody can still be paid
+        if self.phase > 1:
+            today += 1
+        f = GROUND0
+        while f < PLACES:
+            self.payon[f] = self.days + 7
+            self.due[f] = self.wage[f]
+            self.tie[f] = -1
+            self.bond[f] = 0
+            self.late[f] = 0
+            self.laid[f] = 0
+            self.given[f] = 0
+            if self.kind[f] == BAND:  # These two rows mean something else now: what a band watches, and coin that found no room in a strongroom
+                self.surety[f] = -1
+            elif self.kind[f] == KEEP:
+                self.rest[f] = 0
+            if self.kind[f] >= 0:
+                i = self.boss.find(f, P0)
+                if i >= 0:
+                    n = self.seen[i] + 7
+                    if n < today:
+                        n = today
+                    self.payon[f] = n
+            f += 1
+        i = P0
+        while i < LAST:
+            self.floor[i] = self.coin[i]
+            self.lodge[i] = 0
+            self.early[i] = 0
+            self.tonight[i] = 0
+            self.tie[i] = -1
+            self.bond[i] = 0
+            i += 1
+        i = 0
+        while i < WIDE:  # Tonight the inns count their beds
+            self.host[i] = -1
+            self.tap[i] = -1
+            self.sleeper[i] = -1
+            self.beds[i] = 0
+            self.slept[i] = 0
+            self.bed[i] = 0
+            self.outside[i] = 0
+            self.lies[i] = 0
+            self.lies[WIDE + i] = 0
+            self.fame[i] = -1
+            i += 1
 
     # --- What the street needs to know. Packages, shop prices and speech ask these numbers, never the books
 
@@ -2691,7 +3324,7 @@ class Core:
                 f = self.town.find(t, P0)
                 while f >= 0:
                     if self.days - self.when[f] < 60 and self.much[f] > most:
-                        if self.what[f] == DEED or self.what[f] == ROBBED:
+                        if self.what[f] == DEED or self.what[f] == ROBBED or self.what[f] == LUCK:
                             most = self.much[f]
                             x = f
                     f = self.town.find(t, f + 1)
@@ -2740,18 +3373,87 @@ class Core:
 
     def loot(self, x, n):
         """A theft: one sack of coin, as large as a robber's, as frightening, and blamed on all who are like him in the same way."""
+        return self.take(x, n if n < self.bag else self.bag)
+
+    def take(self, x, n):
+        """What a theft does, whatever the thief can carry."""
         t = self.home[x] if x < P0 else self.town[x]
         place = HOME
         if x < P0:
             place = ROAD if self.kind[x] == CART else TILL
-        if n > self.bag:
-            n = self.bag
         n = self.pay(x, STRANGER, n)
+        if x < P0:
+            if self.laid[x] > self.coin[x]:
+                self.laid[x] = self.coin[x]
         if n > 0:
+            if self.tie[x] == STRANGER:
+                self.bond[x] = 0
             self.tries[t * 3 + place] += 1
             self.harm[t] += n
             self.note(DEED, x, STRANGER, n)
             self.blame(t, STRANGER, -1)
+        return n
+
+    def snatch(self, f, n):
+        """He takes the bag with what is counted out for the hands, or a part of it. The street has seen how much, so no sack sets a limit. Nobody makes that good
+        before they come."""
+        x = self.laid[f]
+        n = self.take(f, n if n < x else x)
+        x -= n
+        self.laid[f] = x if x < self.coin[f] else self.coin[f]
+        return n
+
+    def refill(self, f, n):
+        """He puts coin into that bag, his own or what somebody has lost. On other days it goes into the till."""
+        n = self.gift(f, n)
+        if self.payon[f] == self.days + 1 and self.kind[f] >= 0 and self.kind[f] < KEEP:
+            self.laid[f] += n
+        return n
+
+    def pay_due(self, i):
+        """How much somebody still has to get from his master on the next payday. Right as soon as it is counted out."""
+        f = self.boss[i]
+        if f < 0:
+            return 0
+        if self.kind[f] >= KEEP or self.away[i] > self.payon[f]:
+            return 0
+        n = self.due[f] * (self.payon[f] - self.seen[i]) // 7 - self.early[i]
+        return n if n > 0 else 0
+
+    def handed(self, i, n):
+        """The street has seen how a master gave somebody n coins out of the bag. So the evening pays him only what is missing."""
+        f = self.boss[i]
+        if f < 0:
+            return 0
+        n = self.pay(f, i, n if n < self.laid[f] else self.laid[f])
+        self.laid[f] -= n
+        self.given[f] += n
+        self.early[i] += n
+        return n
+
+    def absent(self, i, n):
+        """The street knows that somebody will be out of town for n days. If he misses his payday, his pay stays owed until the next one."""
+        self.away[i] = self.days + n
+        return n
+
+    def room_for(self, t, most):
+        """He asks for a bed. None is kept for him: he pays what the next one costs. If all are taken, the last guest leaves his to him for twice as much.
+        Returns what he paid, or nought."""
+        x = self.host[t]
+        n = self.asks(t)
+        k = 0
+        if n == 0:
+            x = self.sleeper[t]
+            n = self.last_bed(t)
+            k = 1
+        if n == 0 or n > most or n > self.coin[STRANGER] or x < 0 or x == STRANGER:
+            return 0
+        self.pay(STRANGER, x, n)
+        if k > 0:
+            self.outside[t] += 1
+        else:
+            self.slept[t] += 1
+        self.sleeper[t] = STRANGER
         return n
 
     def lift(self, f, n):
@@ -2771,10 +3473,31 @@ class Core:
         self.blame(t, STRANGER, -1)
         return n
 
+    def drop(self, where, n):
+        """He lets coin fall: on the market of town t (where is t) or by its road (WIDE + t). It is nobody's from then on."""
+        if n > self.coin[STRANGER]:
+            n = self.coin[STRANGER]
+        if n <= 0 or self.lies[where] > 1000000000 - n:
+            return 0
+        self.coin[STRANGER] -= n
+        self.lies[where] += n
+        return n
+
+    def pick_up(self, where, n):
+        """He takes coin from the ground like everybody else."""
+        if n > self.lies[where]:
+            n = self.lies[where]
+        if n <= 0:
+            return 0
+        self.lies[where] -= n
+        self.coin[STRANGER] += n
+        return n
+
     def gift(self, x, n):
         n = self.pay(STRANGER, x, n)
         if n > 0:
             self.keepsake(x, DEED, x, STRANGER, n)
+            self.meet(x, STRANGER, n)
             t = self.home[x] if x < P0 else self.town[x]
             self.drain[t] -= n
         return n
@@ -2784,6 +3507,134 @@ class Core:
         t = self.town[f]
         n = self.deal(STRANGER, t, t * GOODS + self.good[f], f, n, self.coin[STRANGER], 1000000)
         self.taken[self.good[f]] += n
+        return n
+
+    def counter(self, t, g, rich):
+        """Who in a town has most of a good lying there, or (rich) most coin to buy it. With ore somebody goes to a smith, and first to the one who lives from him.
+        So one smith feels it and not the whole town."""
+        best = -1
+        most = -1
+        k = g
+        while k < CARRIED:
+            if k == g or g == ORE and RAW1[k] == ORE:
+                f = self.first[t * GOODS + k]
+                while f >= 0:
+                    if self.owner[f] != STRANGER and self.kind[f] != HALL and g != ORE or self.kind[f] == SMITHY:
+                        n = self.stock[f] if k == g else self.in1[f]
+                        if rich > 0:
+                            n = self.coin[f] - self.laid[f]
+                            if n > 0 and self.tie[f] == STRANGER:
+                                n += 1000000
+                        if n > most:
+                            most = n
+                            best = f
+                    f = self.after[f]
+            k += 1
+        return best
+
+    def bought(self, t, g, n, c):
+        """The street has sold him n pieces for c coins. They come from the fullest counter, and the coin goes there, a part of it to the hall as always. What
+        did not lie there he would have liked to have. Returns the pieces that were there."""
+        f = self.counter(t, g, 1 if g == ORE else 0)
+        if f < 0:
+            self.pay(STRANGER, t, c)
+            self.asked[t * GOODS + g] += n
+            return 0
+        c = self.pay(STRANGER, f, c)
+        self.pay(f, t, c // self.tax)
+        if self.good[f] == g:
+            k = n if n < self.stock[f] else self.stock[f]
+            self.stock[f] -= k
+            if k > 0 and self.stock[f] == 0:
+                self.note(EMPTY, f, STRANGER, c)
+        else:
+            k = n if n < self.in1[f] else self.in1[f]
+            self.in1[f] -= k
+        self.taken[g] += k
+        self.passed[t * GOODS + g] += k
+        self.asked[t * GOODS + g] += n - k
+        return k
+
+    def sold(self, t, g, n, c):
+        """The street has bought n pieces from him for c coins. They lie with the richest of those who deal in them, who pays as far as his till reaches, without the
+        coin that is counted out for his hands. Returns how much that was."""
+        f = self.counter(t, g, 1)
+        if f < 0:
+            return 0
+        if self.good[f] == g:
+            self.stock[f] += n
+        else:
+            self.in1[f] += n
+        self.taken[g] -= n
+        if g == ORE:  # He lives from whoever brings it, as in supply()
+            self.meet(f, STRANGER, n * self.talk[t * GOODS + g] // 10)
+            self.meet(self.owner[f], STRANGER, n * self.talk[t * GOODS + g] // 10)
+        n = self.coin[f] - self.laid[f]
+        if n <= 0:
+            return 0
+        return self.pay(f, STRANGER, c if c < n else n)
+
+    def draw(self, f, n):
+        """He takes coin out of a till of his own. So much less has he put into the place."""
+        if self.owner[f] != STRANGER:
+            return 0
+        n = self.pay(f, STRANGER, n)
+        if self.fund[f] > self.coin[f] + self.saved[f]:
+            self.fund[f] = self.coin[f] + self.saved[f]
+        return n
+
+    def supply(self, f, g, n, trust):
+        """He lays raw goods on a master's counter. The master pays what people talk of, if his work bears it, from his till but not from the wages, and takes
+        what his hands work up in three weeks. What the till cannot pay he may leave there on trust: the master owes it without interest and pays
+        when he can. Returns the pieces."""
+        t = self.home[f]
+        k = self.kind[f]
+        if k < SMITHY or k > TAILOR:
+            return 0
+        good = self.good[f]
+        hands = self.hands[f] if self.hands[f] > 0 else 1
+        want = hands * self.yields(f, k, good, t, 0) * 21 // 1000 + 1
+        each = 0
+        if RAW1[good] == g and OF1[good] > 0:
+            each = OF1[good]
+            want = want * each - self.in1[f]
+        elif RAW2[good] == g and OF2[good] > 0:
+            each = OF2[good]
+            want = want * each - self.in2[f]
+        if each == 0:
+            return 0
+        if n > want:
+            n = want
+        ask = self.talk[t * GOODS + g]
+        most = self.bear(self.ask[f], self.raws(good, t), each, ask)
+        if ask > most:
+            ask = most
+        if ask < 1:
+            return 0
+        most = (self.coin[f] - hands * self.wage[f]) * 10 // ask if self.coin[f] > hands * self.wage[f] else 0
+        if trust == 0 or self.debt[f] > 0 and self.lender[f] != STRANGER:
+            if n > most:
+                n = most
+        if n <= 0:
+            return 0
+        most = most * ask // 10
+        if most > n * ask // 10:
+            most = n * ask // 10
+        if RAW1[good] == g:
+            self.in1[f] += n
+        else:
+            self.in2[f] += n
+        self.taken[g] -= n
+        self.pay(f, STRANGER, most)
+        self.pay(STRANGER, t, most // self.tax)
+        if n * ask // 10 > most:
+            if self.debt[f] == 0:
+                self.lender[f] = STRANGER
+                self.cost_[f] = 0
+                self.missed[f] = 0
+            self.debt[f] += n * ask // 10 - most
+        self.meet(f, STRANGER, n * self.talk[t * GOODS + g] // 10)
+        self.meet(self.owner[f], STRANGER, n * self.talk[t * GOODS + g] // 10)
         return n
 
     def sell(self, t, u, g, n, price):
@@ -2896,3 +3747,12 @@ class Core:
         if self.owner[f] == STRANGER:
             return 0
         return self.pay(f, STRANGER, self.wage[f] * n // 7)
+
+    # --- What only an old save still calls. If it was made while an evening was being reckoned, whoever was at work then goes on with the instructions of that day,
+    # and those know the others by their names and by how much they want to hear. So no function ever changes its values: a new meaning gets a new name
+
+    def wish(self, i, t, bread, week, got):
+        self.wishes(i, t, bread, week)
+
+    def equip(self, f, t, worth, bill):
+        self.outfit(f, t, worth, bill, bill // 2)

@@ -1,11 +1,18 @@
-"""Guests without a name for the Bannered Mare and the Bee and Barb, who come by the number of the evening.
+"""Guests without a name for the Bannered Mare and the Bee and Barb, who come when their homes have coin for a mug.
 
-Nineteen people belong to each inn. Each has a rank in the faction SIGuests, and the package for the evening compares it
-with one global of the land, the number of those who sit at the inn tonight. So with 5 there come five, with 17 eleven
-and with 34 all. No script counts or chooses, and nobody says why the room is full. Above six one guest stands for about
-two homes.
+Nineteen people belong to each inn. Nobody tells them why they go out, and nobody says why the room is full.
 
-inns.json has both inns. Its keys:
+At the Mare the pocket decides. Each guest stands for homes of Whiterun, for the same ones as long as these live there.
+Every evening SIPockets.psc puts the coin into the pocket that the books say those homes leave at the inn. The package for
+the evening only asks whether it buys a mug. With each full hour a mug goes into the till, and whoever has nothing left
+gets up and goes home. So a stolen purse empties a seat, and a gift fills one. The hands of the farms in lines, where
+people come for their pay in person, have a face each. Somebody who knows them sees who was not paid.
+
+At the Bee and Barb each has a rank in the faction SIGuests, and the package compares it with one global of the land, the
+number of homes that sit at the inn tonight. So with 5 there come five, with 17 eleven and with 34 all. Above six one
+guest stands for about two homes.
+
+inns.json has both inns, and lines. The keys of an inn:
 
 room       the inn
 furniture  stands there for good, and only the guests sit on it. With four guests the long table is still empty. open
@@ -34,14 +41,16 @@ rest of the way they walk.
 from math import cos, radians, sin
 
 from integration import esp, land
-from integration.esp import numbers, text
+from integration.branch_plugin import NO_RESPAWN
+from integration.esp import ANYHOW, Alias, Script, numbers, text
 from integration.law import RESPAWNS
 from integration.people import AUTO_STATS, BODY, FACE, SEX, borrows_face, package_fields
 
 
-SCRIPTS = ("SIUsher",)
+SCRIPTS = ("SIUsher", "SIPockets", "SIGuest")
 # 1D00 to 1DFF belong to the guests. number() has the numbers of each inn
-IDS = {"SIUsherQuest": 0x1D00, "SIGuests": 0x1D01, "SIGuestLodge": 0x1D02, "GuestLodgeMark": 0x1D03}
+IDS = {"SIUsherQuest": 0x1D00, "SIGuests": 0x1D01, "SIGuestLodge": 0x1D02, "GuestLodgeMark": 0x1D03,
+       "SIPocketsQuest": 0x1DE0, "SIMug": 0x1DE1, "GuestTill": 0x1DE2}
 FIRST = {"way": (0x1D04, 4), "house": (0x1D0C, 1), "floor": (0x1D10, 9), "furniture": (0x1D20, 8),
          "cut": (0x1D30, 8)}
 SEATS, SORTS = 20, ("person", "faces", "guest", "place")  # From 1D40 on, twenty of each sort for each inn
@@ -56,6 +65,9 @@ FURNITURE = {"0B0104": (6, 107, -95, 95, True), "0B0105": (3, 107, -52, 95, True
 # An invisible box on the layer that cuts it out of the walk map. The stock game has 441 of them, five around tables of
 # this sort. Its height and that of its middle are the same as there
 BOX, CUTS, TALL, RAISED = "000021", 49, 54, 44
+PURSES = "Mare"  # The inn where the pocket decides. At the other one ranks do
+HAND = "Farmhand"  # So those are called of whom each can stand for a single hand of a farm
+HOMES = 240  # In the land, all towns together
 CITIZEN = "01326B"  # A class
 OUT_OF_EVENTS = "0ABDAE"  # Whoever is in this stock faction gets no part in a random event
 UNSEEN, STANDING = "00003B", "097539"  # A mark, and one at which people stand and drink
@@ -130,6 +142,7 @@ class Guests:
             for i, (rank, guest) in enumerate(zip(self.plan["ranks"], inn["guests"])):
                 self.guest(t, inn, i, rank, **guest)
         self.usher()
+        self.pockets()
 
     def lodge(self):
         """The closed room. Nobody ever loads it, so nothing there is reset either."""
@@ -160,7 +173,9 @@ class Guests:
         """Two packages that lead to the inn, for all who sit and all who stand, and two that lead home."""
         name = inn["name"]
         self.plugin.place(self.raw(inn["house"]), number("house", t), self.raw(UNSEEN), inn["behind"], persistent=True)
-        tonight = self.builder.conditions([["GetFactionRank", "SIGuests", "<=", land.NAMED(inn["town"], "Inn")]])
+        asks = (["GetItemCount", "Gold", ">=", "SIMug"] if name == PURSES else
+                ["GetFactionRank", "SIGuests", "<=", land.NAMED(inn["town"], "Inn")])
+        tonight = self.builder.conditions([asks])
         evening = dict(start=OPENS, hours=HOURS, conditions=tonight, speed="fast walk")
         near = {"gate": ["near", self.raw(inn["gate"]), 200], "house": ["near", self.raw(f"BehindTheDoor{name}"), 100]}
         for i, fields in enumerate((  # None of them opens or closes a door
@@ -218,4 +233,19 @@ class Guests:
             "SIUsher", People=[f"Guest{name}" for name in each], Places=[f"Place{name}" for name in each], Doors=doors,
             Gates=gates, Inns=[inn["door"] for inn in self.plan["inns"]], Wilds="00003C",
             Evenings=[f"{way}{inn}" for inn in inns for way in WAYS[:2]],
-            Homes=[f"{way}{inn}" for inn in inns for way in WAYS[2:]], Lodge="GuestLodgeMark")])
+            Homes=[f"{way}{inn}" for inn in inns for way in WAYS[2:]], Lodge="GuestLodgeMark", Pockets="SIPocketsQuest")])
+
+    def pockets(self):
+        """The till stands where nobody comes. Each guest of the Mare has an alias that watches their pocket."""
+        plugin, raw = self.builder.plugin, self.raw
+        guests = next(inn["guests"] for inn in self.plan["inns"] if inn["name"] == PURSES)
+        self.builder.figure("SIMug", f"{IDS['SIMug']:X}", 1, "s")
+        plugin.place(raw("SIGuestLodge"), IDS["GuestTill"], raw("SIDesk"), (0, 0, 0), persistent=True, flags=NO_RESPAWN)
+        script = self.builder.script(
+            "SIPockets", Books="SIFabricBooks", Usher="SIUsherQuest", Gold="Gold", Mug="SIMug", Till="GuestTill",
+            Seats=land.NAMED(self.plan["inns"][0]["town"], "Inn"), Lines=self.plan["lines"], Ranks=self.plan["ranks"],
+            Hands=[i for i, guest in enumerate(guests) if guest["called"] == HAND], Face=[-1] * HOMES,
+            Alone=[-1] * len(guests))
+        watch = Script("SIGuest", {"Pockets": raw("SIPocketsQuest")})
+        plugin.quest(IDS["SIPocketsQuest"], "SIPocketsQuest", start=True, once=True, scripts=[script], aliases=[
+            Alias(i, f"Pocket{i + 1}", raw(f"Guest{PURSES}{i + 1:02}"), (watch,), ANYHOW) for i in range(len(guests))])

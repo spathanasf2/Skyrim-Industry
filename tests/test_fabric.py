@@ -1,4 +1,5 @@
 """The rules of the fabric: 240 homes in ten towns. fabric/core.py holds them, and the compiled script has to live the very same life."""
+import ast
 import random
 import re
 import subprocess
@@ -11,6 +12,8 @@ HERE = ROOT / "fabric"
 sys.path[:0] = [str(HERE), str(ROOT)]
 import build_script  # noqa: E402
 import model as m  # noqa: E402
+import same  # noqa: E402
+import start_values  # noqa: E402
 from tests.test_integration_compile import creation_kit  # noqa: E402
 
 
@@ -26,7 +29,284 @@ def random_deed(w, r):
         ("guard", dict(town=town, holder="market", days=9)), ("guard", dict(town=town, road=True, days=9)), ("close_road", {"from": town, "to": r.choice(m.NAMES)}), ("open_road", {"from": town, "to": r.choice(m.NAMES)})))
 
 
+def rule(name):
+    """One rule as a tree of its program."""
+    return next(n for n in ast.walk(ast.parse((HERE / "core.py").read_text(encoding="utf-8"))) if isinstance(n, ast.FunctionDef) and n.name == name)
+
+
+def named(tree):
+    return {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)} | {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+
+
+def guests(w, town=0):
+    return w.sign[town * m.SIGNS + 5]
+
+
+def eve(seed, past=2):
+    """Whiterun on an evening after which most hands of the town have their payday, found by what the masters have chosen."""
+    w = m.World(seed, past=past)
+
+    def due(k):
+        return sum(w.hands[f] for f in range(m.GROUND0, m.PLACES) if 0 <= w.kind[f] < m.KEEP and w.home[f] == 0 and w.payon[f] == w.days + k)
+    for _ in range(28):
+        if due(1) * 2 >= sum(map(due, range(1, 9))) > 0:
+            break
+        w.day()
+    return w
+
+
+def line(w, f, wrong=1):
+    """A payday in the street: on the afternoon before the evening everybody whom farm f owes gets their coin in the hand. Returns {home: coins}."""
+    got = {}
+    for i in range(m.P0, m.LAST):
+        if w.boss[i] == f:
+            got[i] = w.handed(i, w.pay_due(i))
+            w.early[i] *= wrong
+    return got
+
+
 class Fabric(unittest.TestCase):
+    # --- A full purse leads to the inn, whatever its source
+
+    def test_a_gold_rain_in_midweek_fills_the_inn_like_a_payday_and_no_pay_leaves_it_empty(self):
+        """The acceptance test of the owner. 60 coins for every home of Whiterun, three days after payday."""
+        usual, rain, dry, quiet = [], [], [], []
+        for seed in range(9300, 9312):
+            a = eve(seed)
+            b, c = a.copy(), a.copy()
+            for f in range(m.TOWNS, m.PLACES):  # Tonight every till and every master's purse in town is empty
+                if c.kind[f] >= 0 and c.home[f] == 0:
+                    c.coin[f] = c.saved[f] = c.laid[f] = 0
+                    if c.owner[f] >= m.P0:
+                        c.coin[c.owner[f]] = 0
+            for d in range(5):
+                if d == 3:
+                    for i in range(m.P0, m.LAST):
+                        b.coin[i] += 60 * (b.town[i] == 0)
+                for w in (a, b, c):
+                    w.day()
+                if d == 0:
+                    usual.append(guests(a)), dry.append(guests(c))
+                elif d == 3:
+                    rain.append(guests(b)), quiet.append(guests(a))
+                elif d == 4:
+                    rain[-1] = max(rain[-1], guests(b))
+        self.assertGreater(sum(usual), 10 * len(usual))
+        self.assertGreaterEqual(2 * sum(rain), sum(usual))
+        self.assertLess(3 * sum(dry), sum(usual))
+        self.assertLess(3 * sum(quiet), sum(usual))  # Evenings thin out because purses do
+
+    def test_the_land_with_which_every_game_begins_shows_it_as_well(self):
+        """If this fails after a change of the rules: python -B fabric/start_values.py weeks 102 3, and see there how to choose another land."""
+        filled, lines = start_values.weeks(lucks=3, days=42)
+        self.assertGreater(min(filled.values()), 80, filled)
+        for farm in (17, 18):  # Pelagia and Chillfurrow, where the street shows the line
+            self.assertGreater(sorted(lines[farm])[len(lines[farm]) // 4], 3, lines)
+
+    def test_no_line_of_the_rules_speaks_of_payday_as_a_time_for_fun(self):
+        """Whoever decides about the evening and about wishes sees a purse, never wages, masters or a day of the week."""
+        for name in ("evening", "wishes", "pick", "enjoy", "inns", "rest_at", "asks", "carter"):
+            with self.subTest(name):
+                self.assertEqual(named(rule(name)) & {"payon", "laid", "late", "due", "early", "wage", "pays", "got", "seen"}, set())
+        self.assertFalse(hasattr(m, "PAYS"))  # No table of weekdays
+
+    def test_the_masters_of_a_town_find_a_common_payday_by_themselves(self):
+        together = apart = 0
+        for seed in range(6):
+            for past, row in ((0, 0), (2, 1)):
+                w, days = m.World(seed, past=past), [0] * 7
+                for f in range(m.GROUND0, m.PLACES):
+                    if 0 <= w.kind[f] < m.KEEP and w.home[f] == 0:
+                        days[w.payon[f] % 7] += w.hands[f]
+                together, apart = together + row * max(days) * 100 // sum(days), apart + (1 - row) * max(days) * 100 // sum(days)
+        self.assertGreater(together / 6, 75)
+        self.assertLess(apart / 6, 60)
+
+    def test_the_street_can_read_who_sits_at_the_inn_and_with_how_much(self):
+        w = m.World(61)
+        for _ in range(60):
+            w.day()
+            for t in range(m.TOWNS):
+                row = [w.tonight[i] for i in range(m.P0, m.LAST) if w.town[i] == t]
+                self.assertEqual(sum(n > 0 for n in row), guests(w, t))
+            self.assertGreaterEqual(min(w.tonight), 0)
+            self.assertLess(max(w.tonight), 200)
+
+    # --- Pay in person
+
+    def test_whoever_was_paid_in_the_street_is_not_paid_again_by_the_books(self):
+        class Counting(m.World):
+            def wages(self, i, f, *how):
+                had = self.coin[i]
+                got = m.World.wages(self, i, f, *how)
+                self.told_[i] = got, self.coin[i] - had
+                return got
+
+        def paid(wrong):
+            """How many hands of a farm have another number of coins or another opinion of their pay after such a payday than after one that nobody saw."""
+            others = seen = 0
+            for seed in (3, 4, 5):
+                w = eve(seed)
+                w.__class__, w.told_ = Counting, {}
+                f = max((f for f in range(m.GROUND0, m.FREE) if w.kind[f] == m.FARM and w.payon[f] == w.days + 1), key=lambda f: w.laid[f])
+                a, b = w.copy(), w.copy()
+                a.__class__ = b.__class__ = Counting
+                a.told_, b.told_ = {}, {}
+                got = line(b, f, wrong)
+                self.assertEqual({i: a.pay_due(i) for i in got}, got)
+                a.day(), b.day()
+                a.check(), b.check()
+                for i, n in got.items():
+                    seen += n
+                    others += (n + b.told_[i][1], b.told_[i][0]) != (a.told_[i][1], a.told_[i][0])
+                self.assertEqual((max(b.early), max(b.given)), (0, 0))
+                self.assertLess(abs(a.coin[f] - b.coin[f]) * 4, sum(got.values()))  # Nor has the master, but for what others bought in his barn
+            self.assertGreater(seen, 200)
+            return others
+        self.assertEqual(paid(1), 0)
+        self.assertGreater(paid(0), 20)  # The planted fault: the books forget what the street has paid
+
+    def test_a_robbed_bag_leaves_the_hands_unpaid_and_a_new_one_pays_them(self):
+        w = eve(7)
+        f = max((f for f in range(m.GROUND0, m.FREE) if w.kind[f] == m.FARM and w.home[f] == 0), key=lambda f: w.laid[f] * (w.payon[f] == w.days + 1))
+        bag, hands = w.laid[f], [i for i in range(m.P0, m.LAST) if w.boss[i] == f]
+        self.assertGreater(bag, 60)
+        owed = {i: w.pay_due(i) for i in hands}
+        before = w.coin[f]
+        robbed = w.copy()
+        self.assertEqual(robbed.snatch(f, bag), bag)  # A whole bag, however much a robber's sack holds
+        self.assertEqual((robbed.laid[f], robbed.coin[f], robbed.coin[m.STRANGER]), (0, before - bag, bag))
+        self.assertEqual([robbed.handed(i, 5) for i in hands], [0] * len(hands))  # Nothing is left to hand out
+        helped = robbed.copy()
+        self.assertEqual(helped.refill(f, bag), bag)
+        self.assertEqual(helped.laid[f], bag)
+        for v in (w, robbed, helped):
+            v.coin[m.STRANGER] = 0
+            v.day()
+            v.check()
+        self.assertEqual([v.gave[f] for v in (w, robbed, helped)], [2, 0, 2])
+        self.assertGreater(sum(w.tonight[i] for i in hands), 2 * sum(robbed.tonight[i] for i in hands))
+        self.assertGreater(sum(owed.values()), 60)
+
+    # --- Counters, gold on the ground, beds
+
+    def test_what_the_player_buys_and_sells_in_the_street_is_in_the_books_to_the_last_coin(self):
+        w, r = m.World(62), random.Random(62)
+        total = lambda: sum(w.coin) + sum(w.pot) + sum(w.lies) - w.sea
+        for day in range(120):
+            t, g, n, c = r.randrange(10), r.choice((m.FOOD, m.ALE, m.ORE)), r.randrange(1, 30), r.randrange(1, 200)
+            w.coin[m.STRANGER] = 500
+            before, shelf = total(), sum(w.stock) + sum(w.in1)
+            if day % 2:
+                got = w.bought(t, g, n, c)
+                self.assertEqual(w.coin[m.STRANGER], 500 - c)
+                self.assertEqual(shelf - sum(w.stock) - sum(w.in1), got)
+            else:
+                got = w.sold(t, g, n, c)
+                self.assertEqual(w.coin[m.STRANGER], 500 + got)
+                self.assertIn(sum(w.stock) + sum(w.in1) - shelf, (0, n))
+                self.assertLessEqual(got, c)
+            self.assertEqual(total(), before)
+            w.coin[m.STRANGER] = 0
+            w.day()
+            w.check()
+
+    def test_coin_on_the_ground_is_found_and_none_of_it_is_lost(self):
+        w = m.World(63)
+        w.coin[m.STRANGER] = 1_020_000
+        self.assertEqual((w.drop(0, 1_000_000), w.drop(m.WIDE, 20_000), w.pick_up(0, 400), w.drop(4, 9999)), (1_000_000, 20_000, 400, 400))
+        total, poor = sum(w.coin) + sum(w.pot) + sum(w.lies) - w.sea, sorted((i for i in range(m.P0, m.LAST) if w.town[i] == 0), key=lambda i: w.coin[i])
+        poor = poor[:len(poor) // 3]
+        w.day()
+        w.check()
+        self.assertEqual((sum(w.coin) + sum(w.pot) + sum(w.lies) - w.sea, w.lies[0]), (total, 0))
+        self.assertGreater(sum(w.coin[i] for i in poor), 200_000)  # Whoever is poor has time
+        self.assertGreater(guests(w), 20)
+
+    def test_a_bed_costs_more_the_fewer_are_left_and_the_last_guest_sells_theirs(self):
+        w = m.World(64)
+        while w.host[0] < 0 or w.slept[0] >= w.beds[0]:
+            w.day()
+        w.coin[m.STRANGER], asked = 100_000, []
+        while w.asks(0) > 0:
+            asked.append(w.asks(0))
+            self.assertEqual(w.last_bed(0), 0)
+            self.assertEqual(w.room_for(0, asked[-1] - 1), 0)  # Not for less
+            self.assertEqual(w.room_for(0, asked[-1]), asked[-1])
+        self.assertEqual(asked, sorted(asked))
+        self.assertEqual((w.slept[0], w.room_for(0, 10 ** 6)), (w.beds[0], 0))  # They would buy it from themselves
+        w.sleeper[0] = m.P0
+        had, price = w.coin[m.P0], w.last_bed(0)
+        self.assertGreater(price, asked[-1])
+        self.assertEqual((w.room_for(0, price), w.coin[m.P0] - had, w.slept[0]), (price, price, w.beds[0]))
+
+    # --- Credit, boxes and robbers who plan
+
+    def test_a_careful_debtor_pays_all_he_can_and_a_careless_one_only_the_interest(self):
+        w = m.World(66)
+        for i in range(m.P0, m.LAST):
+            w.debt[i], w.cost_[i], w.lender[i], w.missed[i], w.coin[i] = 40, 200, m.P0 + (i - m.P0 + 8) % 240, 0, 100
+            w.repay(i, 30)
+            self.assertEqual(w.debt[i], 0 if w.care(i) > 5 else 40 if w.care(i) < 3 else 40 - 34, w.care(i))
+            w.debt[i], w.lender[i] = 0, -1
+        careless = [i for i in range(m.P0, m.LAST) if w.care(i) < 3]
+        self.assertEqual(len(careless) * 4, m.FOLKS)
+        self.assertEqual({w.race[i] for i in careless}, {w.race[i] for i in range(m.P0, m.LAST)})  # The nature of a home, never of a people
+
+    def test_strongrooms_live_for_months_and_not_for_weeks(self):
+        """Before they looked at what they own they closed 88 times in 10,000 days."""
+        days = closed = 0
+        for seed in range(900, 905):
+            w, there = m.World(seed), set()
+            for _ in range(600):
+                w.day()
+                now = {(f, w.owner[f]) for f in range(m.FREE, m.PLACES) if w.kind[f] == m.KEEP}
+                days, closed, there = days + len(now), closed + sum(w.kind[f] != m.KEEP for f, _ in there - now), now
+        self.assertGreater(days, 5000)
+        self.assertLess(closed * 10000 / days, 50)
+
+    def test_a_fortune_in_sight_is_carried_off_by_several_who_planned_it(self):
+        def lost(**options):
+            most = 0
+            for seed in range(70, 76):
+                w = m.World(seed, past=1, **options)
+                for _ in range(60):
+                    w.day()
+                rich = next(i for i in range(m.P0, m.LAST) if w.town[i] == 4)
+                w.coin[rich] += 30000
+                for _ in range(250):
+                    w.day()
+                    if w.when[rich] == w.days and w.what[rich] == m.ROBBED:
+                        most = max(most, w.much[rich])
+                w.check()
+            return most
+        self.assertGreater(lost(), 2000)
+
+    # --- Old saves
+
+    def test_every_new_row_is_filled_when_an_older_save_goes_on(self):
+        """A save keeps the rows that it knows and gets every other from the plugin: the numbers of other people."""
+        script = build_script.Script()
+        script.text()
+        fresh = set(script.rows) - same.KNOWN
+        self.assertLessEqual({"payon", "floor", "tonight", "lies", "given"}, fresh)
+        said = {ast.unparse(n.value)[5:] for x in ast.walk(rule("renew")) if isinstance(x, ast.Assign) for n in x.targets if isinstance(n, ast.Subscript)}
+        self.assertEqual(fresh - said, set(), "renew() has to set these")
+        self.assertEqual(same.KNOWN - set(script.rows), set())  # And no row that a save knows has gone
+        for parts in (0, 9, 30, 90):  # Also in the middle of a day
+            w = m.World(65)
+            total = sum(w.coin) + sum(w.pot) - w.sea
+            same.older(w, parts, script.rows)
+            w.renew()
+            while w.part():
+                pass
+            for _ in range(28):
+                w.day()
+            w.check()
+            self.assertEqual(sum(w.coin) + sum(w.pot) + sum(w.lies) - w.sea, total)
+            self.assertEqual([i for i in range(m.P0, m.LAST) if w.seen[i] < w.days - 18 and w.away[i] <= w.days], [])  # A payday may be late, or missed on the road
+            self.assertGreater(max(w.inn[:7]), 8)  # And payday goes on
+
     def test_every_coin_every_piece_and_every_claim_adds_up_whatever_the_visitor_does(self):
         for seed in (11, 12, 13):
             w, r = m.World(seed, past=0), random.Random(seed)
@@ -225,11 +505,14 @@ class Compiled(unittest.TestCase):
         told(begun("build_script.py"))
         # They take a minute together and do not need each other
         cls.same, cls.clock, cls.update = begun("same.py", "80", "61", "1", "deeds"), begun("clock.py", "3"), begun("update.py", "34")
-        cls.smith = begun("smith.py")
+        cls.smith, cls.old = begun("smith.py"), begun("same.py", "24", "40", "1", "old")
 
     def test_it_lives_the_same_life_whatever_the_visitor_does(self):
         said = told(self.same)
         self.assertIn("every number the same every day", said)
+
+    def test_a_save_of_the_first_land_lives_the_same_life_after_its_rows_were_filled(self):
+        self.assertIn("every number the same every day", told(self.old))
 
     def test_the_clock_wakes_itself_and_lets_nobody_turn_a_day_twice(self):
         said = told(self.clock)

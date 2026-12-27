@@ -1,11 +1,12 @@
 Scriptname SIUsher extends Quest
 {Carries the guests of the inns over the one gap that nobody can walk: from the closed room where they spend the day to
 the door from which they set out, and from there back again. It looks at all of them once an hour, whenever the land has
-news, and after midnight every quarter of an hour until the last one is at home.
+news, and every quarter of an hour while somebody is on the way home.
 
-All of them decide by themselves whether they go to the inn tonight. Their packages compare the rank of each with one
-number of the land. This script knows neither that number nor a reason. It only asks what they want to do, and never
-moves anybody whom the player can see.
+All of them decide by themselves whether they go to the inn tonight. At the Bannered Mare their packages ask whether the
+coin in their pocket buys a mug, at the Bee and Barb they compare the rank of each with one number of the land. This
+script knows neither. It only asks what they want to do, and never moves anybody whom the player can see. But it says to
+SIPockets when an evening begins and when a mug is empty, because nobody may be asked before that is done.
 
 People whom nobody sees take their time to choose, and some whom it had just carried to the inn were back in the closed
 room a few seconds later. So after anything that can change their minds it looks several times, asks anew each time, and
@@ -28,6 +29,8 @@ Package[] Property Homes Auto
 {Those that lead home.}
 ObjectReference Property Lodge Auto
 {A mark in the closed room. The plugin puts everybody there.}
+SIPockets Property Pockets Auto Hidden
+{What the guests of the first inn have on them. Hidden, because a save of an older release gets it from the plugin.}
 
 Float Property Gap = 7.0 AutoReadOnly Hidden
 {Days until somebody else has the place of a dead guest.}
@@ -67,7 +70,11 @@ Event OnUpdateGameTime()
         missedAt = now
     EndIf
     Int hour = (now as Int) % 24
-    Ask(jumped, jumped || hour == 20 || hour == 0) ; When the evenings begin and when they end
+    Int dry = 0
+    If Pockets
+        dry = Pockets.Drink(jumped)
+    EndIf
+    Ask(jumped, jumped || dry > 0 || hour == 20 || hour == 0) ; When the evenings begin, and when some or all go home
 EndEvent
 
 ; Three minutes after every full hour, because people whom nobody sees choose what to do at full hours.
@@ -88,8 +95,17 @@ Event OnUpdate()
     NextHour(now)
     Bool jumped = now - missedAt < Late
     missedAt = -99.0
+    If Pockets
+        Pockets.Fill()
+        Pockets.Drink(True) ; If it is later than nine by now, nobody has seen how they sat there
+    EndIf
     Ask(jumped, True)
 EndEvent
+
+; Whether this guest is at the inn.
+Bool Function Inside(Int i)
+    Return People[i].GetParentCell() == Places[i].GetParentCell()
+EndFunction
 
 Float Function Hours()
     Return Utility.GetCurrentGameTime() * 24.0
@@ -150,6 +166,7 @@ Int Function Look(Int me)
     Bool over = jumped || (hour >= 4.0 && hour < 19.0) ; By four even those who got stuck on the way are at home
     Int carried = 0
     Int out = 0
+    Int home = 0
     Int each = People.Length / Inns.Length
     Bool shut = False
     unsure = False
@@ -170,10 +187,11 @@ Int Function Look(Int me)
                 carried += 1
             ElseIf here != closed
                 out += 1
+                home += leaving[i] as Int
             EndIf
         EndIf
     EndWhile
-    If out > 0 && hour < 4.0 && holder == me
+    If (home > 0 || (out > 0 && hour < 4.0)) && holder == me
         ; Or half of them would stand behind a stranger's door for an hour, in everybody's way
         RegisterForSingleUpdateGameTime(0.25)
     EndIf
@@ -253,6 +271,9 @@ Function Bury(Int i, Actor player)
     ElseIf now - died[i] >= Gap
         If who.IsDisabled() || !Sees(player, who)
             Replace(who)
+            If Pockets && i < Pockets.Alone.Length
+                Pockets.Born(i)
+            EndIf
             died[i] = 0.0 ; Not before. If this thread ends on the way, the next one has to do it again
         EndIf
     ElseIf now - died[i] >= 1.0 && !who.IsDisabled() && !Sees(player, who)

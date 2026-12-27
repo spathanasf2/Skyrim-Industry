@@ -1,11 +1,13 @@
 Scriptname SIGuestsTest extends Quest
-{Shows the Bannered Mare and the Bee and Barb with many, some and few guests, counts who sits, stands and is stuck, lets
-the inn close, waits at the Mare until people come in by the door, and gives a dead one's place to somebody else. Not
-part of the mod.}
+{Shows the Bannered Mare and the Bee and Barb with many, some and few guests, counts who sits, stands and is stuck, takes
+coin out of pockets and puts some in, lets a mug become empty, lets the inn close, waits at the Mare until people come in by
+the door, and gives a dead one's place to somebody else. Not part of the mod.}
 
 SIUsher Property Usher Auto
+SIFabric Property Books Auto
+MiscObject Property Gold Auto
 GlobalVariable[] Property Signs Auto
-{How many sit at each inn tonight.}
+{How many homes sit at each inn tonight. The guests of the Mare do not ask for it.}
 ObjectReference[] Property Rooms Auto
 {Something that stands in each inn.}
 Actor[] Property Sermon Auto
@@ -33,6 +35,7 @@ Bool silent = False ; and whether it has once kept silent when it had to speak
 Int shot = 0
 Bool[] met ; Who has been seen at the Mare, while the player waits there. Otherwise there is no such list
 Bool shown = False ; Whether there is a picture of them
+Int purse = 60 ; Coins of each guest whom the test sends to the Mare
 
 Event OnInit()
     If !started
@@ -56,7 +59,8 @@ Event OnUpdate()
     player.MoveTo(Quiet)
     Word(0)
     Hour(0, 20.1)
-    Say("guests,land," + (land as Int) + "," + Sign(0) + "," + Sign(1) + "," + Inside(0) + "," + Inside(1))
+    Say("guests,land," + (land as Int) + "," + Out() + "," + Sign(1) + "," + Inside(0) + "," + Inside(1))
+    Say("guests,seats," + Sign(0) + "," + Purses())
     ; Each inn is made ready while the player is in the other one, as if hours had gone by
     Fill(0, Steps[0])
     Fill(1, Steps[0])
@@ -70,6 +74,7 @@ Event OnUpdate()
         Mare(Steps[i])
         i += 1
     EndWhile
+    Pockets()
     Fill(1, Steps[0])
     TimeScale.SetValue(20.0)
     Closing()
@@ -113,6 +118,39 @@ EndFunction
 
 Int Function Sign(Int town)
     Return Signs[town].GetValueInt()
+EndFunction
+
+; So many guests of the Mare have coin for tonight.
+Int Function Out()
+    Int many = 0
+    Int i = 0
+    While i < Each
+        many += (Usher.Pockets.Guest(i).Mugs > 0) as Int
+        i += 1
+    EndWhile
+    Return many
+EndFunction
+
+; All the coin that the books meant for tonight.
+Int Function Purses()
+    Int many = 0
+    Int i = 0
+    While i < Each
+        many += Usher.Pockets.Guest(i).Mugs
+        i += 1
+    EndWhile
+    Return many
+EndFunction
+
+; And all that is really in their pockets.
+Int Function Coins()
+    Int many = 0
+    Int i = 0
+    While i < Each
+        many += Usher.People[i].GetItemCount(Gold)
+        i += 1
+    EndWhile
+    Return many
 EndFunction
 
 Int Function Inside(Int town)
@@ -181,7 +219,6 @@ EndFunction
 Function Hour(Int days, Float now)
     Int before = Usher.Heard
     If !land
-        Signs[0].SetValue(12.0)
         Signs[1].SetValue(22.0)
     EndIf
     While days > 0
@@ -193,8 +230,20 @@ Function Hour(Int days, Float now)
     Word(before)
 EndFunction
 
+; At the Mare as many people get coin as came up to the last release when so many homes sat there.
+Function Give(Int many)
+    Int i = 0
+    While i < Each
+        Usher.Pockets.Guest(i).Fill((Usher.Pockets.Ranks[i] <= many) as Int * purse, Usher.Pockets.Shown)
+        i += 1
+    EndWhile
+EndFunction
+
 Function Fill(Int town, Int many)
     Signs[town].SetValue(many as Float)
+    If town == 0
+        Give(many)
+    EndIf
     Float since = Utility.GetCurrentRealTime()
     Int carried = Usher.Ask(True, True)
     Say("guests,fill," + town + "," + many + "," + carried + "," + (Utility.GetCurrentRealTime() - since))
@@ -204,6 +253,7 @@ Function Mare(Int many)
     player.MoveTo(Rooms[0])
     Stand(-128.0, -1075.0, 72.0, 0.0)
     Watch(0, many)
+    Say("guests,coin," + many + "," + Purses() + "," + Coins())
     Picture("the Mare with " + many + " from the door")
     Stand(150.0, -560.0, 72.0, 300.0)
     Picture("the Mare with " + many + " from the bar")
@@ -268,6 +318,61 @@ String Function Spot(Actor who)
     Return who.GetSitState() + "," + who.GetPositionX() + "," + who.GetPositionY() + "," + who.GetPositionZ()
 EndFunction
 
+; The Mare has four guests, all loaded. Somebody takes the coin of the first one, who gets up, and gives it back, so they sit
+; down again. Then a mug becomes empty. The second one has only that one, and leaves.
+Function Pockets()
+    SIPockets all = Usher.Pockets
+    Actor first = Usher.People[0]
+    Actor second = Usher.People[1]
+    Stand(150.0, -560.0, 72.0, 300.0)
+    Int held = Sum()
+    Int coins = first.GetItemCount(Gold)
+    first.RemoveItem(Gold, coins, True, player)
+    Float since = Utility.GetCurrentRealTime()
+    While Usher.Evenings.Find(first.GetCurrentPackage()) >= 0 && Utility.GetCurrentRealTime() - since < 20.0
+        Utility.Wait(0.25)
+    EndWhile
+    Say("guests,taken," + coins + "," + (Utility.GetCurrentRealTime() - since) + "," + first.GetSitState())
+    Utility.Wait(4.0)
+    Picture("the first guest has lost their purse")
+    player.RemoveItem(Gold, 45, True, first)
+    since = Utility.GetCurrentRealTime()
+    While Usher.Evenings.Find(first.GetCurrentPackage()) < 0 && Utility.GetCurrentRealTime() - since < 20.0
+        Utility.Wait(0.25)
+    EndWhile
+    Say("guests,given," + 45 + "," + (Utility.GetCurrentRealTime() - since))
+    all.Guest(1).Fill(all.Mug.GetValueInt(), all.Shown)
+    Int till = all.Till.GetItemCount(Gold)
+    Int before = Coins()
+    GameHour.SetValue(Math.Ceiling(GameHour.GetValue()) as Float + 0.06) ; A little later than the usher looks
+    since = Utility.GetCurrentRealTime()
+    Int round = 0
+    While round < 12 && Usher.Evenings.Find(second.GetCurrentPackage()) >= 0 || Coins() == before && round < 20
+        Utility.Wait(2.0)
+        round += 1
+    EndWhile
+    String row = "guests,mug," + all.Mug.GetValueInt() + "," + before + "," + Coins()
+    row += "," + (all.Till.GetItemCount(Gold) - till) + "," + (Utility.GetCurrentRealTime() - since)
+    row += "," + (Usher.Evenings.Find(second.GetCurrentPackage()) >= 0) as Int + "," + all.Guest(0).Drunk
+    Say(row)
+    Utility.Wait(1.0)
+    Int went = all.Before()
+    row = "guests,books," + held + "," + Sum() + "," + went + "," + all.Guest(0).Stolen + "," + all.Guest(0).Slipped
+    Say(row + "," + all.Before())
+EndFunction
+
+; All coin of the land. What the player has is not in the books.
+Int Function Sum()
+    Int[] coin = Books.mCoin
+    Int n = 0
+    Int i = coin.Length
+    While i > 0
+        i -= 1
+        n += coin[i]
+    EndWhile
+    Return n
+EndFunction
+
 ; Midnight in the full Bee and Barb. One dies there. The player stands away from both doors.
 Function Closing()
     player.MoveTo(Rooms[1])
@@ -287,7 +392,7 @@ Function Closing()
         EndIf
         round += 1
     EndWhile
-    Signs[0].SetValue(0.0)
+    Fill(0, 0)
     Signs[1].SetValue(0.0)
     player.MoveTo(Quiet)
     Utility.Wait(2.0)
@@ -311,8 +416,15 @@ Function Waiting()
     Stand(150.0, -560.0, 72.0, 207.0)
     met = new Bool[32]
     Hour(0, 20.5)
-    Say("guests,came," + Sign(0) + "," + Sign(1) + "," + Inside(0) + "," + Inside(1))
-    Signs[0].SetValue(Steps[0] as Float)
+    Say("guests,came," + Out() + "," + Sign(1) + "," + Inside(0) + "," + Inside(1))
+    String meant = ""
+    Int k = 0
+    While k < Each
+        meant += (Usher.Pockets.Guest(k).Mugs > 0) as Int
+        k += 1
+    EndWhile
+    Say("guests,meant," + meant)
+    Give(Steps[0])
     Float since = Utility.GetCurrentRealTime()
     Usher.News()
     Cell inn = Rooms[0].GetParentCell()
@@ -347,6 +459,19 @@ Function Waiting()
     EndIf
     Stand(-128.0, -1075.0, 72.0, 0.0)
     Picture("the Mare when all have come")
+    Body()
+EndFunction
+
+; Somebody dies with coin in the pocket, and the player takes it. The books hear of it on the next evening by themselves.
+Function Body()
+    Actor who = Usher.People[12]
+    Int coins = who.GetItemCount(Gold)
+    who.Kill()
+    Utility.Wait(2.0)
+    Int left = who.GetItemCount(Gold)
+    who.RemoveItem(Gold, left, True, player)
+    Utility.Wait(1.0)
+    Say("guests,body," + coins + "," + left + "," + Usher.Pockets.Guest(12).Stolen)
 EndFunction
 
 ; A day later the body is gone, and after eight days somebody else has the place.
@@ -356,6 +481,7 @@ Function Another()
     Life("tonight")
     Hour(1, 20.5)
     Life("a day later")
+    Say("guests,settled," + Usher.Pockets.Guest(12).Stolen + "," + Usher.Pockets.Told as Int)
     Hour(7, 20.5)
     Life("after eight days")
     player.MoveTo(Stage)

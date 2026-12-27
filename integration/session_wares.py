@@ -1,8 +1,12 @@
-"""The live test "wares": bread, ale and iron at the prices of the land in the shops of both towns. About nine minutes.
+"""The live test "wares": bread, ale and iron at the prices of the land in the shops of both towns. About ten minutes.
 
 A customer buys at the price that the land asks by itself. Three days later the test turns its numbers, so that bread
 and ale cost a multiple of the usual, and the customer goes to every counter that sells bread, ale, mead or ingots. A
 test copy of the barter window (robot.py) buys and sells.
+
+The books. What was paid at the first two counters has to be in the till of the land after the next evening, without
+anybody's help. At the end the test itself asks for it, twice, and counts all coin of the land before and after. The
+merchants' own gold stays what it is.
 
 Pockets. The game puts a drink and something to eat into everybody's pocket by itself, and a window would offer them at
 the old price. Here whoever has no ale or no mead gets one from the player, and the window must offer neither. To end a
@@ -30,7 +34,7 @@ PLAN = (  # Who, which good, what. The first two at the land's own prices
     ("Ulfberth", "Iron Ingot", BUY), ("Elrindir", "Ale", BUY), ("Hulda", "Bread", BUY), ("Hulda", "Ale", SELL),
     ("Saadia", "Ale", BUY), ("Carlotta", "Bread", BUY), ("Keerava", "Ale", BUY), ("Talen-Jei", "Ale", BUY),
     ("Vekel", "Ale", BUY), ("Dirge", "Bread", LOOK), ("Marise", "Bread", BUY), ("Balimund", "Iron Ingot", BUY),
-    ("Bersi", "Bread", BUY), ("Hulda", "Bread", LOOK))
+    ("Balimund", "Iron Ingot", SELL), ("Bersi", "Bread", BUY), ("Hulda", "Bread", LOOK))
 PAUSE = 2
 DEAR = {"Whiterun": (400, 200, 200), "Riften": (250, 260, 60)}  # Bread, ale and iron in percent of the usual
 TOOL, FOOD = 0x0914EE, 0x08CDEA  # Every counter shows a thing with one of these keywords
@@ -85,10 +89,13 @@ def prepare(made):
 
 
 class Counters:
-    """What each counter has to show, visit by visit."""
+    """What each counter has to show, visit by visit. lying is what the books say about the places behind them, before and
+    after the pause: pieces, room and coin for each number of the land."""
 
-    def __init__(self, own, dear):
+    def __init__(self, own, dear, lying):
         self.days, self.shelves, self.dealt = (own, dear), {}, [0] * 6
+        self.behind = [[row[i:i + 3] for i in range(0, 18, 3)] for row in lying]
+        self.paid, self.got = [0, 0], [0, 0]  # At the counters of the land, before the pause and after it
 
     def percent(self, turn, town, what):
         value = self.days[turn >= PAUSE][3 * list(land.TOWNS).index(town) + wares.NUMBERS.index(what)]
@@ -99,10 +106,42 @@ class Counters:
         keeper = next((row for row in wares.KEEPERS if row.name == name), None)
         if keeper is None or not any(keeper.usual):
             return {}
-        return self.shelves.setdefault((keeper.chest, turn >= PAUSE), {
+        rows = self.shelves.setdefault((keeper.chest, turn >= PAUSE), {
             good.title: [wares.count(usual, percent), wares.nearest(good, percent)]
             for good, usual in zip(wares.GOODS, keeper.usual) if usual
             for percent in [self.percent(turn, keeper.town, good.follows)]})
+        shown = {}  # Never more than lies in the books, and a smith shows the whole heap
+        for good in wares.GOODS:
+            if good.title in rows:
+                each = wares.stuff()[wares.NUMBERS.index(good.follows)][1]
+                there = max(0, self.place(turn, keeper, good)[0]) // each - shown.get(good.follows, 0)
+                rows[good.title][0] = there if each > 1 else min(rows[good.title][0], there)
+                shown[good.follows] = shown.get(good.follows, 0) + rows[good.title][0]
+        return rows
+
+    def place(self, turn, keeper, good):
+        """[pieces, room, coin] of the place behind this counter."""
+        return self.behind[turn >= PAUSE][3 * list(land.TOWNS).index(keeper.town) + wares.NUMBERS.index(good.follows)]
+
+    def moved(self, turn, name, title, count, coin):
+        """count pieces have gone over the counter, below zero to the player."""
+        keeper = next((row for row in wares.KEEPERS if row.name == name), None)
+        good = next((good for good in wares.GOODS if good.title == title), None)
+        if keeper and good and count:
+            place, each = self.place(turn, keeper, good), wares.stuff()[wares.NUMBERS.index(good.follows)][1]
+            place[0] += count * each
+            place[1] -= count * each
+            place[2] -= coin if count > 0 else 0
+            (self.got if count > 0 else self.paid)[turn >= PAUSE] += coin
+
+    def sells(self, turn, name, title, pays):
+        """What the player gets for one piece of their own. Nought, and it comes back, if the place cannot pay for it."""
+        keeper = next(row for row in wares.KEEPERS if row.name == name)
+        good = next(good for good in wares.GOODS if good.title == title)
+        worth = wares.nearest(good, self.percent(turn, keeper.town, good.follows))
+        _, room, till = self.place(turn, keeper, good)
+        each = wares.stuff()[wares.NUMBERS.index(good.follows)][1]
+        return wares.taken(1, price_ext.shown(good.worth, pays, False), worth, till, room // each)
 
     def bought(self, turn, name, good):
         """What the good that the customer buys there is worth, or None if it is not for sale."""
@@ -124,13 +163,14 @@ def claims(content):
     said = {}
     for word, *row in told:
         said.setdefault(word.lower(), []).append(row)
-    if not {"land", "dear", "news"} <= said.keys():
+    if not {"land", "dear", "news"} <= said.keys() or len(said.get("lying", ())) < 2:
         yield "The land has spoken before the first visit and after the pause", False, ", ".join(said)
         return
     news = [list(map(float, row)) for row in said["news"]]
     yield "The land tells the shops about its numbers, and three days bring three more", (
         all(row[1] == 1 for row in news) and news[-1][0] - news[0][0] == 3), str(news)
-    counters = Counters(*(list(map(int, said[title][0])) for title in ("land", "dear")))
+    counters = Counters(*(list(map(int, said[title][0])) for title in ("land", "dear")),
+                        [list(map(int, row)) for row in said["lying"]])
     first = [f"{town} {what} {counters.percent(0, town, what)}%" for town in land.TOWNS for what in wares.NUMBERS]
     yield "The land's own numbers on the first day", None, ", ".join(first)
     bare = [int(counters.percent(PAUSE, table.town, table.follows) >= table.bare) for table in wares.TABLES]
@@ -142,7 +182,7 @@ def claims(content):
     for turn, ((name, good, what), row) in enumerate(zip(PLAN, said.get("visit", ()))):
         talking, opened, closed, ours, older, mark, pocket, desk = map(int, row[3:11])
         speech, coin, *got = float(row[11]), *map(int, row[12:18])
-        chest, bag = map(int, row[18:20])
+        chest, bag, own = map(int, row[18:21])
         got = [got[0] + got[1], got[2], got[4], got[3]]  # Both kinds of bread, ale, ingot, mead
         asks, pays = price_ext.factors(speech)
         title, keeper = f"{turn + 1} {name}", next((row for row in wares.KEEPERS if row.name == name), None)
@@ -161,22 +201,33 @@ def claims(content):
                    all(low <= now <= high for low, now, high in zip((0, *theirs), after, before)), detail)
             yield (f"{title}: and no more of the game's own than one drink and one loaf",
                    after[0] <= 1 and sum(after[1:]) - sum(theirs) <= 1, detail)
+            yield f"{title}: the merchant's own gold stays what it is", own == 0, f"{own} more"
         if what == BUY:
             worth = counters.bought(turn, name, good)
             price = price_ext.shown(worth, asks) if worth else 0
             piece = [int(worth is not None and good == one) for one in (*NAMES, "")]
             yield (f"{title}: buys {good} for {price}" if worth else f"{title}: has no {good} for sale",
                    (-coin, got) == (price, piece), f"{-coin} gold, {got}")
+            counters.moved(turn, name, good, -sum(piece), price)
         elif what == SELL:
-            counters.shelf(turn, name)[good][0] += 1  # It goes to the rest
-            price = price_ext.shown(5, pays, False)
-            yield (f"{title}: the player's own {good} brings {price}", (coin, got) == (price, [0, -1, 0, 0]),
-                   f"{coin}, {got}")
+            takes, price = counters.sells(turn, name, good, pays)
+            counters.shelf(turn, name)[good][0] += takes  # It goes to the rest
+            piece = [-takes * (good == one) for one in (*NAMES, "")]
+            yield (f"{title}: the player's own {good} brings {price}", (coin, got) == (price, piece), f"{coin}, {got}")
+            counters.moved(turn, name, good, takes, price)
         else:
             yield f"{title}: nothing is bought", (coin, got) == (0, [0] * 4), f"{coin}, {got}"
     yield f"All {len(PLAN)} visits took place", len(said.get("visit", ())) == len(PLAN), ""
     yield ("The script knows what went over the counters", said.get("dealt") == [list(map(str, counters.dealt))],
            f"{said.get('dealt')}, {counters.dealt}")
+    (paid, more), (got, less) = counters.paid, counters.got
+    evening = [list(map(int, row)) for row in said.get("evening", ())]
+    yield ("What was paid before the pause is in the books after the next evening", bool(evening) and evening[0][1::2]
+           == [paid, got, 0, 0] and not any(evening[0][4:]), f"{paid} paid, {got} got, {evening}")
+    books = [list(map(int, row)) for row in said.get("books", ())]
+    yield ("What was paid since then goes into the books, once, and not one coin more", bool(books) and (
+        books[0][1], books[0][3], books[0][5] - books[0][4], books[0][6] - books[0][5], *books[0][7:]) == (
+            more, less, more - less, 0, 0, 0, 0, 0), f"{more} paid, {less} got, {books}")
     yield ("Bread, ale, mead in the pockets before each talk, after it and once the game has filled them again", None,
            "; ".join(f"{turn + 1} {who} {before} {after} {again}"
                      for turn, (who, before, after, again, _) in pockets.items()))
@@ -188,4 +239,4 @@ def judge(content):
 
 
 TEST = live.Test(files, ("SIWaresTest", "SIAlone", *mod.SCRIPTS), (mod.NAME, "SIWaresTest.esp"), "SIWaresTest",
-                 "wares,done", judge, limit=1100, simulated=dict(clamp=True), prepare=prepare)
+                 "wares,done", judge, limit=1200, simulated=dict(clamp=True), prepare=prepare)

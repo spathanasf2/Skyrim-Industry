@@ -24,7 +24,7 @@ from integration.compile import SOURCES, build_scripts
 from integration.esp import (BEGIN, CHANGE, COMPARE, END, MAP_MARKER, PERSISTENT_FLAG, PLAYER, Alias, AliasOf,
                              Attachment, Form, Fragments, Plugin, Script, bounds, check, condition, lamp, lock, model,
                              numbers, on_compass, owner, pictures, portal, read_scripts, teleport, text, write_scripts)
-from records import DELETED, iter_records
+from records import DELETED, iter_records, profile
 
 
 NAME, MASTER = "SkyrimIndustry.esp", "Skyrim.esm"
@@ -580,8 +580,18 @@ def textures():
     return {f"Textures/SkyrimIndustry/{name}": picture for name, picture in signpaint.pictures().items()}
 
 
+def gold_coin(data):
+    """The record of the gold coin in the installed Data folder. The last official file that changes it wins."""
+    number = f"{MASTER}:{BORROWED['Gold'][0]:08X}"
+    return [record for record in iter_records(profile(Path(data)), {b"MISC"}) if record.key == number][-1]
+
+
 def heavy_coin(gold, weight=COIN_WEIGHT):
-    """An optional plugin that gives every gold coin a weight. gold is the installed record."""
+    """An optional plugin that gives every gold coin a weight. gold is the installed record.
+
+    It holds nothing else, so it can come and go with any save. SIHeap finds out by itself what a coin weighs, also with
+    a plugin of somebody else's.
+    """
     plugin = Plugin(HEAVY_COIN, (MASTER,), "Skyrim Industry", f"A gold coin weighs {weight:g}.")
     value, _ = struct.unpack("<If", gold.fields[b"DATA"][0])
     plugin.override(gold, {b"FULL": [text("Gold")], b"DATA": [numbers("If", value, weight)]})
@@ -591,7 +601,7 @@ def heavy_coin(gold, weight=COIN_WEIGHT):
 def package(game, output, weight):
     """Compile, build and check the finished mod. Returns the files in each of the two zips it writes.
 
-    The second zip is the weight of coin. install.py never takes it, because a player has to want it.
+    The second zip is the weight of coin, for a mod manager. install.py --heavy makes its own.
     """
     from integration import assembly  # Imports this module, so not at the top
 

@@ -10,6 +10,7 @@
   8 an evening falls while the street is being told, and the hour is set back while an absence is worked off: the evening after it comes in time
   9 a save holds somebody in the middle of a day, and the newer script has a newer shape of rows
  10 somebody asks the books for the day, again and again, during one missing day and during three: how long the script lock keeps them outside
+ 11 a save of the land before this one, from the middle of a day: its rows are renewed once, how long that takes, and the day goes on as the rules want it
 """
 import copy, random, sys
 from fractions import Fraction
@@ -155,3 +156,19 @@ if __name__ == "__main__":
             waits.append(float(game.clocks["real"] - came)); later = game.clocks["real"] + 7 * game.frame
             while game.clocks["real"] < later: game.turn() or game.pass_time(("real", later))
         print(f"  10 with {days} missing: asked {len(waits)} times, the longest wait {max(waits):.2f} s", flush=True)
+    # 11
+    for turns in (40, 900, 2500, 5000):
+        game, books, clock, script, street, roads = setup(w); morrow(game); c = clock.scripts["sifabricclock"]; s = books.scripts["sifabric"]; met = []
+        for _ in range(turns): game.turn() or game.pass_time()
+        def enter(thread, call, *more, real=game._enter):
+            if call.name == "Renew":  # Nobody is in the books now, so they are between two parts of the day
+                b = w.copy(); met.append(b)
+                for n in script.numbers: setattr(b, n, s["s" + cap(n)])
+                for n in script.rows: setattr(b, n, model.Row(s["m" + cap(n)]))
+            return real(thread, call, *more)
+        game._enter = enter; c["Version"], began = 1, game.clocks["real"]; load = game.start(clock, "Wake")
+        while c["Version"] == 1 and not load.done: game.turn() or game.pass_time()
+        took = float(game.clocks["real"] - began); rest(game); a = met[0]; phase = a.phase; a.renew()
+        while a.phase != 4: a.part()
+        same_ = not same.different(books, a, script) and right(a, street, roads)
+        print(f"  11 an older save in phase {phase}: renewed {len(met)} times, {took:.1f} s after the load, then {'as the rules want it' if same_ else 'ANOTHER WORLD'}", flush=True)

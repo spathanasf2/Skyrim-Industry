@@ -8,6 +8,8 @@ Int Property sPhase Auto
 Int Property sTurn_ Auto
 Int Property sHand Auto
 Int Property sHere Auto
+Int Property sCarry Auto
+Int Property sEach Auto
 Int Property sLight Auto
 Int Property sHide Auto
 Int Property sBag Auto
@@ -33,26 +35,42 @@ Int[] Property mFaith Auto
 Int[] Property mSide Auto
 Int[] Property mNative Auto
 Int[] Property mShame Auto
+Int[] Property mBoss Auto
+Int[] Property mTie Auto
+Int[] Property mBond Auto
+Int[] Property mHome Auto
+Int[] Property mPaid Auto
 Int[] Property mWhen Auto
 Int[] Property mWhat Auto
 Int[] Property mWhom Auto
 Int[] Property mMuch Auto
-Int[] Property mInn Auto
 Int[] Property mSeen Auto
-Int[] Property mBoss Auto
-Int[] Property mHome Auto
+Int[] Property mAway Auto
+Int[] Property mLaid Auto
+Int[] Property mPayon Auto
 Int[] Property mKind Auto
 Int[] Property mEta Auto
+Int[] Property mLies Auto
+Int[] Property mMine Auto
+Int[] Property mTonight Auto
+Int[] Property mFloor Auto
+Int[] Property mLodge Auto
+Int[] Property mWage Auto
+Int[] Property mSaved Auto
+Int[] Property mLate Auto
+Int[] Property mSells Auto
+Int[] Property mAsk Auto
+Int[] Property mStock Auto
+Int[] Property mDue Auto
+Int[] Property mGiven Auto
 Int[] Property mIdle Auto
 Int[] Property mCrop Auto
 Int[] Property mTalk Auto
-Int[] Property mAway Auto
 Int[] Property mPays Auto
-Int[] Property mSaved Auto
+Int[] Property mEarly Auto
 Int[] Property mWont Auto
 Int[] Property mFood Auto
 Int[] Property mOwner Auto
-Int[] Property mStock Auto
 Int[] Property mPot Auto
 Int[] Property mPious Auto
 Int[] Property mCold Auto
@@ -64,92 +82,96 @@ Int[] Property mLooks Auto
 Int[] Property mSign Auto
 Int[] Property mDone Auto
 Int[] Property mSkill Auto
-Int[] Property mWage Auto
 Int[] Property mHands Auto
 Int[] Property mOwing Auto
 Int[] Property mGave Auto
 Int[] Property mOpen Auto
-Int[] Property mPaid Auto
 Int[] Property mNeat Auto
 Int[] Property mSky Auto
 Int[] Property mArmed Auto
 Int[] Property mGems Auto
+Int[] Property mDrain Auto
+Int[] Property mPrior Auto
+Int[] Property mInn Auto
+Int[] Property mFirst Auto
+Int[] Property mAfter Auto
+Int[] Property mHost Auto
+Int[] Property mTap Auto
+Int[] Property mBed Auto
+Int[] Property mSlept Auto
+Int[] Property mBeds Auto
+Int[] Property mOutside Auto
+Int[] Property mSleeper Auto
 Int[] Property mPatrol Auto
 Int[] Property mSafe Auto
 Int[] Property mUntil Auto
 Int[] Property mGood Auto
+Int[] Property mCrowd Auto
 Int[] Property mFear Auto
+Int[] Property mFame Auto
 Int[] Property mBait Auto
 Int[] Property mGuard Auto
 Int[] Property mBank Auto
-Int[] Property mFee Auto
 Int[] Property mOwed Auto
 Int[] Property mShut Auto
-Int[] Property mFirst Auto
-Int[] Property mAfter Auto
+Int[] Property mFee Auto
+Int[] Property mGear Auto
+Int[] Property mRest Auto
 Int[] Property mBack Auto
 Int[] Property mLent Auto
 Int[] Property mRate Auto
 Int[] Property mLast Auto
+Int[] Property mFund Auto
 Int[] Property mShy Auto
 Int[] Property mLender Auto
 Int[] Property mCost_ Auto
 Int[] Property mMissed Auto
 Int[] Property mGain Auto
-Int[] Property mGear Auto
 Int[] Property mPosted Auto
 Int[] Property mBehind Auto
 Int[] Property mFolk Auto
 Int[] Property mShutroad Auto
 Int[] Property mGang Auto
-Int[] Property mCrowd Auto
 Int[] Property mCraft Auto
 Int[] Property mRich Auto
 Int[] Property mSoil Auto
 Int[] Property mUnmet Auto
 Int[] Property mFlow Auto
 Int[] Property mPasser Auto
-Int[] Property mFund Auto
-Int[] Property mAsk Auto
 Int[] Property mAsked Auto
 Int[] Property mPassed Auto
 Int[] Property mWear Auto
 Int[] Property mIn1 Auto
 Int[] Property mIn2 Auto
-Int[] Property mSells Auto
 Int[] Property mBrings Auto
 Int[] Property mBrought Auto
 Int[] Property mTeam Auto
-Int[] Property mMine Auto
 Int[] Property mSurety Auto
-Int[] Property mRest Auto
 Int[] Property mMore Auto
 Int[] Property mStalls Auto
 Int[] Property mLevy Auto
 Int[] Property mDearest Auto
 Int[] Property mCheapest Auto
 Int[] Property mNews Auto
-Int[] Property mPrior Auto
 Int[] Property mGoing Auto
 Int[] Property mFreight Auto
 Int[] Property mShelf Auto
 Int[] Property mKept Auto
-Int[] Property mHarm Auto
 Int[] Property mTries Auto
+Int[] Property mHarm Auto
 Int[] Property mPurse Auto
 Int[] Property mWealth Auto
-Int[] Property mDrain Auto
 Int[] Property mIlls Auto
-Int[] Property cPAYS_b3c4 Auto
 Int[] Property cWILD_4b5c Auto
-Int[] Property cBAD_c8ed Auto
+Int[] Property cBAD_d988 Auto
 Int[] Property cWANT_3240 Auto
+Int[] Property cMOST_f2b9 Auto
 Int[] Property cLEAST_592f Auto
-Int[] Property cMOST_fa00 Auto
 Int[] Property cNEAT_4f74 Auto
+Int[] Property cDAYS_d252 Auto
+Int[] Property cSLEEPS_1dc7 Auto
 Int[] Property cPOW_b5ac Auto
 Int[] Property cBEDS_c4e6 Auto
-Int[] Property cDAYS_d252 Auto
 Int[] Property cPLOT_8bfc Auto
 Int[] Property cBESIDE_ca67 Auto
 Int[] Property cMAKER_b3c1 Auto
@@ -171,6 +193,9 @@ Int[] Property cROUGHS_8c0a Auto
 Int[] Property cSUN_218c Auto
 Int[] Property cMILD_0ae5 Auto
 Int[] Property cSTART_b15c Auto
+Int[] Property cPAYS_b3c4 Auto
+Int[] Property cBAD_c8ed Auto
+Int[] Property cMOST_fa00 Auto
 
 Int Function Dice(Int vSides, Int vWho, Int vWhat)
     ; A number from 0 to sides - 1. Everybody has dice of his own for each day and purpose, so a deed changes the world only through what people own and do, never through luck.
@@ -254,6 +279,7 @@ Int Function Like(Int vI, Int vJ)
     ; What i expects of j, in percent: more of his own people, faith, side and home, and what his town has come to think of such people.
     Int vRow
     Int vX
+    Int vN
     vRow = (mTown[vI] * 13)
     If vRow < 0
         vRow = (mTown[vJ] * 13)
@@ -277,6 +303,14 @@ Int Function Like(Int vI, Int vJ)
     If mShame[vJ] > sDays
         vX = vX - 25
     EndIf
+    vN = mBoss[vI]
+    If mTie[vI] == vJ
+        vX = vX + mBond[vI]
+    ElseIf vN >= 0
+        If mTie[vN] == vJ
+            vX = vX + mBond[vN]
+        EndIf
+    EndIf
     If vX > 40
         Return 40
     EndIf
@@ -294,6 +328,44 @@ Function Blame(Int vT, Int vJ, Int vN)
     Think_of(((vT * 13) + mRace[vJ]), vN)
     Think_of(((vT * 13) + mFaith[vJ]), vN)
     Think_of(((vT * 13) + mSide[vJ]), vN)
+EndFunction
+
+Function Meet(Int vI, Int vJ, Int vN)
+    ; i has had n coins' worth of what he lives from: a hand his pay, a place its raw goods, anybody a loan or a gift. From whom he has most he knows best: one name and one number for everybody, in quarters of a week's wage. What comes from others wears it off. Of less than a quarter of a week nobody takes note.
+    Int vT
+    Int t1
+    Int t2
+    If vJ < 224 || vI < 0 || vI == vJ
+        Return
+    EndIf
+    If vI < 224
+        t1 = mHome[vI]
+    Else
+        t1 = mTown[vI]
+    EndIf
+    vT = t1
+    If vT < 0
+        Return
+    EndIf
+    vN = ((vN * 4) / (mPaid[vT] + 1))
+    If vN > 4
+        vN = 4
+    EndIf
+    If mTie[vI] == vJ
+        vN = vN + mBond[vI]
+        If vN < 20
+            t2 = vN
+        Else
+            t2 = 20
+        EndIf
+        mBond[vI] = t2
+    ElseIf vN > 0
+        mBond[vI] = mBond[vI] - vN
+        If mBond[vI] < 0
+            mTie[vI] = vJ
+            mBond[vI] = vN
+        EndIf
+    EndIf
 EndFunction
 
 Function Think_of(Int vX, Int vN)
@@ -335,26 +407,20 @@ EndFunction
 
 Function Begin()
     ; A new day. The game works it off in parts, so that a visitor who does something meanwhile waits for one part only.
-    Int vT
-    Int t1
     sDays = sDays + 1
     sBase = ((sSeed * 773) + (sDays * 311))
     sPhase = 0
     sTurn_ = ((13 - (sDays % 7)) % 7)
     sHand = -1
-    vT = 0
-    While vT < 10
-        t1 = ((vT * 7) + ((sDays + 6) % 7))
-        mInn[t1] = 0
-        vT = vT + 1
-    EndWhile
 EndFunction
 
 Int Function Part()
-    ; The next thing of this day: a town, a place with its week's work, one of its hands who comes for his pay, a cart, or somebody without a master. All places of a town pay on the same day of the week. Returns 0 when the day is over.
+    ; The next thing of this day: a town, a place whose master pays today, one of its hands who comes for his pay, a master who fetches the coin for tomorrow, a cart, somebody without a master, and at last the evening. Returns 0 when the day is over.
     Int vN
     Int vF
     Int vK
+    Int t1
+    Int t2
     If sPhase == 0
         If sTurn_ < 10
             Council(sTurn_)
@@ -366,30 +432,44 @@ Int Function Part()
         EndIf
     ElseIf sPhase == 1
         If sHand >= 0
-            If mSeen[sHand] < sDays
+            If mSeen[sHand] < sDays && mAway[sHand] <= sDays
                 Live(sHand)
             EndIf
             sHand = mBoss.Find(sTurn_, (sHand + 1))
+            If sHand < 0
+                t1 = sTurn_
+                mLaid[t1] = 0
+            EndIf
             Return 1
         EndIf
-        While sHere < 10
-            vN = ((cPAYS_b3c4[sHere] + sDays) % 7)
-            vF = -1
-            If vN == 0 || vN == 4
-                vF = mHome.Find(sHere, (sTurn_ + 1))
+        vN = 0
+        vF = (sTurn_ + 1)
+        If vF < 224
+            vF = mPayon.Find((sDays + sHere), vF)
+        EndIf
+        While vF >= 0 && vF < 224 && vN < 3
+            sTurn_ = vF
+            vK = mKind[vF]
+            If sHere == 0 && vK >= 0 && vK != 8 && vK != 10
+                Payday(vF)
+                Return 1
+            ElseIf sHere == 1 && vK >= 0 && vK < 7
+                Ready(vF)
+                vN = vN + 1
             EndIf
-            If vF < 0
-                sHere = sHere + 1
-                sTurn_ = (16 - 1)
-            Else
-                sTurn_ = vF
-                vK = mKind[vF]
-                If (vN == 0 && vK >= 0 && vK < 8) || (vN == 4 && vK == 9)
-                    Payday(vF)
-                    Return 1
-                EndIf
+            vF = vF + 1
+            If vF < 224
+                vF = mPayon.Find((sDays + sHere), vF)
             EndIf
         EndWhile
+        If vN > 0
+            Return 1
+        EndIf
+        If sHere == 0
+            sHere = 1
+            sTurn_ = (16 - 1)
+            Return 1
+        EndIf
         sPhase = 2
         sTurn_ = (80 + (sDays % 3))
     ElseIf sPhase == 2
@@ -410,11 +490,59 @@ Int Function Part()
         sTurn_ = (224 + ((13 - (sDays % 7)) % 7))
     ElseIf sPhase == 4
         Return 0
+    ElseIf sPhase == 5
+        vN = 0
+        While sTurn_ < 10 && vN < 5
+            If (mLies[sTurn_] + mLies[(16 + sTurn_)]) > 0 && sHere < (2 * 3)
+                Finders(sTurn_, sHere)
+                sHere = sHere + 1
+                Return 1
+            EndIf
+            sHere = 0
+            Inns(sTurn_)
+            sTurn_ = sTurn_ + 1
+            vN = vN + 1
+        EndWhile
+        While sTurn_ < 224 && vN < 5
+            If sTurn_ > 80
+                t2 = sTurn_
+            Else
+                t2 = 80
+            EndIf
+            vF = mKind.Find(8, t2)
+            sTurn_ = 224
+            If vF >= 0 && vF < 224
+                sTurn_ = (vF + 1)
+                If mEta[vF] == 0 && (mTown[vF] != mHome[vF] || mMine[vF] == 3)
+                    Carter(vF)
+                    vN = vN + 1
+                EndIf
+            EndIf
+        EndWhile
+        If sTurn_ < 224
+            Return 1
+        EndIf
+        vN = 0
+        While sTurn_ < 464 && vN < 6
+            vF = sTurn_
+            sTurn_ = sTurn_ + 1
+            mTonight[vF] = 0
+            If mCoin[vF] > mFloor[vF] || mLodge[vF] > 0
+                Evening(vF)
+                vN = vN + 1
+            EndIf
+        EndWhile
+        If vN > 0
+            Return 1
+        EndIf
+        Signs()
+        sPhase = 4
+        Return 0
     Else
         While sTurn_ < 464
             vF = sTurn_
             sTurn_ = sTurn_ + 7
-            If mSeen[vF] < sDays
+            If mSeen[vF] < sDays && mAway[vF] <= sDays
                 If mBoss[vF] < 0
                     Live(vF)
                     Return 1
@@ -424,16 +552,49 @@ Int Function Part()
                 EndIf
             EndIf
         EndWhile
-        Signs()
-        sPhase = 4
-        Return 0
+        sPhase = 5
+        sTurn_ = 0
+        sHere = 0
     EndIf
     Return 1
 EndFunction
 
+Function Ready(Int vF)
+    ; Tomorrow a week's work is owed. Tonight its master counts out the coin for it, from the till and the strongroom, and keeps it by him until his hands come. If it does not reach, and what his shelf brings in half a week would fill the gap, he puts them off by a day, three times at most.
+    Int vN
+    Int vX
+    Int t1
+    vN = 0
+    vX = mBoss.Find(vF, 224)
+    While vX >= 0
+        If mAway[vX] <= (sDays + 1)
+            vN = vN + ((mWage[vF] * ((sDays + 1) - mSeen[vX])) / 7)
+        EndIf
+        vX = mBoss.Find(vF, (vX + 1))
+    EndWhile
+    If mSaved[vF] > 0
+        Withdraw(vF, (2 * vN))
+    EndIf
+    vX = ((vN - mCoin[vF]) * 20)
+    If vX > 0 && mLate[vF] < 3 && vX < (mSells[vF] * mAsk[vF]) && vX < ((2 * mStock[vF]) * mAsk[vF])
+        mLate[vF] = mLate[vF] + 1
+        mPayon[vF] = mPayon[vF] + 1
+        Return
+    EndIf
+    mDue[vF] = mWage[vF]
+    If vN < mCoin[vF]
+        t1 = vN
+    Else
+        t1 = mCoin[vF]
+    EndIf
+    mLaid[vF] = t1
+EndFunction
+
 Function Payday(Int vF)
-    ; A place does its week's work, and then all its hands come for their pay on the same day.
+    ; A place does its week's work, and then all its hands come for their pay. Its master has chosen the day: a week after the last one. Pay that came late does not change the next day. But his hands want their coin on the evening on which the others go out. So he moves his day by one each week, until it is that one.
     Int vK
+    Int vN
+    Int vX
     vK = mKind[vF]
     If vK == 9
         Camp(vF)
@@ -442,8 +603,24 @@ Function Payday(Int vF)
     Else
         Work(vF)
     EndIf
-    If mKind[vF] == vK
-        sHand = mBoss.Find(vF, 224)
+    mGiven[vF] = 0
+    vN = mLate[vF]
+    mLate[vF] = 0
+    mPayon[vF] = ((sDays + 7) - vN)
+    If mKind[vF] != vK
+        Return
+    EndIf
+    If vK < 8
+        vX = ((Gala(mHome[vF]) + vN) % 7)
+        If vX > 3
+            mPayon[vF] = mPayon[vF] - 1
+        ElseIf vX > 0
+            mPayon[vF] = mPayon[vF] + 1
+        EndIf
+    EndIf
+    sHand = mBoss.Find(vF, 224)
+    If sHand < 0
+        mLaid[vF] = 0
     EndIf
 EndFunction
 
@@ -480,9 +657,8 @@ Function Live(Int vI)
     mSeen[vI] = sDays
     vFood = mTalk[((vT * 10) + 0)]
     vBread = (((vFood * 7) / 10) + 1)
-    If mAway[vI] > sDays
-        Eat(vI, vN, 0)
-        Return
+    If mCoin[vI] < mFloor[vI]
+        mFloor[vI] = mCoin[vI]
     EndIf
     vGot = 0
     vWild = 0
@@ -493,6 +669,7 @@ Function Live(Int vI)
         vGot = Wages(vI, vF, vT, vN, vFood, vBread)
         mPays[vI] = Near(mPays[vI], ((vGot * 7) / vN))
     EndIf
+    mEarly[vI] = 0
     Eat(vI, vN, vWild)
     vF = mBoss[vI]
     vWeek = mPays[vI]
@@ -563,9 +740,17 @@ Function Live(Int vI)
         EndIf
         mChill[vI] = t4
     EndIf
-    Wish(vI, vT, vBread, vWeek, vGot)
-    If mDebt[vI] > 0
+    If mDebt[vI] > 0 && vCare > 5
         Repay(vI, vBread)
+        Wishes(vI, vT, vBread, vWeek)
+    Else
+        Wishes(vI, vT, vBread, vWeek)
+        If mDebt[vI] > 0
+            Repay(vI, vBread)
+        EndIf
+        If vCare < 3 && vF >= 0 && mHunger[vI] == 0 && mCoin[vI] < vWeek
+            Borrow(vI, vT, vWeek, 1000)
+        EndIf
     EndIf
     Save(vI, vT, 0, vWeek)
     If vF >= 0 && mKind[vF] != 9
@@ -585,6 +770,7 @@ Function Live(Int vI)
         vN = vN + 4
     EndIf
     Show(vI, vN)
+    Boast(vI, mTown[vI])
 EndFunction
 
 Function Show(Int vI, Int vN)
@@ -606,6 +792,7 @@ Int Function Wages(Int vI, Int vF, Int vT, Int vN, Int vFood, Int vBread)
     ; He has worked n days for place f and now wants to see coin.
     Int vDue
     Int vGot
+    Int t1
     mDone[vF] = mDone[vF] + ((vN * (100 + mSkill[vI])) / 10)
     If mSkill[vI] < 50
         mSkill[vI] = mSkill[vI] + 1
@@ -614,7 +801,27 @@ Int Function Wages(Int vI, Int vF, Int vT, Int vN, Int vFood, Int vBread)
     If mKind[vF] == 9 && mOwner[vF] < 0
         vDue = (mCoin[vF] / mHands[vF])
     EndIf
-    vGot = Pay(vF, vI, vDue)
+    vGot = vDue
+    If mKind[vF] < 7
+        vDue = ((mDue[vF] * vN) / 7)
+        If vN < 7
+            mLaid[vF] = mLaid[vF] + vDue
+        EndIf
+        If vDue > mEarly[vI]
+            t1 = (vDue - mEarly[vI])
+        Else
+            t1 = 0
+        EndIf
+        vGot = t1
+        If vGot > mLaid[vF]
+            vGot = mLaid[vF]
+        EndIf
+    EndIf
+    vGot = Pay(vF, vI, vGot)
+    If mKind[vF] < 7
+        mLaid[vF] = mLaid[vF] - vGot
+        vGot = vGot + mEarly[vI]
+    EndIf
     If vGot < vDue
         mOwing[vF] = sDays
         If vGot == 0 || mGave[vF] == 0
@@ -626,6 +833,7 @@ Int Function Wages(Int vI, Int vF, Int vT, Int vN, Int vFood, Int vBread)
     If mOwner[vF] == vI || (mKind[vF] == 9 && mOwner[vF] < 0)
         Return vGot
     EndIf
+    Meet(vI, mOwner[vF], vGot)
     If mOpen[vF] < 0
         mOpen[vF] = 0
         Note(1, vI, vF, mWage[vF])
@@ -633,8 +841,15 @@ Int Function Wages(Int vI, Int vF, Int vT, Int vN, Int vFood, Int vBread)
     ElseIf vGot < vDue
         Note(2, vI, vF, (vDue - vGot))
         Blame(vT, mOwner[vF], -1)
+        If (mCoin[vI] + mSaved[vI]) < (2 * vBread)
+            Borrow(vI, vT, vDue, 1000)
+        EndIf
         If (vGot * 10) < (Gather(vT) * vFood) || (vGot < vBread && (mCoin[vI] + mSaved[vI]) < vBread)
-            Leave(vI)
+            If mTie[vI] == mOwner[vF] && mBond[vI] >= 10
+                mBond[vI] = mBond[vI] - 10
+            Else
+                Leave(vI)
+            EndIf
         EndIf
     ElseIf mHunger[vI] > 1 && (vDue * 10) < (Gather(vT) * vFood)
         Leave(vI)
@@ -659,8 +874,8 @@ Function Eat(Int vI, Int vN, Int vWild)
     EndIf
 EndFunction
 
-Function Wish(Int vI, Int vT, Int vBread, Int vWeek, Int vGot)
-    ; A quarter of his pay, once there is bread, and slowly what he owns beyond some weeks of safety. The more it is, the more there is that he can wish for: ale first, then clothes, household iron, wood for the house, a weapon, fine things last. Of two wishes he takes the one that is cheaper than it used to be. A worn coat comes first.
+Function Wishes(Int vI, Int vT, Int vBread, Int vWeek)
+    ; Slowly what he owns beyond some weeks of safety, and once there is bread a third of what he has in his purse beyond what he is used to, wherever it comes from. The more it is, the more there is that he can wish for: company first, then clothes, household iron, wood for the house, a weapon, fine things last. Of two wishes he takes the one that is cheaper than it used to be. A worn coat comes first.
     Int vN
     Int vPart
     Int vW
@@ -680,13 +895,14 @@ Function Wish(Int vI, Int vT, Int vBread, Int vWeek, Int vGot)
         t1 = 0
     EndIf
     vPart = t1
-    If mCoin[vI] > vBread && mHunger[vI] == 0
-        vPart = vPart + (vGot / 3)
+    vN = (mCoin[vI] - mFloor[vI])
+    If vN > 0 && mCoin[vI] > vBread && mHunger[vI] == 0
+        vPart = vPart + (vN / 3)
     EndIf
     If vPart < 3
         Return
     EndIf
-    If cBAD_c8ed[mWhat[vI]] > 0 && mWhen[vI] > (sDays - 14)
+    If cBAD_d988[mWhat[vI]] > 0 && mWhen[vI] > (sDays - 14)
         mPious[vT] = mPious[vT] + 1
         vN = (vPart / 8)
         If vN > mCoin[vI]
@@ -709,9 +925,9 @@ Function Wish(Int vI, Int vT, Int vBread, Int vWeek, Int vGot)
     EndIf
     vJ = 0
     While (vJ * 5) < vW && vPart > 2
-        vN = mCoin[vI]
+        vN = (mCoin[vI] + mFloor[vI])
         Pick(vI, vT, vJ, vW, vPart)
-        vPart = vPart - (vN - mCoin[vI])
+        vPart = vPart - ((vN - mCoin[vI]) - mFloor[vI])
         vJ = vJ + 1
     EndWhile
     vJ = 0
@@ -733,6 +949,7 @@ Function Pick(Int vI, Int vT, Int vJ, Int vW, Int vPart)
     Int vX
     Int vTop
     Int t1
+    Int t2
     vN = Dice((vW * vW), vI, (3 + vJ))
     vA = cWANT_3240[(vN / vW)]
     vB = cWANT_3240[(vN % vW)]
@@ -750,17 +967,30 @@ Function Pick(Int vI, Int vT, Int vJ, Int vW, Int vPart)
         vX = vN
         vN = vB
     EndIf
+    If vA == 1
+        vN = ((cMOST_f2b9[1] * mTalk[((vT * 10) + 1)]) / 10)
+        If vN > vPart
+            vN = vPart
+        EndIf
+        If mFloor[vI] > vN
+            t1 = (mFloor[vI] - vN)
+        Else
+            t1 = 0
+        EndIf
+        mFloor[vI] = t1
+        Return
+    EndIf
     vTop = ((vPart * 10) / cLEAST_592f[vA])
     If vX > 0
-        t1 = vX
+        t2 = vX
     Else
-        t1 = 1
+        t2 = 1
     EndIf
-    vN = (((2 * mTalk[((vT * 10) + vA)]) * vN) / t1)
+    vN = (((2 * mTalk[((vT * 10) + vA)]) * vN) / t2)
     If vN < vTop
         vTop = vN
     EndIf
-    vN = Buy(vI, vT, vA, cMOST_fa00[vA], vPart, vTop)
+    vN = Buy(vI, vT, vA, cMOST_f2b9[vA], vPart, vTop)
     If vN > 0
         Enjoy(vI, vT, vA, vN)
     EndIf
@@ -806,17 +1036,8 @@ Int Function Rise(Int vX)
 EndFunction
 
 Function Enjoy(Int vI, Int vT, Int vG, Int vN)
-    ; What he has of it. Only signs: who sits at the inn, who wears what.
-    Int vW
-    Int t1
-    If vG == 1
-        vW = 0
-        While vW < 7 && (vW * 3) < vN
-            t1 = ((vT * 7) + ((sDays + vW) % 7))
-            mInn[t1] = mInn[t1] + 1
-            vW = vW + 1
-        EndWhile
-    ElseIf vG == 6
+    ; What he has of it. Only signs: who wears what, whose house is in order.
+    If vG == 6
         If mCoat[vI] < sDays
             mCoat[vI] = sDays
         EndIf
@@ -830,6 +1051,296 @@ Function Enjoy(Int vI, Int vT, Int vG, Int vN)
             mNeat[vI] = sDays
         EndIf
         mNeat[vI] = mNeat[vI] + (vN * cNEAT_4f74[vG])
+    EndIf
+EndFunction
+
+Int Function Grab(Int vX, Int vWhere, Int vN)
+    ; x takes up to n coins from the ground and carries them home. Everybody knows afterwards what he has found, and nobody whose it was.
+    Int vT
+    If vN > mLies[vWhere]
+        vN = mLies[vWhere]
+    EndIf
+    If vN <= 0
+        Return 0
+    EndIf
+    mLies[vWhere] = mLies[vWhere] - vN
+    mCoin[vX] = mCoin[vX] + vN
+    vT = (vWhere % 16)
+    mDrain[vT] = mDrain[vT] - vN
+    Keepsake(vX, 24, vX, -1, vN)
+    Return vN
+EndFunction
+
+Int Function Piece(Int vN)
+    ; In what pieces n coins lie there: forty purses at most, then forty sacks that grow until one is as much as somebody can carry. What is more is a heap, and goes by such loads.
+    vN = ((vN / 40) + 1)
+    If vN < 500
+        Return 500
+    EndIf
+    If vN > sCarry
+        Return sCarry
+    EndIf
+    Return vN
+EndFunction
+
+Function Finders(Int vT, Int vWay)
+    ; An evening on which coin lies on the market of a town or by its road. It goes piece by piece. On the market everybody comes: first whoever has time or hunger, then who has been at work. Nobody goes a second time before all others have been there, because he has to bring the first load home. An evening is long enough for a few ways, and way counts them, twice each.
+    Int vS
+    Int vI
+    Int vF
+    Int vN
+    Int t1
+    If vWay == 0
+        sEach = Piece(mLies[vT])
+    EndIf
+    vS = Somebody(vT, vT, (140 + vWay))
+    vI = vS
+    While vI >= 0 && mLies[vT] > 0
+        If mAway[vI] <= sDays
+            vN = 1
+            If mHunger[vI] == 0
+                vN = Free(vI, vT)
+            EndIf
+            If vN != (vWay % 2)
+                Grab(vI, vT, sEach)
+            EndIf
+        EndIf
+        vI = mTown.Find(vT, (vI + 1))
+        If vI < 0 || vI >= 464
+            vI = mTown.Find(vT, 224)
+        EndIf
+        If vI == vS
+            vI = -1
+        EndIf
+    EndWhile
+    vS = (16 + vT)
+    If mLies[vS] == 0 || vWay > 0
+        Return
+    EndIf
+    vF = mKind.Find(8, 80)
+    While vF >= 0
+        If mEta[vF] > sDays
+            vN = 0
+            If mTown[vF] == vT && mEta[vF] == (sDays + 1)
+                vN = 1
+            ElseIf mPrior[vF] == vT && (mEta[vF] - sDays) >= cDAYS_d252[((vT * 16) + mTown[vF])]
+                vN = 1
+            EndIf
+            If vN > 0
+                vN = Dice(2, vF, 141)
+                If vN == 0
+                    vI = mBoss.Find(vF, 224)
+                    If vI >= 0
+                        t1 = vI
+                    Else
+                        t1 = vF
+                    EndIf
+                    Grab(t1, vS, sCarry)
+                EndIf
+            EndIf
+        EndIf
+        vF = mKind.Find(8, (vF + 1))
+    EndWhile
+    vI = mTown.Find(vT, 224)
+    While vI >= 0 && mLies[vS] > 0
+        If mAway[vI] <= sDays
+            vF = mBoss[vI]
+            vN = 0
+            If vF < 0
+                vN = 14
+            ElseIf mKind[vF] == 9
+                vN = 2
+            EndIf
+            If vN > 0
+                vN = Dice(vN, vI, 142)
+                If vN == 0
+                    Grab(vI, vS, sCarry)
+                EndIf
+            EndIf
+        EndIf
+        vI = mTown.Find(vT, (vI + 1))
+    EndWhile
+EndFunction
+
+Int Function Gala(Int vT)
+    ; In how many days the evening comes round again on which most sat at the inn lately. Nought: on today's evening hardly fewer sat there.
+    Int vN
+    Int vBest
+    Int vWhen
+    Int vX
+    vN = 6
+    vBest = ((mInn[((vT * 7) + (sDays % 7))] * 5) / 4)
+    vWhen = 0
+    While vN > 0
+        vX = mInn[((vT * 7) + ((sDays + vN) % 7))]
+        If vX > vBest
+            vBest = vX
+            vWhen = vN
+        EndIf
+        vN = vN - 1
+    EndWhile
+    Return vWhen
+EndFunction
+
+Function Inns(Int vT)
+    ; What a bed costs tonight. After a night on which all were taken an eighth more, after one with half of them empty an eighth less, and never less than a loaf. Yesterday's guests have gone home.
+    Int vN
+    Int vF
+    Int vX
+    Int t1
+    Int t2
+    Int t3
+    t1 = ((vT * 7) + (sDays % 7))
+    mInn[t1] = 0
+    vN = -1
+    vF = mFirst[((vT * 10) + 1)]
+    While vF >= 0
+        If mKind[vF] == 4 && mHands[vF] > 0
+            If vN < 0
+                vN = vF
+            ElseIf mHands[vF] > mHands[vN]
+                vN = vF
+            EndIf
+        EndIf
+        vF = mAfter[vF]
+    EndWhile
+    mHost[vT] = vN
+    mTap[vT] = mFirst[((vT * 10) + 1)]
+    If vN >= 0
+        t2 = cSLEEPS_1dc7[vT]
+    Else
+        t2 = 0
+    EndIf
+    vN = t2
+    vX = mBed[vT]
+    If mSlept[vT] >= mBeds[vT] && mBeds[vT] > 0
+        vX = vX + ((vX / 8) + 1)
+    ElseIf (mSlept[vT] * 2) <= mBeds[vT]
+        vX = vX - ((vX / 8) + 1)
+    EndIf
+    vF = ((mTalk[((vT * 10) + 0)] / 10) + 1)
+    If vX > vF
+        t3 = vX
+    Else
+        t3 = vF
+    EndIf
+    mBed[vT] = t3
+    mBeds[vT] = vN
+    mSlept[vT] = 0
+    mOutside[vT] = 0
+EndFunction
+
+Int Function Asks(Int vT)
+    ; What the next bed costs somebody who comes later than the others. The fewer are left, the more. Nought if none is left.
+    Int vN
+    vN = ((mBeds[vT] + 1) - mSlept[vT])
+    If vN < 2
+        Return 0
+    EndIf
+    Return ((mBed[vT] * (mBeds[vT] + 1)) / vN)
+EndFunction
+
+Int Function Last_bed(Int vT)
+    ; All beds are taken. For how much the guest who came last gives up his. Nought if nobody would.
+    If mSlept[vT] == 0 || mSlept[vT] < mBeds[vT] || mSleeper[vT] < 0
+        Return 0
+    EndIf
+    Return (mBed[vT] * (mBeds[vT] + 1))
+EndFunction
+
+Int Function Rest_at(Int vX, Int vT, Int vTop)
+    ; Somebody looks for a bed for tonight and gives at most so much for it.
+    Int vN
+    vN = mBed[vT]
+    If vN > vTop || mSlept[vT] >= mBeds[vT]
+        mOutside[vT] = mOutside[vT] + 1
+        Return 0
+    EndIf
+    Pay(vX, mHost[vT], vN)
+    mSlept[vT] = mSlept[vT] + 1
+    mSleeper[vT] = vX
+    Return vN
+EndFunction
+
+Function Carter(Int vF)
+    ; A carter who is not at home, or the crew of a merchant from another land. They give a tenth of the coin that they have with them at most.
+    Rest_at(vF, mTown[vF], (mCoin[vF] / 10))
+EndFunction
+
+Function Evening(Int vI)
+    ; He asks his purse. If there is more in it than he is used to, wherever it comes from, he takes a part of it to the inn, and the next evening a part of the rest, until it no longer buys a mug. A week's bread stays at home.
+    Int vT
+    Int vN
+    Int vW
+    Int vRow
+    Int vF
+    Int vX
+    Int t1
+    Int t2
+    vT = mTown[vI]
+    If mAway[vI] > sDays
+        Return
+    EndIf
+    If mLodge[vI] > 0
+        mLodge[vI] = mLodge[vI] - 1
+        Rest_at(vI, vT, (mCoin[vI] / 10))
+    EndIf
+    vN = (mCoin[vI] - mFloor[vI])
+    vW = (mCoin[vI] - ((mTalk[((vT * 10) + 0)] * 7) / 10))
+    If vN > vW
+        vN = vW
+    EndIf
+    If vN <= 0 || mHunger[vI] > 0
+        Return
+    EndIf
+    vW = (9 - ((vI * 5) % 8))
+    If mChill[vI] > 0 || Free(vI, vT) > 0
+        vW = (2 * vW)
+    EndIf
+    If vW < 16
+        t1 = ((vN * vW) / 16)
+    Else
+        t1 = vN
+    EndIf
+    vN = t1
+    If (vN * 10) < mTalk[((vT * 10) + 1)]
+        mFloor[vI] = mCoin[vI]
+        Return
+    EndIf
+    vRow = ((vT * 10) + 1)
+    vW = (((vN * 10) / mTalk[vRow]) + 1)
+    If vW > 6
+        vW = 6
+    EndIf
+    vF = mTap[vT]
+    If vF >= 0
+        vX = mAfter[vF]
+        If vX < 0
+            vX = mFirst[vRow]
+        EndIf
+        mTap[vT] = vX
+        If mStock[vX] > 0
+            If mStock[vF] == 0 || mAsk[vX] < mAsk[vF]
+                vF = vX
+            EndIf
+        EndIf
+        If mStock[vF] == 0
+            vF = -1
+        EndIf
+    EndIf
+    vX = mCoin[vI]
+    If vF >= 0
+        vW = Deal(vI, vT, vRow, vF, vW, vN, (2 * mTalk[vRow]))
+    Else
+        vW = Buy(vI, vT, 1, vW, vN, (2 * mTalk[vRow]))
+    EndIf
+    If vW > 0
+        mTonight[vI] = (vX - mCoin[vI])
+        t2 = ((vT * 7) + (sDays % 7))
+        mInn[t2] = mInn[t2] + 1
+        mFloor[vI] = mFloor[vI] + ((mCoin[vI] - mFloor[vI]) / 2)
+    Else
+        mFloor[vI] = mCoin[vI]
     EndIf
 EndFunction
 
@@ -851,9 +1362,15 @@ Int Function Eyes(Int vX, Int vT)
         EndIf
     Else
         vN = (1 + mSafe[vX])
+        If mKind[vX] == 7
+            vN = vN + mHands[vX]
+        EndIf
     EndIf
     If mUntil[vX] >= sDays
         vN = vN + 2
+    EndIf
+    If vN > 8
+        vN = 8
     EndIf
     If mSky[vT] == 2 && vN > 0
         vN = vN - 1
@@ -886,13 +1403,53 @@ EndFunction
 
 Int Function Loss(Int vT, Int vPlace, Int vN, Int vE)
     ; Hundredths of a coin that somebody expects to lose in a week with n coins in sight and e pairs of eyes.
+    Int vX
+    Int vV
+    Int t1
+    Int t2
+    Int t3
     If vN <= 0
         Return 0
+    EndIf
+    vX = 0
+    If vN > (4 * sBag) && vPlace != 2
+        vV = mCrowd[((vT * 11) + 9)]
+        If vV < 3
+            t1 = vV
+        Else
+            t1 = 3
+        EndIf
+        vX = (300 + (1500 * t1))
+        If vV > 2
+            t2 = vV
+        Else
+            t2 = 2
+        EndIf
+        vV = (4000 * t2)
+        If vN < vV
+            t3 = vN
+        Else
+            t3 = vV
+        EndIf
+        vX = ((vX * t3) / (100 * cPOW_b5ac[(vE + 1)]))
     EndIf
     If vN > sBag
         vN = sBag
     EndIf
-    Return ((mFear[((vT * 3) + vPlace)] * vN) / (100 * cPOW_b5ac[(vE + 1)]))
+    Return (((mFear[((vT * 3) + vPlace)] * vN) / (100 * cPOW_b5ac[(vE + 1)])) + vX)
+EndFunction
+
+Function Boast(Int vX, Int vT)
+    ; If he has more to show than anybody else the whole town talks about him, and those who live from it hear that too.
+    Int vN
+    vN = Sight(vX)
+    If vN > (4 * sBag) && vX != mFame[vT]
+        If mFame[vT] < 0
+            mFame[vT] = vX
+        ElseIf vN > Sight(mFame[vT])
+            mFame[vT] = vX
+        EndIf
+    EndIf
 EndFunction
 
 Int Function Protect(Int vX, Int vT, Int vPlace, Int vWeeks)
@@ -906,7 +1463,7 @@ Int Function Protect(Int vX, Int vT, Int vPlace, Int vWeeks)
         t1 = ((vT * 3) + 1)
         mBait[t1] = mBait[t1] + 1
     EndIf
-    If mFear[((vT * 3) + vPlace)] < 200
+    If mFear[((vT * 3) + vPlace)] < 200 && Sight(vX) <= (4 * sBag)
         Return 0
     EndIf
     vE = Eyes(vX, vT)
@@ -918,6 +1475,15 @@ Int Function Protect(Int vX, Int vT, Int vPlace, Int vWeeks)
             If vQ >= 0
                 Pay(vX, vQ, vPrice)
                 mSafe[vX] = mSafe[vX] + 1
+                Return 0
+            EndIf
+        EndIf
+    ElseIf mArmed[vX] < sDays && vPlace == 0
+        vPrice = (mTalk[((vT * 10) + 5)] / 10)
+        If mCoin[vX] > (2 * vPrice) && ((vN * 2) * Care(vX)) > (100 * vPrice)
+            vQ = Buy(vX, vT, 5, 1, (mCoin[vX] / 2), ((mTalk[((vT * 10) + 5)] * 5) / 4))
+            If vQ > 0
+                Enjoy(vX, vT, 5, vQ)
                 Return 0
             EndIf
         EndIf
@@ -944,6 +1510,7 @@ Function Save(Int vX, Int vT, Int vPlace, Int vWeek)
     Int vBest
     Int vF
     Int vN
+    Int vG
     Int t1
     Int t2
     Int t3
@@ -954,9 +1521,14 @@ Function Save(Int vX, Int vT, Int vPlace, Int vWeek)
     If vPlace == 1
         vI = mOwner[vX]
         vFree = ((mCoin[vX] - vWeek) - (sHide * mHands[vX]))
-    ElseIf vFree > 20
-        t1 = ((vT * 3) + 0)
-        mBait[t1] = mBait[t1] + 1
+    Else
+        If vFree > 20
+            t1 = ((vT * 3) + 0)
+            mBait[t1] = mBait[t1] + 1
+        EndIf
+        If mCoin[vX] > mFloor[vX]
+            vFree = vFree - (mCoin[vX] - mFloor[vX])
+        EndIf
     EndIf
     If vK < 0 && vFree < 10
         Return
@@ -970,30 +1542,19 @@ Function Save(Int vX, Int vT, Int vPlace, Int vWeek)
         If mKind[vK] != 7 || mTown[vK] != vT
             Return
         EndIf
-        t2 = mFee[vK]
-        If t2 < 0
-            t2 = 0 - t2
-        EndIf
-        vN = (((mSaved[vX] * t2) + Dice(10000, vX, 21)) / 10000)
-        If mFee[vK] < 0
-            vN = (0 - vN)
-        EndIf
-        If vN > mSaved[vX]
-            vN = mSaved[vX]
-        EndIf
-        mSaved[vX] = mSaved[vX] - vN
-        mOwed[vK] = mOwed[vK] - vN
+        Dues(vX, vK)
         vN = 0
         If vI >= 224
             vN = Like(vI, mOwner[vK])
         EndIf
-        If (mFee[vK] * (mSaved[vX] / 100)) > vRisk || (mCoin[vK] * 16) < ((mOwed[vK] * vCare) - vN) || mShut[vK] > (sDays - 14)
+        vG = Rent(vK, mSaved[vX])
+        If (vG > 0 && vG > (vRisk / ((mSaved[vX] / 100) + 1))) || mCoin[vK] < (((mOwed[vK] / 16) * vCare) - (vN / 16)) || mShut[vK] > (sDays - 14)
             If vPlace == 0
-                t3 = mSaved[vX]
+                t2 = mSaved[vX]
             Else
-                t3 = (mSaved[vX] + mCoin[vX])
+                t2 = (mSaved[vX] + mCoin[vX])
             EndIf
-            Withdraw(vX, t3)
+            Withdraw(vX, t2)
             Return
         EndIf
         If mCoin[vX] < vWeek
@@ -1007,7 +1568,7 @@ Function Save(Int vX, Int vT, Int vPlace, Int vWeek)
     vBest = -1
     vF = mFirst[((vT * 10) + 9)]
     While vF >= 0
-        If mHands[vF] > 0 && mOwner[vF] != vI && mShut[vF] < (sDays - 60) && (mCoin[vF] * 16) >= (mOwed[vF] * vCare)
+        If mHands[vF] > 0 && mOwner[vF] != vI && mShut[vF] < (sDays - 60) && mCoin[vF] >= ((mOwed[vF] / 16) * vCare)
             If vBest < 0
                 vBest = vF
             ElseIf mFee[vF] < mFee[vBest]
@@ -1020,13 +1581,17 @@ Function Save(Int vX, Int vT, Int vPlace, Int vWeek)
     If vN > 400
         vN = 400
     EndIf
-    If vBest < 0 || mFee[vBest] >= vN
+    vG = 0
+    If vBest >= 0
+        vG = Rent(vBest, (vFree + mSaved[vX]))
+    EndIf
+    If vBest < 0 || vG >= vN
         If mSaved[vX] == 0
-            t4 = ((vT * 10) + 9)
-            mTalk[t4] = Step(mTalk[((vT * 10) + 9)], vN)
-            If vPlace == 0
-                Protect(vX, vT, 0, 1)
-            EndIf
+            t3 = ((vT * 10) + 9)
+            mTalk[t3] = Step(mTalk[((vT * 10) + 9)], vN)
+        EndIf
+        If vPlace == 0 && (mSaved[vX] == 0 || mCoin[vX] > (4 * sBag))
+            Protect(vX, vT, 0, 1)
         EndIf
         Return
     EndIf
@@ -1036,10 +1601,56 @@ Function Save(Int vX, Int vT, Int vPlace, Int vWeek)
     If vFree > mCoin[vBest]
         vFree = mCoin[vBest]
     EndIf
+    vN = (((1 + mGear[vBest]) * 8000) - mCoin[vBest])
+    If vFree > vN
+        If (vFree - vN) > (4 * 8000)
+            t4 = (4 * 8000)
+        Else
+            t4 = (vFree - vN)
+        EndIf
+        mRest[vBest] = t4
+        vFree = vN
+    EndIf
+    If vFree <= 0
+        Return
+    EndIf
     Pay(vX, vBest, vFree)
     mSaved[vX] = mSaved[vX] + vFree
     mOwed[vBest] = mOwed[vBest] + vFree
     mBank[vX] = vBest
+    If vPlace == 0 && mCoin[vX] > (4 * sBag)
+        Protect(vX, vT, 0, 1)
+    EndIf
+EndFunction
+
+Int Function Rent(Int vK, Int vN)
+    ; What strongroom k asks for n coins, in parts of ten thousand a week, below nought what it pays. More than a box full costs less for each coin, because the next boxes stand beside the first and the same eyes watch them.
+    If vN <= 8000 || mFee[vK] <= 0
+        Return mFee[vK]
+    EndIf
+    Return ((mFee[vK] * (25 + ((75 * (8000 / 100)) / (vN / 100)))) / 100)
+EndFunction
+
+Function Dues(Int vX, Int vK)
+    ; The fee of a week, or the interest. In two parts, because the savings of somebody very rich times a fee do not fit.
+    Int vG
+    Int vN
+    Int t1
+    vG = Rent(vK, mSaved[vX])
+    t1 = vG
+    If t1 < 0
+        t1 = 0 - t1
+    EndIf
+    vN = t1
+    vN = (((mSaved[vX] / 10000) * vN) + ((((mSaved[vX] % 10000) * vN) + Dice(10000, vX, 21)) / 10000))
+    If vG < 0
+        vN = (0 - vN)
+    EndIf
+    If vN > mSaved[vX]
+        vN = mSaved[vX]
+    EndIf
+    mSaved[vX] = mSaved[vX] - vN
+    mOwed[vK] = mOwed[vK] - vN
 EndFunction
 
 Function Cash(Int vX)
@@ -1097,10 +1708,11 @@ Function Keep(Int vF)
     ; A strongroom, once a week: its fee, its rate, how much of the coin it dares to lend, and whether it still can pay.
     Int vT
     Int vI
+    Int vX
     Int vOwn
     Int vSpare
     Int vN
-    Int vX
+    Int vK
     Int t1
     Int t2
     Int t3
@@ -1108,17 +1720,26 @@ Function Keep(Int vF)
     Int t5
     Int t6
     Int t7
+    Int t8
+    Int t9
+    Int t10
+    Int t11
     vT = mTown[vF]
     vI = mOwner[vF]
     mDone[vF] = 0
     Protect(vF, vT, 1, 1)
+    vX = mBank.Find(vF, 464)
+    While vX >= 0
+        Dues(vX, vF)
+        vX = mBank.Find(vF, (vX + 1))
+    EndWhile
     If mShut[vF] > (sDays - 7)
         mBack[vF] = (mBack[vF] + ((100 - mBack[vF]) / 2))
-    ElseIf mBack[vF] > 10
+    ElseIf mBack[vF] > (10 + (5 * Care(vI)))
         mBack[vF] = mBack[vF] - (1 + (mBack[vF] / 32))
     EndIf
     vOwn = ((mCoin[vF] + mLent[vF]) - mOwed[vF])
-    vSpare = (mCoin[vF] - ((mOwed[vF] * mBack[vF]) / 100))
+    vSpare = (mCoin[vF] - ((mOwed[vF] / 100) * mBack[vF]))
     If (vSpare * 8) > mOwed[vF]
         mRate[vF] = mRate[vF] - (1 + (mRate[vF] / 20))
     ElseIf vSpare < 0
@@ -1128,8 +1749,12 @@ Function Keep(Int vF)
         mRate[vF] = 10
     EndIf
     vN = ((Loss(vT, 1, mCoin[vF], Eyes(vF, vT)) * 100) - ((mLent[vF] * mRate[vF]) / 2))
-    vX = ((vN + (mWage[vF] * 10000)) / (mOwed[vF] + 100))
-    vN = (vN / (mOwed[vF] + 100))
+    vX = (mOwed[vF] + 100)
+    If vX < mCoin[vF]
+        vX = mCoin[vF]
+    EndIf
+    vN = (vN / vX)
+    vX = (vN + ((mWage[vF] * 10000) / vX))
     If vX > mTalk[((vT * 10) + 9)]
         vX = mTalk[((vT * 10) + 9)]
     EndIf
@@ -1152,6 +1777,9 @@ Function Keep(Int vF)
     If mFee[vF] < vN
         mFee[vF] = vN
     EndIf
+    If mFee[vF] > 400
+        mFee[vF] = 400
+    EndIf
     mLast[vF] = mOwed[vF]
     If mFee[vF] > 1
         t3 = mFee[vF]
@@ -1163,12 +1791,18 @@ Function Keep(Int vF)
     Unlink(mFirst, mAfter, ((vT * 10) + 9), vF)
     Link(mFirst, mAfter, ((vT * 10) + 9), vF)
     mWage[vF] = mPaid[vT]
+    If vOwn < mFund[vF] && vOwn > 0
+        mWage[vF] = (((mWage[vF] * ((vOwn * 100) / mFund[vF])) / 100) + 1)
+    EndIf
     If vOwn < 0 && (mShut[vF] > (sDays - 7) || mCoin[vF] == 0)
         Burst(vF, vT)
     EndIf
     vN = ((vOwn - (mOwed[vF] / 4)) - 200)
+    If vN > (vOwn - mFund[vF])
+        vN = (vOwn - mFund[vF])
+    EndIf
     If vN > 0
-        vX = ((mOwed[vF] * mBack[vF]) / 100)
+        vX = ((mOwed[vF] / 100) * mBack[vF])
         If (mCoin[vF] - vN) > vX
             t5 = (mCoin[vF] - vN)
         Else
@@ -1176,22 +1810,56 @@ Function Keep(Int vF)
         EndIf
         Share(vF, t5)
     EndIf
-    If mFee[vF] > 0
-        t6 = mFee[vF]
+    vN = ((vOwn + ((mGear[vF] * mTalk[((vT * 10) + 4)]) / 10)) + (((mSafe[vF] * 3) * mPaid[vT]) / 2))
+    If (vN * 2) < mFund[vF] || mHands[vF] == 0
+        t6 = (mShy[vF] + 1)
     Else
         t6 = 0
     EndIf
-    vX = t6
-    vN = ((((mOwed[vF] / 10000) * vX) + ((mLent[vF] / 10000) * mRate[vF])) + ((((mOwed[vF] % 10000) * vX) + ((mLent[vF] % 10000) * mRate[vF])) / 10000))
-    If vN < mWage[vF] || mHands[vF] == 0
-        t7 = (mShy[vF] + 1)
-    Else
-        t7 = 0
-    EndIf
-    mShy[vF] = t7
+    mShy[vF] = t6
     If mHands[vF] == 0
         Offer(vF, 1)
+    Else
+        vN = Loss(vT, 1, mCoin[vF], Eyes(vF, vT))
+        vN = (vN / 200)
+        If mHands[vF] > 1 && vN < mWage[vF]
+            Offer(vF, -1)
+        Else
+            If vN > mWage[vF] && mShut[vF] < (sDays - 7)
+                t7 = 1
+            Else
+                t7 = 0
+            EndIf
+            Offer(vF, t7)
+        EndIf
     EndIf
+    vN = 0
+    vX = (((mCoin[vF] + mRest[vF]) / 8000) - mGear[vF])
+    mRest[vF] = 0
+    If vX < 4
+        t8 = vX
+    Else
+        t8 = 4
+    EndIf
+    vK = t8
+    While vN < vK && vOwn > (4 * mPaid[vT])
+        If (vOwn / 4) < mCoin[vF]
+            t9 = (vOwn / 4)
+        Else
+            t9 = mCoin[vF]
+        EndIf
+        vX = Buy(vF, vT, 4, 1, t9, (2 * mTalk[((vT * 10) + 4)]))
+        mGear[vF] = mGear[vF] + vX
+        t10 = (Pay(vF, Somebody(vT, vF, 131), (vX * mPaid[vT])) + ((vX * mTalk[((vT * 10) + 4)]) / 10))
+        vOwn = vOwn - t10
+        If vX > 0
+            t11 = (vN + 1)
+        Else
+            t11 = vK
+        EndIf
+        vN = t11
+    EndWhile
+    Boast(vF, vT)
     If mShy[vF] >= 8
         Burst(vF, vT)
         Fail(vF)
@@ -1225,16 +1893,20 @@ Function Burst(Int vF, Int vT)
 EndFunction
 
 Int Function Borrow(Int vX, Int vT, Int vNeed, Int vMost)
-    ; Somebody needs coin. He asks the strongrooms of the town and two people. The cheapest lends, and takes what the second cheapest would have asked. If there is no second one, he takes what the other can bear at most. Returns what he got.
+    ; Somebody needs coin. He asks the strongrooms of the town and two people. The cheapest lends, and takes what the second cheapest would have asked. If there is no second one, he takes what the other can bear at most. A strongroom looks at what it could take from him, and asks more where that is only his pay. It lends once more to a home that owes it, the others do not. Returns what he got.
     Int vI
     Int vBest
     Int vLow
     Int vSecond
+    Int vOld
     Int vF
+    Int vDear
     Int vN
     Int vQ
     Int vR
-    If mDebt[vX] > 0 || vNeed < 5
+    Int t1
+    Int t2
+    If vNeed < 5
         Return 0
     EndIf
     vI = vX
@@ -1250,17 +1922,51 @@ Int Function Borrow(Int vX, Int vT, Int vNeed, Int vMost)
     vBest = -1
     vLow = vMost
     vSecond = vMost
+    vOld = mDebt[vX]
     vF = mFirst[((vT * 10) + 9)]
-    While vF >= 0
-        If (mCoin[vF] - ((mOwed[vF] * mBack[vF]) / 100)) > vNeed && mCoin[vF] > (vNeed * 2) && mRate[vF] <= vLow
-            vSecond = vLow
-            vLow = mRate[vF]
-            vBest = vF
+    If vOld > 0
+        vF = mLender[vX]
+        If vX < 224 || vF >= 224
+            Return 0
         EndIf
-        vF = mAfter[vF]
+        If mKind[vF] != 7 || mTown[vF] != vT
+            Return 0
+        EndIf
+    EndIf
+    vDear = 0
+    If vF >= 0
+        vN = Pledge(vX, vI)
+        If vN < (vNeed + vOld)
+            vDear = 300
+            If vX >= 224
+                If mBoss[vX] >= 0
+                    vN = vN + (4 * mPays[vX])
+                EndIf
+            EndIf
+            If vN < (vNeed + vOld)
+                vF = -1
+            EndIf
+        EndIf
+    EndIf
+    While vF >= 0
+        If mHands[vF] > 0 && (mRate[vF] + vDear) <= vLow
+            vN = ((mCoin[vF] + mLent[vF]) - mOwed[vF])
+            vN = ((4 * vN) - ((vNeed + vOld) * (2 + Care(mOwner[vF]))))
+            If vN > 0 && (mCoin[vF] - ((mOwed[vF] / 100) * mBack[vF])) > vNeed && mCoin[vF] > (vNeed * 2)
+                vSecond = vLow
+                vLow = (mRate[vF] + vDear)
+                vBest = vF
+            EndIf
+        EndIf
+        If vOld == 0
+            t1 = mAfter[vF]
+        Else
+            t1 = -1
+        EndIf
+        vF = t1
     EndWhile
     vN = 0
-    While vN < 2
+    While vN < 2 && vOld == 0
         vQ = Somebody(vT, vX, (30 + vN))
         If vQ >= 0 && vQ != vI && mCoin[vQ] > (vNeed + 50) && mDebt[vQ] == 0
             vR = ((150 + ((1 + ((vQ * 5) % 8)) * 25)) - (3 * Like(vQ, vI)))
@@ -1278,16 +1984,43 @@ Int Function Borrow(Int vX, Int vT, Int vNeed, Int vMost)
         Return 0
     EndIf
     If vBest < 224
-        vSecond = vLow
+        If vOld > 0 && vSecond < mCost_[vX]
+            vSecond = mCost_[vX]
+        EndIf
         mLent[vBest] = mLent[vBest] + vNeed
     EndIf
     Pay(vBest, vX, vNeed)
-    mDebt[vX] = vNeed
+    mDebt[vX] = mDebt[vX] + vNeed
     mLender[vX] = vBest
     mCost_[vX] = vSecond
-    mMissed[vX] = 0
+    If vOld == 0
+        mMissed[vX] = 0
+    EndIf
     Note(9, vBest, vX, vNeed)
+    If vBest >= 224
+        t2 = vBest
+    Else
+        t2 = mOwner[vBest]
+    EndIf
+    Meet(vX, t2, vNeed)
     Return vNeed
+EndFunction
+
+Int Function Pledge(Int vX, Int vI)
+    ; What a strongroom could take from him if he does not pay: ground and workshops that are his, less what already stands against them. A cart rolls away.
+    Int vN
+    Int vF
+    Int t1
+    vN = 0
+    vF = mOwner.Find(vI, 16)
+    While vF >= 0
+        If mKind[vF] < 7 && mShy[vF] < 8
+            t1 = (Value(vF) - mDebt[vF])
+            vN = vN + t1
+        EndIf
+        vF = mOwner.Find(vI, (vF + 1))
+    EndWhile
+    Return vN
 EndFunction
 
 Function Repay(Int vX, Int vKeep)
@@ -1301,7 +2034,9 @@ Function Repay(Int vX, Int vKeep)
     vDue = (((mDebt[vX] * mCost_[vX]) + 9999) / 10000)
     vHave = (mCoin[vX] - vKeep)
     vN = 0
-    If vHave > 0
+    If vX < 224
+        vN = Pay(vX, vK, vDue)
+    ElseIf vHave > 0
         If vDue < vHave
             t1 = vDue
         Else
@@ -1317,7 +2052,17 @@ Function Repay(Int vX, Int vKeep)
         Return
     EndIf
     mMissed[vX] = 0
+    If vHave < vDue
+        Return
+    EndIf
     vN = ((vHave - vDue) / 2)
+    If vX >= 224
+        If Care(vX) > 5
+            vN = (vHave - vDue)
+        ElseIf Care(vX) < 3
+            vN = 0
+        EndIf
+    EndIf
     If vN > mDebt[vX]
         vN = mDebt[vX]
     EndIf
@@ -1440,6 +2185,7 @@ Function Tempt(Int vI, Int vF, Int vT, Int vWeek)
     Int vBox
     Int vGain
     Int vOdds
+    Int vN
     Int vU
     vPeace = (1 + ((((vI / 8) * 3) + vI) % 8))
     If vPeace > 3 && mOwner[vF] != vI
@@ -1461,6 +2207,9 @@ Function Tempt(Int vI, Int vF, Int vT, Int vWeek)
         If mOwed[vF] < (vGain / 2)
             Return
         EndIf
+        If vGain > 4000
+            vGain = 4000
+        EndIf
         vOdds = 95
     ElseIf mOwner[vF] == vI
         Return
@@ -1477,7 +2226,11 @@ Function Tempt(Int vI, Int vF, Int vT, Int vWeek)
         vPeace = (vPeace / 2)
     EndIf
     If mKind[vF] == 7 && mOwner[vF] == vI
-        If vGain < (((vPeace + ((mGain[vF] + vWeek) * 26)) + mLent[vF]) - (mOwed[vF] / 2))
+        vN = ((mLent[vF] + mCoin[vF]) - mOwed[vF])
+        If vN < 0
+            vN = 0
+        EndIf
+        If vGain < ((vPeace + ((mGain[vF] + vWeek) * 26)) + vN)
             Return
         EndIf
         Note(19, vF, vI, vGain)
@@ -1517,6 +2270,7 @@ Function Think(Int vI, Int vT, Int vF, Int vBread)
     Int vX
     Int vY
     Int t1
+    Int t2
     If vF >= 0
         If mOwner[vF] == vI
             If Dice(4, vI, 12) == 0
@@ -1533,9 +2287,31 @@ Function Think(Int vI, Int vT, Int vF, Int vBread)
     EndIf
     vLuck = Dice(((240 * 10) * 16), vI, 4)
     vNow = mPays[vI]
+    If vF >= 0
+        If mGave[vF] == 2 && mWage[vF] > vNow
+            vNow = mWage[vF]
+        EndIf
+    EndIf
     vBest = (vNow + (vNow / 8))
     vPlace = -1
-    vG = mPosted[vT]
+    If mBond[vI] >= 8
+        If vF < 0
+            vG = mOwner.Find(mTie[vI], 16)
+            If vG >= 0
+                If mOpen[vG] == 1 && mHome[vG] == vT && mWage[vG] > vNow
+                    vPlace = vG
+                EndIf
+            EndIf
+        ElseIf mOwner[vF] == mTie[vI]
+            vBest = vBest + ((vNow * mBond[vI]) / 40)
+        EndIf
+    EndIf
+    If vPlace < 0
+        t1 = mPosted[vT]
+    Else
+        t1 = -1
+    EndIf
+    vG = t1
     vN = 0
     While vG >= 0 && vN < 3
         If mWage[vG] > vBest && vG != vF
@@ -1564,8 +2340,8 @@ Function Think(Int vI, Int vT, Int vF, Int vBread)
                     vN = vN + 10
                 EndIf
                 If mTown[vQ] == vU
-                    t1 = (Like(vI, vQ) / 4)
-                    vN = vN + t1
+                    t2 = (Like(vI, vQ) / 4)
+                    vN = vN + t2
                 EndIf
                 If vG >= 0
                     vX = mTalk[((vT * 10) + 0)]
@@ -1630,6 +2406,8 @@ Int Function Spoils(Int vI, Int vT)
     Int vV
     Int vG
     Int t1
+    Int t2
+    Int t3
     vBest = 0
     vE = 0
     vN = 0
@@ -1657,16 +2435,34 @@ Int Function Spoils(Int vI, Int vT)
         vN = vN + 1
     EndWhile
     vN = ((vE * ((mCoin[vI] / 2) + (3 * mPays[vI]))) / (vE + 2))
-    If vBest <= vN
-        Return 0
+    If vBest > vN
+        t2 = ((vBest - vN) * 4)
+    Else
+        t2 = 0
     EndIf
-    Return ((vBest - vN) * 4)
+    vBest = t2
+    vQ = mFame[vT]
+    If vQ >= 0
+        vV = (Sight(vQ) / 2)
+        If vV > 4000
+            vV = 4000
+        EndIf
+        t3 = (Eyes(vQ, vT) + 2)
+        vV = ((vV / cPOW_b5ac[t3]) - vN)
+        If vV > vBest
+            Return vV
+        EndIf
+    EndIf
+    Return vBest
 EndFunction
 
 Int Function Suits(Int vF, Int vI)
     ; A master takes a stranger half of the time, somebody whom he trusts more often.
     Int vJ
     vJ = mOwner[vF]
+    If mTie[vI] == vJ && mBond[vI] >= 8
+        Return 1
+    EndIf
     If vJ >= 224
         If Dice(100, vI, 6) >= (50 + Like(vJ, vI))
             Return 0
@@ -1704,6 +2500,7 @@ Function Move(Int vI, Int vT, Int vU)
     mTown[vI] = vU
     Show(vI, vX)
     mAway[vI] = ((sDays + cDAYS_d252[((vT * 16) + vU)]) + 1)
+    mLodge[vI] = 7
 EndFunction
 
 Function Leave(Int vI)
@@ -1798,13 +2595,13 @@ Int Function Enterprise(Int vI, Int vT, Int vNow)
     Int vK
     Int vWage
     Int vRow
+    Int vQ
     Int vNeed
     Int vF
     Int vFresh
     Int vLack
     Int vG
     Int vPut
-    Int vQ
     Int vWorth
     Int vN
     Int vGood
@@ -1842,6 +2639,17 @@ Int Function Enterprise(Int vI, Int vT, Int vNow)
             vLuck = (vLuck / 10)
         EndWhile
     EndIf
+    vQ = mFame[vT]
+    If vQ >= 0 && vT == mTown[vI]
+        If Sight(vQ) > 8000
+            vN = Dice(4, vI, 17)
+            If vN == 0
+                vK = 9
+            ElseIf vN == 1
+                vK = 7
+            EndIf
+        EndIf
+    EndIf
     vNeed = (2 * ((mTalk[(vRow + 0)] * 7) / 10))
     vF = -1
     vFresh = 0
@@ -1859,9 +2667,15 @@ Int Function Enterprise(Int vI, Int vT, Int vNow)
             EndIf
         EndIf
     ElseIf vK == 7
-        vNeed = vNeed + 200
+        vNeed = vNeed + (12 * vWage)
         If (vHave * 2) < vNeed
             Return 0
+        EndIf
+        vQ = mFirst[(vRow + 9)]
+        If vQ >= 0
+            If (mOwed[vQ] * 2) < mCoin[vQ]
+                Return 0
+            EndIf
         EndIf
         vQ = 0
         vN = 0
@@ -1877,6 +2691,15 @@ Int Function Enterprise(Int vI, Int vT, Int vNow)
         EndWhile
         t2 = (vRow + Dice(8, vI, 64))
         vF = mFirst[t2]
+        vG = mFame[vT]
+        If vG >= 224
+            If mSaved[vG] == 0
+                vFresh = (Loss(vT, 0, Sight(vG), Eyes(vG, vT)) / 200)
+            EndIf
+        EndIf
+        If vQ > 1000000
+            vQ = 1000000
+        EndIf
         vN = ((vQ * mFolk[vT]) / 4)
         If vF >= 0
             t3 = ((Sight(vF) * mFolk[vT]) / 3)
@@ -1889,7 +2712,8 @@ Int Function Enterprise(Int vI, Int vT, Int vNow)
         If vN > 30000
             vN = 30000
         EndIf
-        vWorth = (((vN * mTalk[(vRow + 9)]) / 10000) + (vN / 200))
+        vWorth = ((((vN * mTalk[(vRow + 9)]) / 10000) + (vN / 200)) + vFresh)
+        vFresh = 0
     ElseIf vK == 9
         If (Dice(8, vI, 18) + (2 * mHunger[vI])) < (2 + Care(vI)) || mTown[vI] != vT
             Return 0
@@ -2164,6 +2988,12 @@ Int Function Deal(Int vB, Int vT, Int vRow, Int vF, Int vWant, Int vCoin, Int vT
         vCost = 1
     EndIf
     sSpent = vCost
+    If vB < 224
+        If mGood[vF] == cRAW1_3c1b[mGood[vB]] && mGood[vF] != 4
+            Meet(vB, mOwner[vF], vCost)
+            Meet(mOwner[vB], mOwner[vF], vCost)
+        EndIf
+    EndIf
     vTax = (vCost / 16)
     mCoin[vB] = mCoin[vB] - vCost
     mCoin[vT] = mCoin[vT] + vTax
@@ -2278,6 +3108,8 @@ Int Function Found(Int vK, Int vT, Int vI, Int vPurse)
     mBack[vF] = 60
     mRate[vF] = 150
     mShut[vF] = -99
+    mTie[vF] = -1
+    mBond[vF] = 0
     mFee[vF] = (mTalk[((vT * 10) + 9)] / 2)
     mGood[vF] = 0
     If vK < 7
@@ -2297,10 +3129,21 @@ Function Wake(Int vF, Int vI)
     Int vT
     Int vN
     Int t1
+    Int t2
     vT = mHome[vF]
     mOwner[vF] = vI
     mShy[vF] = 0
     mFund[vF] = 0
+    vN = Gala(vT)
+    If vN > 1
+        t1 = vN
+    Else
+        t1 = (vN + 7)
+    EndIf
+    mPayon[vF] = (sDays + t1)
+    mLaid[vF] = 0
+    mGiven[vF] = 0
+    mLate[vF] = 0
     mGave[vF] = 2
     mOwing[vF] = -99
     mDone[vF] = 0
@@ -2309,11 +3152,12 @@ Function Wake(Int vF, Int vI)
     mAsk[vF] = mTalk[((vT * 10) + mGood[vF])]
     vN = ((mTalk[((vT * 10) + 0)] * 7) / 10)
     If mPaid[vT] > vN
-        t1 = mPaid[vT]
+        t2 = mPaid[vT]
     Else
-        t1 = vN
+        t2 = vN
     EndIf
-    mWage[vF] = t1
+    mWage[vF] = t2
+    mDue[vF] = mWage[vF]
 EndFunction
 
 Function Come(Int vF, Int vT)
@@ -2363,6 +3207,8 @@ Function Work(Int vF)
     Int vWorth
     Int vBill
     Int vNeed
+    Int vRest
+    Int vHalf
     Int vX
     Int t1
     Int t2
@@ -2429,9 +3275,9 @@ Function Work(Int vF)
     EndIf
     vRaws = Raws(vGood, vT)
     If mSaved[vF] > 0
-        Withdraw(vF, (((2 * vHands) * vWage) + ((vRaws * vFull) / 10)))
+        Withdraw(vF, ((((2 * vHands) * vWage) + ((vRaws * vFull) / 10)) - mGiven[vF]))
     EndIf
-    vHave = (mCoin[vF] + mSaved[vF])
+    vHave = ((mCoin[vF] + mSaved[vF]) + mGiven[vF])
     vMore = mMore[vF]
     If vLeft <= 0 && sFresh > 0
         vMore = vMore + (vMore / 20)
@@ -2503,6 +3349,14 @@ Function Work(Int vF)
     mWage[vF] = vWage
     Offer(vF, vN)
     vNeed = vBill
+    vRest = (vBill - mGiven[vF])
+    vHalf = ((vBill / 2) - mGiven[vF])
+    If vRest < mLaid[vF]
+        vRest = mLaid[vF]
+    EndIf
+    If vHalf < mLaid[vF]
+        vHalf = mLaid[vF]
+    EndIf
     If vWorth > vWage && vI >= 224 && vHave < ((vBill * 2) + ((vRaws * vFull) / 10))
         vN = ((mCoin[vI] + mSaved[vI]) - (2 * mTalk[(vRow + 0)]))
         If mGear[vF] < mHands[vF]
@@ -2525,8 +3379,8 @@ Function Work(Int vF)
         vN = ((((vFull * cOF1_2864[vGood]) * 5) / 4) - mIn1[vF])
         If vN > 0
             vNeed = vNeed + ((vN * mTalk[(vRow + cRAW1_3c1b[vGood])]) / 10)
-            If mCoin[vF] > vBill
-                t7 = (mCoin[vF] - vBill)
+            If mCoin[vF] > vRest
+                t7 = (mCoin[vF] - vRest)
             Else
                 t7 = 0
             EndIf
@@ -2536,8 +3390,8 @@ Function Work(Int vF)
         vN = ((((vFull * cOF2_3699[vGood]) * 5) / 4) - mIn2[vF])
         If vN > 0
             vNeed = vNeed + ((vN * mTalk[(vRow + cRAW2_cf01[vGood])]) / 10)
-            If mCoin[vF] > (vBill / 2)
-                t8 = (mCoin[vF] - (vBill / 2))
+            If mCoin[vF] > vHalf
+                t8 = (mCoin[vF] - vHalf)
             Else
                 t8 = 0
             EndIf
@@ -2545,20 +3399,20 @@ Function Work(Int vF)
             mIn2[vF] = mIn2[vF] + vN
         EndIf
     EndIf
-    Equip(vF, vT, vWorth, vBill)
+    Outfit(vF, vT, vWorth, vBill, vHalf)
     Protect(vF, vT, 1, 1)
     If mDebt[vF] > 0
-        Repay(vF, vBill)
-    ElseIf (mCoin[vF] + mSaved[vF]) < vNeed && vWorth > vWage
+        Repay(vF, vRest)
+    ElseIf ((mCoin[vF] + mSaved[vF]) + mGiven[vF]) < vNeed && vWorth > vWage
         Borrow(vF, vT, vNeed, 400)
     EndIf
     If mKind[vF] != vK || mShy[vF] >= 8
         Return
     EndIf
     Share(vF, ((vNeed * (4 + vCare)) / 4))
-    vHave = (mCoin[vF] + mSaved[vF])
+    vHave = ((mCoin[vF] + mSaved[vF]) + mGiven[vF])
     vN = (vHave + (((mStock[vF] * vAsk) + (mGear[vF] * mTalk[(vRow + 4)])) / 20))
-    If (vHave * 2) < vWage || (vN * 2) < mFund[vF] || mHands[vF] == 0
+    If (vHave * 2) < vWage || (vN * 2) < mFund[vF] || (mHands[vF] == 0 && sFresh == 0)
         t9 = (mShy[vF] + 1)
     Else
         t9 = 0
@@ -2567,7 +3421,8 @@ Function Work(Int vF)
     If mShy[vF] >= 8
         Fail(vF)
     ElseIf vI >= 224
-        Save(vF, vT, 1, vBill)
+        Save(vF, vT, 1, vRest)
+        Boast(vF, vT)
     EndIf
 EndFunction
 
@@ -2649,7 +3504,7 @@ Function Make(Int vF, Int vK, Int vT, Int vGood)
     mTeam[vF] = mTeam[vF] + (((mHands[vF] * 16) - mTeam[vF]) / 8)
 EndFunction
 
-Function Equip(Int vF, Int vT, Int vWorth, Int vBill)
+Function Outfit(Int vF, Int vT, Int vWorth, Int vBill, Int vHalf)
     ; One more set of gear, on credit if need be, if a third of a hand's work is worth more than what it wears off and its interest.
     Int vN
     If mGear[vF] >= mHands[vF] || vWorth <= 0
@@ -2659,10 +3514,13 @@ Function Equip(Int vF, Int vT, Int vWorth, Int vBill)
     If (vWorth / 3) < ((vN / 16) + (vN / 50))
         Return
     EndIf
-    If mCoin[vF] < (vN + vBill)
+    If (mCoin[vF] + mGiven[vF]) < (vN + vBill)
         Borrow(vF, vT, (vN + vBill), 400)
     EndIf
-    vN = Buy(vF, vT, 4, 1, (mCoin[vF] - (vBill / 2)), ((((vWorth / 3) * 10) * 16) / 2))
+    If mCoin[vF] <= vHalf
+        Return
+    EndIf
+    vN = Buy(vF, vT, 4, 1, (mCoin[vF] - vHalf), ((((vWorth / 3) * 10) * 16) / 2))
     mGear[vF] = mGear[vF] + vN
 EndFunction
 
@@ -2670,7 +3528,9 @@ Function Share(Int vF, Int vKeep)
     ; Half of what is not needed goes to the owner.
     Int vI
     Int vN
+    Int vX
     Int t1
+    Int t2
     vI = mOwner[vF]
     vN = (52 * mPaid[mHome[vF]])
     If mFund[vF] > vN
@@ -2679,7 +3539,7 @@ Function Share(Int vF, Int vKeep)
     If vKeep < mFund[vF]
         vKeep = mFund[vF]
     EndIf
-    vN = (mCoin[vF] + mSaved[vF])
+    vN = ((mCoin[vF] + mSaved[vF]) + mGiven[vF])
     If vN > vKeep
         t1 = ((vN - vKeep) / 2)
     Else
@@ -2696,7 +3556,13 @@ Function Share(Int vF, Int vKeep)
     If vN > mCoin[vF] && mSaved[vF] > 0
         Withdraw(vF, vN)
     EndIf
-    Pay(vF, vI, vN)
+    vX = (mCoin[vF] - mLaid[vF])
+    If vN < vX
+        t2 = vN
+    Else
+        t2 = vX
+    EndIf
+    Pay(vF, vI, t2)
     If vI >= 224
         mPays[vI] = mPays[vI] + (vN / 4)
     EndIf
@@ -3372,6 +4238,7 @@ Function Travel(Int vF)
     Int vTop
     Int vQ
     Int vJ
+    Int t1
     vT = mTown[vF]
     vI = mOwner[vF]
     vLeft = mStock[vF]
@@ -3456,7 +4323,12 @@ Function Travel(Int vF)
         EndIf
         Turn(vF, vG)
         vTop = ((mNews[((vU * 10) + vG)] * 7) / 8)
-        vV = (mCoin[vF] - vWage)
+        If mCoin[vF] > vWage
+            t1 = (mCoin[vF] - vWage)
+        Else
+            t1 = 0
+        EndIf
+        vV = t1
         vQ = mFirst[((vT * 10) + vG)]
         While vQ >= 0 && mStock[vF] < vN
             If mKind[vQ] != 8 && mStock[vQ] > 0
@@ -3530,12 +4402,23 @@ Function Insure(Int vF, Int vT, Int vDays)
     If vK < 0 || vN < 100
         Return
     EndIf
-    vPrice = (((vN * (5 + (Care(mOwner[vF]) / 4))) / 400) + 1)
-    If mCoin[vK] < (3 * vV) || (vPrice * 400) > (vN * (3 + Care(mOwner[vF])))
+    vPrice = ((vN / 50) + 1)
+    If mCoin[vK] < (3 * vV) || ((mCoin[vK] + mLent[vK]) - mOwed[vK]) < (3 * vV) || (vPrice * 400) > (vN * (6 + Care(mOwner[vF])))
         Return
     EndIf
     Pay(vF, vK, vPrice)
     mSurety[vF] = vK
+EndFunction
+
+Function Cover(Int vX, Int vN)
+    ; A strongroom makes good what it stood for.
+    Int vK
+    vK = mSurety[vX]
+    If vK >= 0
+        If mKind[vK] == 7
+            Pay(vK, vX, vN)
+        EndIf
+    EndIf
 EndFunction
 
 Function Camp(Int vF)
@@ -3552,7 +4435,7 @@ Function Camp(Int vF)
         EndIf
         Return
     EndIf
-    vJ = 0
+    vJ = Plan(vF, vT, vN)
     While vJ < (vN * 4) && mHands[vF] > 0
         Strike(vF, vT, vJ)
         vJ = vJ + 1
@@ -3568,6 +4451,95 @@ Function Camp(Int vF)
     EndIf
 EndFunction
 
+Int Function Plan(Int vF, Int vT, Int vN)
+    ; Several of them can carry a strongbox away. What the whole town talks about they watch for a week, and then all go there together, if it promises each of them more than two usual weeks. In that week they do nothing else. Alone nobody dares. Returns how many strikes that costs.
+    Int vX
+    Int vPlace
+    Int vE
+    Int vV
+    Int vJ
+    Int vQ
+    Int t1
+    Int t2
+    Int t3
+    Int t4
+    Int t5
+    vX = mSurety[vF]
+    mSurety[vF] = -1
+    If vX < 0
+        If vN > 1
+            vX = mFame[vT]
+            If vX >= 0
+                vJ = (Sight(vX) / vN)
+                If vJ > 4000
+                    vJ = 4000
+                EndIf
+                If vX >= 224
+                    If mBoss[vX] == vF
+                        Return 0
+                    EndIf
+                EndIf
+                t1 = mBoss.Find(vF, 224)
+                vV = (2 * mPays[t1])
+                If vV < sBag
+                    vV = sBag
+                EndIf
+                t2 = (Eyes(vX, vT) + 1)
+                If (vJ / cPOW_b5ac[t2]) > vV
+                    mSurety[vF] = vX
+                EndIf
+            EndIf
+        EndIf
+        Return 0
+    EndIf
+    If mTown[vX] != vT
+        Return 0
+    EndIf
+    If vX >= 224
+        t3 = 0
+    Else
+        t3 = 1
+    EndIf
+    vPlace = t3
+    vE = Eyes(vX, vT)
+    t4 = ((vT * 3) + vPlace)
+    mTries[t4] = mTries[t4] + vN
+    If Dice((2 * cPOW_b5ac[vE]), vF, 72) == 0
+        vV = Sight(vX)
+        If vV < (vN * 4000)
+            t5 = vV
+        Else
+            t5 = (vN * 4000)
+        EndIf
+        vJ = Pay(vX, vF, t5)
+        mHarm[vT] = mHarm[vT] + vJ
+        Note(5, vX, vF, vJ)
+        Blame(vT, mBoss.Find(vF, 224), -3)
+    Else
+        vQ = mBoss.Find(vF, 224)
+        While vQ >= 0
+            vJ = mBoss.Find(vF, (vQ + 1))
+            If Dice((vE + 9), vQ, 73) < vE
+                Seize(vQ, vX)
+            EndIf
+            vQ = vJ
+        EndWhile
+    EndIf
+    Return (vN * 4)
+EndFunction
+
+Function Seize(Int vQ, Int vX)
+    ; Somebody holds him. Half of his coin goes to whom he wanted to rob, and he sits for three weeks.
+    Int vN
+    vN = Pay(vQ, vX, (mCoin[vQ] / 2))
+    Note(6, vQ, vX, vN)
+    Leave(vQ)
+    mShame[vQ] = (sDays + 180)
+    mAway[vQ] = (sDays + 21)
+    Eat(vQ, 21, 0)
+    mSeen[vQ] = mAway[vQ]
+EndFunction
+
 Int Function Prey(Int vF, Int vT, Int vX)
     ; What he may expect to get at x, before he is seen.
     Int vN
@@ -3581,7 +4553,7 @@ Int Function Prey(Int vF, Int vT, Int vX)
         If mBoss[vX] == vF
             Return 0
         EndIf
-    ElseIf mKind[vX] == 9
+    ElseIf mKind[vX] == 9 || mTown[vX] != vT
         Return 0
     EndIf
     vN = Sight(vX)
@@ -3608,12 +4580,12 @@ Function Strike(Int vF, Int vT, Int vJ)
     Int vV
     Int vQ
     Int vG
-    Int vK
     Int t1
     Int t2
     Int t3
     Int t4
     Int t5
+    Int t6
     vWho = (vF + (vJ * 131))
     vBest = 9
     vX = -1
@@ -3632,7 +4604,15 @@ Function Strike(Int vF, Int vT, Int vJ)
                 EndIf
             EndIf
         Else
-            vQ = Somebody(vT, vWho, (60 + vN))
+            If vN == 3
+                t2 = mFame[vT]
+            Else
+                t2 = -1
+            EndIf
+            vQ = t2
+            If vQ < 0
+                vQ = Somebody(vT, vWho, (60 + vN))
+            EndIf
         EndIf
         vV = Prey(vF, vT, vQ)
         If vV > vBest
@@ -3647,11 +4627,11 @@ Function Strike(Int vF, Int vT, Int vJ)
     vPlace = 0
     If vX < 224
         If mKind[vX] == 8
-            t2 = 2
+            t3 = 2
         Else
-            t2 = 1
+            t3 = 1
         EndIf
-        vPlace = t2
+        vPlace = t3
     EndIf
     vE = Eyes(vX, vT)
     vV = Sight(vX)
@@ -3663,21 +4643,22 @@ Function Strike(Int vF, Int vT, Int vJ)
         If ((vN * 6) * cPOW_b5ac[(vE + 1)]) <= (vV * Care(mOwner[vX])) && mUntil[vX] < sDays
             vN = Pay(vX, vF, vN)
             mHarm[vT] = mHarm[vT] + vN
+            mUntil[vX] = (sDays + 6)
             Note(18, vX, vF, vN)
             Blame(vT, mBoss.Find(vF, 224), -1)
             Return
         EndIf
     EndIf
-    t3 = ((vT * 3) + vPlace)
-    mTries[t3] = mTries[t3] + 1
+    t4 = ((vT * 3) + vPlace)
+    mTries[t4] = mTries[t4] + 1
     vQ = mBoss.Find(vF, 224)
     If Dice((2 * cPOW_b5ac[vE]), vWho, 70) == 0
         If vPlace == 0
-            t4 = 1
+            t5 = 1
         Else
-            t4 = mHands[vX]
+            t5 = mHands[vX]
         EndIf
-        vN = (mCoin[vX] - (sHide * t4))
+        vN = (mCoin[vX] - (sHide * t5))
         If vN < 0
             vN = 0
         EndIf
@@ -3686,11 +4667,11 @@ Function Strike(Int vF, Int vT, Int vJ)
         EndIf
         vN = Pay(vX, vF, vN)
         If vPlace == 2
-            t5 = mGood[vX]
+            t6 = mGood[vX]
         Else
-            t5 = 0
+            t6 = 0
         EndIf
-        vG = t5
+        vG = t6
         vV = vN
         If vPlace == 2 && mStock[vF] == 0 && mStock[vX] > 0 && vN < sBag
             vV = (((sBag - vN) * 10) / (mTalk[((vT * 10) + vG)] + 1))
@@ -3715,19 +4696,10 @@ Function Strike(Int vF, Int vT, Int vJ)
             Think_of((((vT * 13) + 11) + cLORD_ea63[mOwner[vF]]), -2)
         EndIf
         If vX < 224
-            vK = mSurety[vX]
-            If vK >= 0
-                If mKind[vK] == 7
-                    Pay(vK, vX, vV)
-                EndIf
-            EndIf
+            Cover(vX, vV)
         EndIf
     ElseIf Dice((vE + 9), vWho, 71) < vE
-        vN = Pay(vQ, vX, (mCoin[vQ] / 2))
-        Note(6, vQ, vX, vN)
-        Leave(vQ)
-        mShame[vQ] = (sDays + 180)
-        mAway[vQ] = (sDays + 21)
+        Seize(vQ, vX)
     EndIf
 EndFunction
 
@@ -3850,6 +4822,9 @@ Function Council(Int vT)
             mPatrol[vT] = (sDays + 7)
         EndIf
     EndIf
+    If mCoin[vT] > 200 && mRegard[((((vT * 13) + 11) + 1) - cLORD_ea63[vT])] < 0
+        vN = Buy(vT, vT, 5, 1, (mCoin[vT] - 200), (((mWont[(vRow + 5)] / 16) * 9) / 8))
+    EndIf
     vN = (mCoin[vT] - 200)
     If 1 > 0 && mRegard[((((vT * 13) + 11) + 1) - cLORD_ea63[vT])] < (0 - 8)
         Quarrel(vT)
@@ -3865,6 +4840,12 @@ Function Council(Int vT)
         mCoin[vQ] = mCoin[vQ] + (vN / 2)
     EndIf
     mPious[vT] = 0
+    vX = mFame[vT]
+    If vX >= 0
+        If mTown[vX] != vT || Sight(vX) <= (4 * sBag)
+            mFame[vT] = -1
+        EndIf
+    EndIf
     If vT == 1
         vG = 0
         While vG < 8
@@ -4059,10 +5040,80 @@ Function Newcomer(Int vI, Int vT, Int vCoin)
     mPays[vI] = mPaid[vT]
     mFood[vI] = 10
     mCoin[vI] = vCoin
+    mFloor[vI] = vCoin
+    mLodge[vI] = 7
     sSea = sSea + vCoin
     mCraft[vI] = -1
     mFolk[vT] = mFolk[vT] + 1
     mIdle[vT] = mIdle[vT] + 1
+EndFunction
+
+Function Renew()
+    ; An older save meets these rules. Each place goes on paying on its day, a week after its hands last came, and everybody is used to what he has.
+    Int vToday
+    Int vF
+    Int vI
+    Int vN
+    Int t1
+    If sPhase == 1
+        sHere = 0
+        sTurn_ = (16 - 1)
+    EndIf
+    vToday = sDays
+    If sPhase > 1
+        vToday = vToday + 1
+    EndIf
+    vF = 16
+    While vF < 224
+        mPayon[vF] = (sDays + 7)
+        mDue[vF] = mWage[vF]
+        mTie[vF] = -1
+        mBond[vF] = 0
+        mLate[vF] = 0
+        mLaid[vF] = 0
+        mGiven[vF] = 0
+        If mKind[vF] == 9
+            mSurety[vF] = -1
+        ElseIf mKind[vF] == 7
+            mRest[vF] = 0
+        EndIf
+        If mKind[vF] >= 0
+            vI = mBoss.Find(vF, 224)
+            If vI >= 0
+                vN = (mSeen[vI] + 7)
+                If vN < vToday
+                    vN = vToday
+                EndIf
+                mPayon[vF] = vN
+            EndIf
+        EndIf
+        vF = vF + 1
+    EndWhile
+    vI = 224
+    While vI < 464
+        mFloor[vI] = mCoin[vI]
+        mLodge[vI] = 0
+        mEarly[vI] = 0
+        mTonight[vI] = 0
+        mTie[vI] = -1
+        mBond[vI] = 0
+        vI = vI + 1
+    EndWhile
+    vI = 0
+    While vI < 16
+        mHost[vI] = -1
+        mTap[vI] = -1
+        mSleeper[vI] = -1
+        mBeds[vI] = 0
+        mSlept[vI] = 0
+        mBed[vI] = 0
+        mOutside[vI] = 0
+        mLies[vI] = 0
+        t1 = (16 + vI)
+        mLies[t1] = 0
+        mFame[vI] = -1
+        vI = vI + 1
+    EndWhile
 EndFunction
 
 Function Signs()
@@ -4223,7 +5274,7 @@ Int Function Reason(Int vT, Int vG, Int vDear)
             vF = mTown.Find(vT, 224)
             While vF >= 0
                 If (sDays - mWhen[vF]) < 60 && mMuch[vF] > vMost
-                    If mWhat[vF] == 17 || mWhat[vF] == 5
+                    If mWhat[vF] == 17 || mWhat[vF] == 5 || mWhat[vF] == 24
                         vMost = mMuch[vF]
                         vX = vF
                     EndIf
@@ -4289,6 +5340,17 @@ EndFunction
 
 Int Function Loot(Int vX, Int vN)
     ; A theft: one sack of coin, as large as a robber's, as frightening, and blamed on all who are like him in the same way.
+    Int t1
+    If vN < sBag
+        t1 = vN
+    Else
+        t1 = sBag
+    EndIf
+    Return Take(vX, t1)
+EndFunction
+
+Int Function Take(Int vX, Int vN)
+    ; What a theft does, whatever the thief can carry.
     Int vT
     Int vPlace
     Int t1
@@ -4309,17 +5371,126 @@ Int Function Loot(Int vX, Int vN)
         EndIf
         vPlace = t2
     EndIf
-    If vN > sBag
-        vN = sBag
-    EndIf
     vN = Pay(vX, 510, vN)
+    If vX < 224
+        If mLaid[vX] > mCoin[vX]
+            mLaid[vX] = mCoin[vX]
+        EndIf
+    EndIf
     If vN > 0
+        If mTie[vX] == 510
+            mBond[vX] = 0
+        EndIf
         t3 = ((vT * 3) + vPlace)
         mTries[t3] = mTries[t3] + 1
         mHarm[vT] = mHarm[vT] + vN
         Note(17, vX, 510, vN)
         Blame(vT, 510, -1)
     EndIf
+    Return vN
+EndFunction
+
+Int Function Snatch(Int vF, Int vN)
+    ; He takes the bag with what is counted out for the hands, or a part of it. The street has seen how much, so no sack sets a limit. Nobody makes that good before they come.
+    Int vX
+    Int t1
+    Int t2
+    vX = mLaid[vF]
+    If vN < vX
+        t1 = vN
+    Else
+        t1 = vX
+    EndIf
+    vN = Take(vF, t1)
+    vX = vX - vN
+    If vX < mCoin[vF]
+        t2 = vX
+    Else
+        t2 = mCoin[vF]
+    EndIf
+    mLaid[vF] = t2
+    Return vN
+EndFunction
+
+Int Function Refill(Int vF, Int vN)
+    ; He puts coin into that bag, his own or what somebody has lost. On other days it goes into the till.
+    vN = Gift(vF, vN)
+    If mPayon[vF] == (sDays + 1) && mKind[vF] >= 0 && mKind[vF] < 7
+        mLaid[vF] = mLaid[vF] + vN
+    EndIf
+    Return vN
+EndFunction
+
+Int Function Pay_due(Int vI)
+    ; How much somebody still has to get from his master on the next payday. Right as soon as it is counted out.
+    Int vF
+    Int vN
+    Int t1
+    vF = mBoss[vI]
+    If vF < 0
+        Return 0
+    EndIf
+    If mKind[vF] >= 7 || mAway[vI] > mPayon[vF]
+        Return 0
+    EndIf
+    vN = (((mDue[vF] * (mPayon[vF] - mSeen[vI])) / 7) - mEarly[vI])
+    If vN > 0
+        t1 = vN
+    Else
+        t1 = 0
+    EndIf
+    Return t1
+EndFunction
+
+Int Function Handed(Int vI, Int vN)
+    ; The street has seen how a master gave somebody n coins out of the bag. So the evening pays him only what is missing.
+    Int vF
+    Int t1
+    vF = mBoss[vI]
+    If vF < 0
+        Return 0
+    EndIf
+    If vN < mLaid[vF]
+        t1 = vN
+    Else
+        t1 = mLaid[vF]
+    EndIf
+    vN = Pay(vF, vI, t1)
+    mLaid[vF] = mLaid[vF] - vN
+    mGiven[vF] = mGiven[vF] + vN
+    mEarly[vI] = mEarly[vI] + vN
+    Return vN
+EndFunction
+
+Int Function Absent(Int vI, Int vN)
+    ; The street knows that somebody will be out of town for n days. If he misses his payday, his pay stays owed until the next one.
+    mAway[vI] = (sDays + vN)
+    Return vN
+EndFunction
+
+Int Function Room_for(Int vT, Int vMost)
+    ; He asks for a bed. None is kept for him: he pays what the next one costs. If all are taken, the last guest leaves his to him for twice as much. Returns what he paid, or nought.
+    Int vX
+    Int vN
+    Int vK
+    vX = mHost[vT]
+    vN = Asks(vT)
+    vK = 0
+    If vN == 0
+        vX = mSleeper[vT]
+        vN = Last_bed(vT)
+        vK = 1
+    EndIf
+    If vN == 0 || vN > vMost || vN > mCoin[510] || vX < 0 || vX == 510
+        Return 0
+    EndIf
+    Pay(510, vX, vN)
+    If vK > 0
+        mOutside[vT] = mOutside[vT] + 1
+    Else
+        mSlept[vT] = mSlept[vT] + 1
+    EndIf
+    mSleeper[vT] = 510
     Return vN
 EndFunction
 
@@ -4352,12 +5523,39 @@ Int Function Lift(Int vF, Int vN)
     Return vN
 EndFunction
 
+Int Function Drop(Int vWhere, Int vN)
+    ; He lets coin fall: on the market of town t (where is t) or by its road (WIDE + t). It is nobody's from then on.
+    If vN > mCoin[510]
+        vN = mCoin[510]
+    EndIf
+    If vN <= 0 || mLies[vWhere] > (1000000000 - vN)
+        Return 0
+    EndIf
+    mCoin[510] = mCoin[510] - vN
+    mLies[vWhere] = mLies[vWhere] + vN
+    Return vN
+EndFunction
+
+Int Function Pick_up(Int vWhere, Int vN)
+    ; He takes coin from the ground like everybody else.
+    If vN > mLies[vWhere]
+        vN = mLies[vWhere]
+    EndIf
+    If vN <= 0
+        Return 0
+    EndIf
+    mLies[vWhere] = mLies[vWhere] - vN
+    mCoin[510] = mCoin[510] + vN
+    Return vN
+EndFunction
+
 Int Function Gift(Int vX, Int vN)
     Int vT
     Int t1
     vN = Pay(510, vX, vN)
     If vN > 0
         Keepsake(vX, 17, vX, 510, vN)
+        Meet(vX, 510, vN)
         If vX < 224
             t1 = mHome[vX]
         Else
@@ -4374,6 +5572,224 @@ Int Function Shop(Int vF, Int vN)
     Int vT
     vT = mTown[vF]
     vN = Deal(510, vT, ((vT * 10) + mGood[vF]), vF, vN, mCoin[510], 1000000)
+    Return vN
+EndFunction
+
+Int Function Counter(Int vT, Int vG, Int vRich)
+    ; Who in a town has most of a good lying there, or (rich) most coin to buy it. With ore somebody goes to a smith, and first to the one who lives from him. So one smith feels it and not the whole town.
+    Int vBest
+    Int vMost
+    Int vK
+    Int vF
+    Int vN
+    Int t1
+    vBest = -1
+    vMost = -1
+    vK = vG
+    While vK < 8
+        If vK == vG || (vG == 3 && cRAW1_3c1b[vK] == 3)
+            vF = mFirst[((vT * 10) + vK)]
+            While vF >= 0
+                If (mOwner[vF] != 510 && mKind[vF] != 10 && vG != 3) || mKind[vF] == 3
+                    If vK == vG
+                        t1 = mStock[vF]
+                    Else
+                        t1 = mIn1[vF]
+                    EndIf
+                    vN = t1
+                    If vRich > 0
+                        vN = (mCoin[vF] - mLaid[vF])
+                        If vN > 0 && mTie[vF] == 510
+                            vN = vN + 1000000
+                        EndIf
+                    EndIf
+                    If vN > vMost
+                        vMost = vN
+                        vBest = vF
+                    EndIf
+                EndIf
+                vF = mAfter[vF]
+            EndWhile
+        EndIf
+        vK = vK + 1
+    EndWhile
+    Return vBest
+EndFunction
+
+Int Function Bought(Int vT, Int vG, Int vN, Int vC)
+    ; The street has sold him n pieces for c coins. They come from the fullest counter, and the coin goes there, a part of it to the hall as always. What did not lie there he would have liked to have. Returns the pieces that were there.
+    Int vF
+    Int vK
+    Int t1
+    Int t2
+    Int t3
+    Int t4
+    Int t5
+    Int t6
+    If vG == 3
+        t1 = 1
+    Else
+        t1 = 0
+    EndIf
+    vF = Counter(vT, vG, t1)
+    If vF < 0
+        Pay(510, vT, vC)
+        t2 = ((vT * 10) + vG)
+        mAsked[t2] = mAsked[t2] + vN
+        Return 0
+    EndIf
+    vC = Pay(510, vF, vC)
+    Pay(vF, vT, (vC / 16))
+    If mGood[vF] == vG
+        If vN < mStock[vF]
+            t3 = vN
+        Else
+            t3 = mStock[vF]
+        EndIf
+        vK = t3
+        mStock[vF] = mStock[vF] - vK
+        If vK > 0 && mStock[vF] == 0
+            Note(11, vF, 510, vC)
+        EndIf
+    Else
+        If vN < mIn1[vF]
+            t4 = vN
+        Else
+            t4 = mIn1[vF]
+        EndIf
+        vK = t4
+        mIn1[vF] = mIn1[vF] - vK
+    EndIf
+    t5 = ((vT * 10) + vG)
+    mPassed[t5] = mPassed[t5] + vK
+    t6 = ((vT * 10) + vG)
+    mAsked[t6] = mAsked[t6] + (vN - vK)
+    Return vK
+EndFunction
+
+Int Function Sold(Int vT, Int vG, Int vN, Int vC)
+    ; The street has bought n pieces from him for c coins. They lie with the richest of those who deal in them, who pays as far as his till reaches, without the coin that is counted out for his hands. Returns how much that was.
+    Int vF
+    Int t1
+    vF = Counter(vT, vG, 1)
+    If vF < 0
+        Return 0
+    EndIf
+    If mGood[vF] == vG
+        mStock[vF] = mStock[vF] + vN
+    Else
+        mIn1[vF] = mIn1[vF] + vN
+    EndIf
+    If vG == 3
+        Meet(vF, 510, ((vN * mTalk[((vT * 10) + vG)]) / 10))
+        Meet(mOwner[vF], 510, ((vN * mTalk[((vT * 10) + vG)]) / 10))
+    EndIf
+    vN = (mCoin[vF] - mLaid[vF])
+    If vN <= 0
+        Return 0
+    EndIf
+    If vC < vN
+        t1 = vC
+    Else
+        t1 = vN
+    EndIf
+    Return Pay(vF, 510, t1)
+EndFunction
+
+Int Function Draw(Int vF, Int vN)
+    ; He takes coin out of a till of his own. So much less has he put into the place.
+    If mOwner[vF] != 510
+        Return 0
+    EndIf
+    vN = Pay(vF, 510, vN)
+    If mFund[vF] > (mCoin[vF] + mSaved[vF])
+        mFund[vF] = (mCoin[vF] + mSaved[vF])
+    EndIf
+    Return vN
+EndFunction
+
+Int Function Supply(Int vF, Int vG, Int vN, Int vTrust)
+    ; He lays raw goods on a master's counter. The master pays what people talk of, if his work bears it, from his till but not from the wages, and takes what his hands work up in three weeks. What the till cannot pay he may leave there on trust: the master owes it without interest and pays when he can. Returns the pieces.
+    Int vT
+    Int vK
+    Int vGood
+    Int vHands
+    Int vWant
+    Int vEach
+    Int vAsk
+    Int vMost
+    Int t1
+    Int t2
+    vT = mHome[vF]
+    vK = mKind[vF]
+    If vK < 3 || vK > 5
+        Return 0
+    EndIf
+    vGood = mGood[vF]
+    If mHands[vF] > 0
+        t1 = mHands[vF]
+    Else
+        t1 = 1
+    EndIf
+    vHands = t1
+    vWant = ((((vHands * Yields(vF, vK, vGood, vT, 0)) * 21) / 1000) + 1)
+    vEach = 0
+    If cRAW1_3c1b[vGood] == vG && cOF1_2864[vGood] > 0
+        vEach = cOF1_2864[vGood]
+        vWant = ((vWant * vEach) - mIn1[vF])
+    ElseIf cRAW2_cf01[vGood] == vG && cOF2_3699[vGood] > 0
+        vEach = cOF2_3699[vGood]
+        vWant = ((vWant * vEach) - mIn2[vF])
+    EndIf
+    If vEach == 0
+        Return 0
+    EndIf
+    If vN > vWant
+        vN = vWant
+    EndIf
+    vAsk = mTalk[((vT * 10) + vG)]
+    vMost = Bear(mAsk[vF], Raws(vGood, vT), vEach, vAsk)
+    If vAsk > vMost
+        vAsk = vMost
+    EndIf
+    If vAsk < 1
+        Return 0
+    EndIf
+    If mCoin[vF] > (vHands * mWage[vF])
+        t2 = (((mCoin[vF] - (vHands * mWage[vF])) * 10) / vAsk)
+    Else
+        t2 = 0
+    EndIf
+    vMost = t2
+    If vTrust == 0 || (mDebt[vF] > 0 && mLender[vF] != 510)
+        If vN > vMost
+            vN = vMost
+        EndIf
+    EndIf
+    If vN <= 0
+        Return 0
+    EndIf
+    vMost = ((vMost * vAsk) / 10)
+    If vMost > ((vN * vAsk) / 10)
+        vMost = ((vN * vAsk) / 10)
+    EndIf
+    If cRAW1_3c1b[vGood] == vG
+        mIn1[vF] = mIn1[vF] + vN
+    Else
+        mIn2[vF] = mIn2[vF] + vN
+    EndIf
+    Pay(vF, 510, vMost)
+    Pay(510, vT, (vMost / 16))
+    If ((vN * vAsk) / 10) > vMost
+        If mDebt[vF] == 0
+            mLender[vF] = 510
+            mCost_[vF] = 0
+            mMissed[vF] = 0
+        EndIf
+        mDebt[vF] = mDebt[vF] + (((vN * vAsk) / 10) - vMost)
+    EndIf
+    Meet(vF, 510, ((vN * mTalk[((vT * 10) + vG)]) / 10))
+    Meet(mOwner[vF], 510, ((vN * mTalk[((vT * 10) + vG)]) / 10))
     Return vN
 EndFunction
 
@@ -4542,4 +5958,12 @@ Int Function Labour(Int vF, Int vN)
         Return 0
     EndIf
     Return Pay(vF, 510, ((mWage[vF] * vN) / 7))
+EndFunction
+
+Function Wish(Int vI, Int vT, Int vBread, Int vWeek, Int vGot)
+    Wishes(vI, vT, vBread, vWeek)
+EndFunction
+
+Function Equip(Int vF, Int vT, Int vWorth, Int vBill)
+    Outfit(vF, vT, vWorth, vBill, (vBill / 2))
 EndFunction

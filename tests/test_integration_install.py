@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 import zipfile
 
-from integration import install, rare, session
+from integration import branch_plugin, install, rare, session
 from tests.test_integration_releases import Town
 
 
@@ -311,6 +311,24 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(self.game(), before)
         self.run_command("--remove")
         self.assertEqual((list(self.data.iterdir()), self.listed.read_bytes()), ([self.data / "Skyrim.esm"], LIST))
+
+    def test_coin_weighs_only_if_asked_for_and_that_can_be_taken_back(self):
+        files, coin, gear = Town().files(), {"SIHeavyCoin.esp": b"coin"}, {rare.NAME: b"rare"}
+        package = self.package(files)
+        with (mock.patch.object(rare, "build", return_value=gear),
+              mock.patch.object(branch_plugin, "gold_coin", return_value="the record") as record,
+              mock.patch.object(branch_plugin, "heavy_coin", return_value=coin) as made):
+            for options, there in ((), {}), (("--heavy",), coin), ((), coin), (("--rare",), {**coin, **gear}), (
+                    ("--no-heavy",), gear), ((), gear), (("--no-rare",), {}):
+                with self.subTest(options=options):
+                    self.run_command("--package", package, *options)
+                    self.assertEqual({name: data for name, data in tree(self.data).items() if data is not None},
+                                     {"Skyrim.esm": b"stock", **files, **there})
+                    self.assertEqual({line for line in self.listed.read_bytes().splitlines() if line.startswith(b"*SI")},
+                                     {b"*" + name.encode() for name in there})
+            record.assert_called_with(self.data)
+            made.assert_called_with("the record")
+        self.assertIn("--heavy and --no-heavy belong to an installation", self.run_command("--remove", "--no-heavy"))
 
     def test_command_refuses_what_would_harm_the_saves_of_the_installed_version(self):
         first, smaller, larger = Town(), Town(), Town()

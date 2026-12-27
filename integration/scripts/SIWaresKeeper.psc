@@ -5,8 +5,12 @@ to them, SIWares looks after their shelf until the talk is over.}
 SIWares Property Wares Auto
 ObjectReference Property Chest Auto
 {What they sell from.}
-FormList Property Sells Auto
-{The ordinary things in that chest that give way to ours.}
+FormList Property Sells Auto Hidden
+{Of the first releases. Nobody reads it any more, but a save knows it.}
+FormList Property Buys Auto
+{The ordinary things that the player can sell here. In that chest they give way to ours.}
+Int Property Deals Auto
+{So many of the goods, from the first one on. Only the ingots at the Drunken Huntsman belong to SIShops.}
 Int Property Town Auto
 {0 Whiterun, 1 Riften.}
 Int[] Property Usual Auto

@@ -19,6 +19,8 @@ NUMBERS = dict(
     weight=100,   # percent. 100: ten coins weigh as much as a loaf. At 0 everybody can hide everything
     pocket=20,    # coins that somebody can hide on himself at full weight
     sack=250,     # and that a thief gets away with
+    load=30000,   # and that somebody can carry in one go: 300 of weight
+    trips=3,      # ways between a find and home in one evening
     bold=135,     # percent of the price that people talk of: more nobody asks and nobody offers
     slow=20,      # whatever people learn (a price, a mark-up, a wage, a fee) moves by one part in so many
     spend=4,      # of what he owns beyond his safety he spends one part in so many each week
@@ -34,6 +36,8 @@ NUMBERS = dict(
     hate=8,       # so little must a town think of the other side before its hall thinks of war
     hold=2,       # pack loads of each good that a foreign ship holds. 0: none comes
     crew=6,       # and how many men sail it, for the wage of the far harbour
+    haul=4000,    # coins that one of several robbers, or a keeper who runs away, can carry off when it is planned
+    box=8000,     # and that a strongbox holds
     war=1,        # halls may pay bands to live in the enemy's land
 )
 TRY = "Rift", "Whiterun", "Eastmarch", "Reach", "Haafingar"  # Not every town has a strongroom or bread to sell on every day
@@ -57,9 +61,9 @@ class Row(list):
         return Row(self)
 
 
-PEOPLE_ROWS = "boss food hunger pays seen skill craft coat gems armed neat away shame saved bank chill race faith side native looks".split()
+PEOPLE_ROWS = "boss food hunger pays seen skill craft coat gems armed neat away shame saved bank chill race faith side native looks floor lodge bond early tonight".split()
 PLACE_ROWS = ("kind home owner good stock in1 in2 gear wear done rest hands open wage ask more shy last eta gain rich soil owed lent rate fee back shut until guard surety "
-              "after behind mine prior fund sells gave owing brought brings team safe").split()
+              "after behind mine prior fund sells gave owing brought brings team safe payon late laid due given").split()
 BOTH_ROWS = "town coin debt lender cost_ missed when what whom much".split()
 
 
@@ -73,7 +77,11 @@ class World(Core):
         self.light = int(self.weight <= 0)
         self.hide = 10 ** 7 if self.light else self.pocket * 100 // self.weight
         self.bag = 10 ** 6 if self.light else self.sack * 100 // self.weight
+        self.haul = self.haul * 100 // self.weight if self.weight > 0 else self.haul
         zero = lambda n=N: Row([0] * n)
+        self.carry = 10 ** 9 if self.light else self.load * 100 // self.weight
+        self.each = 0
+        self.lies = zero(2 * WIDE)  # Coin on the markets, then by the roads
         for name in PEOPLE_ROWS + BOTH_ROWS:
             setattr(self, name, zero())
         for name in PLACE_ROWS:
@@ -81,7 +89,7 @@ class World(Core):
         self.until = zero()
         self.guard = Row([-1] * N)
         self.home = Row([-1] * PLACES)
-        for name in "boss bank lender town whom native".split():
+        for name in "boss bank lender town whom native tie".split():
             setattr(self, name, Row([-1] * N))
         self.kind, self.owner, self.surety = Row([-1] * PLACES), Row([-1] * PLACES), Row([-1] * PLACES)
         self.after, self.behind, self.posted = Row([-1] * PLACES), Row([-1] * PLACES), Row([-1] * WIDE)
@@ -97,8 +105,11 @@ class World(Core):
         for name in "sky cold pot patrol harm ills idle folk purse wealth drain stalls".split():
             setattr(self, name, zero(WIDE))
         self.crop = Row([50] * WIDE)
+        self.fame = Row([-1] * WIDE)
         self.passer, self.gang, self.levy = Row([-1] * WIDE), Row([-1] * WIDE), Row([-1] * WIDE)
         self.shutroad, self.inn, self.pious = zero(WIDE * WIDE), zero(WIDE * 7), zero(WIDE)
+        self.beds, self.slept, self.bed, self.outside = zero(WIDE), zero(WIDE), zero(WIDE), zero(WIDE)
+        self.host, self.sleeper, self.tap = Row([-1] * WIDE), Row([-1] * WIDE), Row([-1] * WIDE)
         self.crowd, self.sign, self.kept = zero(WIDE * KINDS), zero(WIDE * SIGNS), zero(CARRIED)
         self.dearest, self.cheapest = zero(CARRIED), Row([1] * CARRIED)
         self.going, self.freight = zero(WIDE * WIDE), Row([-1] * (WIDE * WIDE))
@@ -114,7 +125,7 @@ class World(Core):
         if past:
             back = 365 * past  # The years before count as days below nought
             self.days -= back
-            for name in "seen away shame coat armed neat when until shut owing patrol".split():
+            for name in "seen away shame coat armed neat when until shut owing patrol payon".split():
                 setattr(self, name, Row([x - back for x in getattr(self, name)]))
             self.eta = Row([max(1, x - back) if x else 0 for x in self.eta])
             self.leap = [(0, 0, 0)] * (WIDE * GOODS)
@@ -162,6 +173,8 @@ class World(Core):
                 if len(folk) >= each and any(self.boss[i] < 0 for i in folk):
                     f = self.found(k, t, next(i for i in folk if self.boss[i] < 0), 0)
                     self.open_with(f, folk, 2)
+        for f in range(GROUND0, PLACES):  # Everybody pays on a day of his own. The towns have to find together
+            self.payon[f] = 1 + self.lot(f, 10, 7)
 
     def open_with(self, f, folk, hands):
         self.coin[f] = 150 * hands
@@ -202,7 +215,7 @@ class World(Core):
 
     def state(self):
         W = WIDE
-        coin = [self.pot[t] for t in range(W)]
+        coin = [self.pot[t] + self.lies[t] + self.lies[W + t] for t in range(W)]
         hungry, cold, own, debts, rags, well = ([0] * W for _ in range(6))
         crew = [[0] * 10 for _ in range(W)]
         firms, saved, stocks = [0] * W, [0] * W, [[0] * CARRIED for _ in range(W)]
@@ -259,7 +272,7 @@ class World(Core):
             if self.kind[f] == CART and self.eta[f] > 0:
                 going[self.prior[f] * WIDE + self.town[f]] += 1
         assert going == self.going, (self.days, "carts on the road", [(j, a, b) for j, (a, b) in enumerate(zip(going, self.going)) if a != b])
-        for name in "coin food saved debt".split() + "stock in1 in2 owed lent gear hands".split():
+        for name in "coin food saved debt lies".split() + "stock in1 in2 owed lent gear hands".split():
             assert min(getattr(self, name)) >= 0, (self.days, name, min(getattr(self, name)))
         for t in range(TOWNS):
             assert self.folk[t] == sum(self.town[i] == t for i in range(P0, LAST)), (self.days, "folk", t)
@@ -352,6 +365,8 @@ class World(Core):
             got = self.fetch(t, WARES.index(good), count)
         elif deed == "sell":
             got = self.sell(t, t, WARES.index(good), count, how.get("price", 0))
+        elif deed == "supply":  # Over the counter of one master, holder is his number
+            got = self.supply(holder, WARES.index(good), count, how.get("trust", 0))
         elif deed == "haul":
             a = NAMES.index(how["from"])
             if DAYS[a * WIDE + t] and not self.shutroad[a * WIDE + t]:
@@ -456,7 +471,7 @@ class World(Core):
             "{a} was seized at {b}", "{a} moved to {b}", "{a} could not get {n} coins from {b}", "{a} lent {n} coins to {b}", "{a} took {n} coins out of {b}", "{a} was bought empty by {b} for {n} coins",
             "{a} stood idle for want of {b}, {n} coins' worth", "{a} lost {n} coins through {b}", "{a} came to {b} with {n} coins' worth", "{a} sits on {n} coins' worth of {b}",
             "{a} could not pay back {n} coins of savings", "{a} had a visit from {b}: {n} coins", "{a} paid {b} {n} coins to be left alone", "{a} missed {n} coins in the box: {b}",
-            "{a} was lost at sea", "{a} was sold to {b} for {n} coins", "{a} is worn out", "{a} paid {n} coins to have {b} searched for better ground")
+            "{a} was lost at sea", "{a} was sold to {b} for {n} coins", "{a} is worn out", "{a} paid {n} coins to have {b} searched for better ground", "{a} found {n} coins")
 
     def recall(self, x):
         if x < 0 or x >= N or self.whom[x] < 0 or self.days - self.when[x] > 90:

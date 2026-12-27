@@ -9,6 +9,8 @@ street some of the numbers, each as a global of the game. Every other part of th
     land.USUAL["bread"]                   what stands there in the long run. value * 100 / USUAL is percent of the usual
 
 After every evening, every absence and every load the clock tells SIStreet, and that calls News() of the parts in NEWS.
+Before an evening it asks SIStreet, and that calls Before() of those which can have deeds for the books. New parts extend
+SIPart, which has both functions. SIStreet.psc says how they answer.
 
     land = Land(builder, start_land())  # Learns the names, so that every other plan can use them
     builder.build()
@@ -17,7 +19,8 @@ After every evening, every absence and every load the clock tells SIStreet, and 
 SIFabric.psc is written by a program. After a change of fabric/core.py: python -B fabric/build_script.py ship
 The land with which every game begins is made while building and is not kept in the repository, see fabric/start_values.py.
 What a save keeps for ever: every row of SIFabric with its length, and Street, Shown, Roads and Ways of the clock. A later
-release changes rows only in Migrate(), and gives new towns rows of their own.
+release changes rows only in Migrate(), and gives new towns rows of their own. Rows that a save does not know come from the
+plugin, for the land of a new game. So the clock has SIFabric.Renew() fill them once for the land that lives there.
 """
 
 import functools
@@ -32,7 +35,7 @@ from integration.esp import Alias, Script
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = "SIFabric", "SIFabricClock", "SIFabricPlayer", "SIStreet"
+SCRIPTS = "SIFabric", "SIFabricClock", "SIFabricPlayer", "SIStreet", "SIPart"
 # The towns whose numbers the street sees
 TOWNS = {"Whiterun": 0, "Riften": 4}
 # What stands at each place of a town's twenty numbers
@@ -41,13 +44,14 @@ WHAT = ("Hungry", "Rags", "Idle", "Robbers", "Guards", "Inn", "Temple", "Fields"
 INN, BREAD, ALE, IRON, HOMES = (WHAT.index(name) for name in ("Inn", "Bread", "Ale", "Iron", "Homes"))
 # What bread, ale and iron show in the long run, the middle of both towns. It is not 100, because 100 is the price of the
 # first day of a land without any history. fabric/start_values.py measures it, and a test repeats that in small
-USUAL = {"bread": 70, "ale": 100, "iron": 200}
+USUAL = {"bread": 75, "ale": 100, "iron": 225}
 USUAL_HOMES = {"Whiterun": 44, "Riften": 64}
 
 # 1700 to 1AFF belong to the land. 1800 to 18C7 are kept for the numbers of all ten towns, 1910 to 19FF for all roads
 IDS = {"SIFabricBooks": 0x1700, "SIFabricClock": 0x1701, "SIStreetQuest": 0x1702}
 WAYS = (("Riften", "Whiterun"),)  # Roads whose carts the street sees
-NEWS = {"Wares": "SIWaresQuest", "Rooms": "SIRoomsQuest", "Usher": "SIUsherQuest"}  # Properties of SIStreet
+NEWS = {"Wares": "SIWaresQuest", "Rooms": "SIRoomsQuest", "Usher": "SIUsherQuest", "Heap": "SIHeapQuest",
+        "Payday": "SIPaydayQuest", "Pockets": "SIPocketsQuest", "Lodging": "SILodgingQuest"}  # Properties of SIStreet
 
 
 def SIGN(town, number):  # noqa: N802. It stands for a number like those around it
@@ -101,8 +105,9 @@ class Land:
         for name, (number, way) in self.roads.items():
             builder.figure(name, f"{number:X}", going[way] + going[way % 16 * 16 + way // 16], "l")
         clock = builder.script(
-            "SIFabricClock", Books="SIFabricBooks", Crier="SIStreetQuest", Street=list(self.signs),
-            Shown=[i for _, i in self.signs.values()], Roads=list(self.roads), Ways=[i for _, i in self.roads.values()])
+            "SIFabricClock", Books="SIFabricBooks", Crier="SIStreetQuest", Purse=sum(self.start["mCoin"]),
+            Street=list(self.signs), Shown=[i for _, i in self.signs.values()],
+            Roads=list(self.roads), Ways=[i for _, i in self.roads.values()])
         street = builder.script("SIStreet", **{key: name for key, name in NEWS.items() if name in builder.plan})
         player = Alias(0, "Player", builder.raw("Player"), (Script("SIFabricPlayer"),))
         for name, script, aliases in (("SIFabricBooks", Script("SIFabric", self.start), ()),

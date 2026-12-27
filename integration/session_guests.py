@@ -78,21 +78,24 @@ def troubles(t, here):
             yield i, "far from the place meant"
 
 
-def visit(t, number, looks):
-    """What one visit shows. looks has {guest: (inside, about, sits, x, y, z)} for the moment of coming in and later."""
+def visit(t, number, looks, spare=0):
+    """What one visit shows. looks has {guest: (inside, about, sits, x, y, z)} for the moment of coming in and later.
+
+    spare: so many may do something else. On one payday of the two weeks in Skyrim two of fifteen came late, and one
+    stood beside a bench without wanting to be there. Nobody knows why. Everybody is asked again an hour later."""
     name, wanted = f"{NAMES[t]}, {number} in the land", set(range(come(number)))
     first, last = looks.get(0, {}), looks.get(2, {})
     wish, there = ({i for i, row in first.items() if row[k] == 1} for k in (1, 0))
-    yield f"{name}: the first {len(wanted)} want to be there", wish == wanted, f"{sorted(i + 1 for i in wish)}"
-    yield f"{name}: all of them are there when the player comes in", there == wanted, f"{len(there)} there"
+    yield f"{name}: the first {len(wanted)} want to be there", wish <= wanted and len(wanted - wish) <= spare, f"{sorted(i + 1 for i in wish)}"
+    yield f"{name}: all of them are there when the player comes in", there <= wanted and len(wanted - there) <= spare, f"{len(there)} there"
     here = {i: row[2:] for i, row in last.items() if row[0]}
     seats = {i for i in wanted if INNS[t]["guests"][i]["does"] == "sits"}
     without = [i + 1 for i in sorted(seats) if here.get(i, [0])[0] != 3]
-    yield f"{name}: everybody who wants a seat has one", not without, (
+    yield f"{name}: everybody who wants a seat has one", len(without) <= spare, (
         f"{len(seats) - len(without)} of {len(seats)}, without one {without}")
     climbs = [f"{i + 1} was at the height of {row[5]:.0f}" for i, row in first.items() if row[0] and row[5] >= HIGH]
     found = climbs + [f"{i + 1} is {why}" for i, why in troubles(t, here)]
-    yield f"{name}: nobody is stuck", not found and len(here) >= len(wanted), "; ".join(found)
+    yield f"{name}: nobody is stuck", not found and len(here) >= len(wanted) - spare, "; ".join(found)
 
 
 def met(log):

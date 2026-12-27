@@ -52,7 +52,7 @@ Each step is playable, and each settles one doubt in the running game before the
 
 | Step | What the player gets | What it has to prove |
 | --- | --- | --- |
-| **1. The land breathes** | The present release, with the whole land behind it. In Whiterun and Riften bread, ale and iron move in the ordinary shops, houses are dark or lit, and the inn has one full evening a week. | A day of this size runs beside ordinary play, through saves and a month in jail. (Seen in the running game on 26 December 2026, with nothing in the streets yet.) An old save takes it over. |
+| **1. The land breathes** | The present release, with the whole land behind it. In Whiterun and Riften bread, ale and iron move in the ordinary shops, houses are dark or lit, and the inn has one full evening a week. | A day of this size runs beside ordinary play, through saves and a month in jail. An old save takes it over. **Built and seen in the running game on 27 December 2026.** |
 | **2. Payday for everybody** | Bank, mine, smithy, inn and hall of Whiterun hand over to the fabric. Stolen pay empties a table at the inn. | Faces, real boxes and the player's account agree with the books. |
 | **3. The many of Whiterun** | Hands in the fields, idle people, beggars, clothes, and rain that also falls on the harvest. | Somebody who does not know the mod walks through a good, a usual and a bad day and says what is wrong with the town. |
 | **4. The road** | Riverwood as a town of its own, loads to buy and sell, a book of old prices and of what people ask for in vain, carts, and camps that come and go. | Somebody who reads the signs can earn by hauling, and can lose it all in one night. |

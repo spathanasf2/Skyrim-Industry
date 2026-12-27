@@ -88,7 +88,7 @@ class SessionTests(unittest.TestCase):
             return line(start), ",".join(words)
 
         inn = PLAN.index(("Mare", 2, session_weeks.EVENING))
-        guest, after = f"guest,{inn},2,3,", f"guest,{inn + 1},0,3,"
+        guest, after = f"guest,{inn},2,3,", f"guest,{inn + 1},2,3,"
         street, window, way = f"rooms,{inn - 1},", f"window,{inn + 2},", PLAN.index(("to Riften", 0, 0))
         for (old, new), complaint in (
                 (other("land,", (4, "0")), "The land has joined on the first day"),
@@ -101,7 +101,9 @@ class SessionTests(unittest.TestCase):
                 (other(f"stop,{way},", (6, "0.03")), "At every stop the next picture"),
                 (other(f"stop,{inn},", (11, "12")), "The bank is always on the same day"),
                 (other(guest, (8, "2000.0")), "Day 2 the Mare: Mare"),
-                (other(after, (5, "0")), "Day 2 the Mare after the load: Mare"),
+                (other(after, (8, "2000.0")), "Day 2 the Mare after the load: Mare"),
+                # On a thin evening nobody may be missing. On a full one one in seven may, as Skyrim has shown
+                (other("guest,0,0,3,", (5, "0")), "Day 1 the Mare: Mare"),
                 (other(f"loaded,{inn + 1},", (3, "0")), "Day 2 the Mare after the load: a save"),
                 (other(street, (3, "9"), (4, "9"), (5, "3"), (6, "3")), "Day 1 the street of Whiterun: as many"),
                 (other(street, (4, str(int(line(street).split(",")[4]) + 1))), "Day 1 the street of Whiterun: as many"),

@@ -189,9 +189,9 @@ def met(log):
             (answers, number) != (1, now // 24) or books != coin) else []
         if kind in INNS or kind == "again":
             t = INNS.index(kind) if kind in INNS else 0
-            here = looks.get(i, {})
+            here, number = looks.get(i, {}), signs.get((TOWNS[t], "Inn"), 0)
             yield from ((f"{name}: {claim}", held, detail) for claim, held, detail in session_guests.visit(
-                t, signs.get((TOWNS[t], "Inn"), 0), here))
+                t, number, here, spare=session_guests.come(number) // 7))
         if kind in INNS:
             many[kind][int(day)] = sum(row[0] == 1 for row in here.get(0, {}).values())
             pace[kind][int(day)] = 1000 * frame

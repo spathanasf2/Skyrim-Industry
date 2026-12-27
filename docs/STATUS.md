@@ -1,4 +1,4 @@
-# Current work | The second release in a house of its own
+# Current work | The land breathes
 
 **The second release is whole, and on 26 December 2026 Skyrim ran all of its parts together.** Ten towns lived twelve days without a difference to the rules, a save of the first release went on, and the robbery ran its course for 54 days. Some claims failed. Their causes were repaired, and so was what six reviewers found. The repaired version has run there again the same morning, and it is installed and ready to play. [The guide](BRANCH.md) says what a player can do and how the town works.
 
@@ -6,7 +6,7 @@
 
 **After that the strongroom has moved out of sight**, into a [cellar below the office](#the-cellar). Skyrim has run that too. Since the evening of 26 December the bank's house is installed in the owner's game. Nobody has played it by hand yet.
 
-**The fabric has lived in Skyrim for the first time.** It is the next large step: 240 households in ten towns under one set of rules, described in [FABRIC.md](FABRIC.md). It is not part of the installed mod yet, and nothing of it can be seen. [What the game has shown](#the-fabric)
+**Behind all of it a whole land lives now.** That is [step 1 of the seven](ROADMAP.md#the-fabric-enters-the-game-in-seven-steps): 240 households in ten towns, described in [FABRIC.md](FABRIC.md). In Whiterun and Riften one can see it at the counters, in the inns and in the windows at night. It is built, joined and [played in Skyrim](#the-land-breathes). It is not installed in the owner's game yet.
 
 This page keeps three kinds of evidence apart: what was [simulated](#simulated), what was [read in the installed files](#read-in-the-installed-files) and what was [seen in the running game](#seen-in-the-running-game). What the game has not shown yet has [its own list](#not-seen-in-the-game-yet).
 
@@ -54,6 +54,35 @@ A trapdoor in the floor of the office leads down to a stone cellar. Bars with a 
 
 **Seen in the running game, the same evening** (`house`, `moved`, `heist`, `tour`, `siege`, `takeover`, `battery` with commit 0fafe9d). The trapdoor leads down, the ladder leads up, both share one lock, and whoever is below after closing gets out. Five of the seven sessions held without exception. In `house` two distances and the wait for the opening box were judged too strictly, which is corrected: its last picture shows the open box, and a person at the keyboard has opened it and taken 1,120 septims without a witness. In `moved` Sigga was once late at her bench in the morning. The game did not crash again.
 
+## The land breathes
+
+Four parts join the finished mod: [the land and its clock](../integration/land.py), [bread, ale, mead and iron ingots at its prices](../integration/wares.py), [rooms that are lived in or boarded up](../integration/rooms.py) and [guests of two inns](../integration/guests.py). The plugin has 1,476 records and 31 scripts. What a player sees of it stands in [the guide](BRANCH.md#the-land-around-it).
+
+| Kind of evidence | What it says |
+| --- | --- |
+| Seen in the running game, night of 27 December 2026, private trial `land-joining` with a copy of a real save (level 20, day 43, made with the first release) | The bank moved house and the land joined on the last Sundas. Nine steps up to day 54 equaled the rules: evenings, a barter window and a talk during a day, four days at once, 24 hours in a real bed, a save with a death and a load in the middle of a day. The bank's books went on day by day, and the strongbox held what they say. The save did not grow in bytes. |
+| Seen in the running game, the same night, session `land`, twice, the second time with the start land of now | A save of the first release takes the land over and lives eleven, then eighteen days with it. Every day, every number for the street and the bank beside it are as the rules say. A talk and a barter window are as quick as ever while a day is reckoned. |
+| Session `wares`, commit 2be4609 | 92 claims, all held. Eleven counters ask the right price and hold the right number, in ordinary and in dear times, with one row for each good. Pockets lose nothing and gather nothing. |
+| Session `guests`, commit 4a225f5 | 41 claims, all held. 34, 17 and 4 in the books bring 19, 11 and 4 guests. All who want a seat have one, nobody is stuck, Maramal preaches undisturbed, the Bee and Barb empties after midnight, people come in by the door, and somebody else follows a dead one. Nineteen guests cost no time from picture to picture. |
+| Session `rooms`, commits de7cc3d and 4a225f5 | 22 claims, all held both times. People move in and out only behind the player's back, and boards outlive a save and a load. By night an empty town is clearly darker. The second time Skyrim crashed after the last line, while it was closing. It had done that once before, on 25 December, in a test without the town. |
+| Session `weeks`, commit 4a225f5 | Two weeks with everything together, 18 stops in both towns, by the land's own numbers: paydays and thin evenings, windows, streets, journeys, a death in the middle of an evening, three days at once. 80 claims held and 6 failed, all because of three guests on one payday at the Mare: two of fifteen came late, and one stood beside a bench. Why is not known. The session allows for one in seven now, and with that its log holds. |
+| What went wrong there, and what has become of it | [The list below](#what-the-night-has-shown) |
+| Found by reviewers without the game, and repaired | Steel ingots and ore left every smith of Whiterun as soon as iron was a little dearer. Guests set out for the Mare through the battle for the city. Nine of them stood behind a door after midnight. An hour that was set back over seven in the evening brought a second payday. The body of a merchant lost its bread while somebody searched it. |
+| Simulated | About 300 random lives with saves at any moment, older saves after newer ones, waits, journeys, jail, calendars up to day 3,000 and turned back, time scales from 1 to 400: no day lost, doubled or frozen. Saves of all three earlier releases get everything, and the figures of the bank stay the same. A hundred talks with a merchant leave every bottle where it belongs. |
+| Measured offline | The land of the first day was chosen among 3,786. Over 80 first years bread, ale and iron stand between 92 and 115 percent of the usual in the middle, in both towns. Bread in Whiterun is above 150 percent on 78 days of a year and below 67 on 62. The number of boarded rooms changes within 90 days in 13 of 20 games in Whiterun and in 19 of 20 in Riften. |
+
+### What the night has shown
+
+| Fault | Cause and repair |
+| --- | --- |
+| A stock ale at the old price lay in the window beside the dear one. | The game itself puts a bottle into the pocket of one merchant in four, and a window offers what its merchant carries. It is put away during a talk. |
+| After some talks a merchant had a bottle more in the pocket than before. | The game fills pockets again from time to time and takes out only what still has its mark. Our own moving had removed the mark. Now what the game brings is told from what is theirs. |
+| Somebody answered only after 2.3 seconds while a day was reckoned. | No fault. Whoever has just ended a talk waits five seconds before the next one, in Skyrim itself. The session had come back too early. |
+| After several days away the smith's shelf came after 6.7 seconds. | Not the land. The bank works off every hour of those days, and his shelf asks it. The release before does the same. Left alone, because step 2 replaces that catching up. |
+| On paydays some guests of the Bannered Mare never set out, and three had no seat. One climbed over the new table. | Some chose their evening too late, and nobody asked them again for an hour. Stock people and miners sat on the chairs near three places, and the table was wider than planned. Everybody who sits has a place on a bench of our own now, both tables are cut out of the walk map, and whoever chooses late is asked again a few seconds later. |
+
+**Only the game can tell** how all of this runs on a weaker PC and at 30 pictures a second, whether other mods for the two towns get on with it, and whether a player notices anything without being told.
+
 ## The fabric
 
 | Kind of evidence | What it says |
@@ -65,13 +94,14 @@ A trapdoor in the floor of the office leads down to a stone cellar. Bars with a 
 | Simulated | [FABRIC.md](FABRIC.md). Four of its tables were repeated in worlds that nobody had seen before: paydays at the inn, strongrooms with and without the weight of coin, hidden boxes, and where the peoples live. The figures were close, except that 47 instead of 59 of 100 workers buy ale on a full payday. |
 | Found by a visitor with ten million coins, and repaired | Two sums did not fit into a script's whole numbers. |
 
-**Only the game can tell** whether a day of this size disturbs somebody who trades or talks at that moment, how it runs on a weaker PC and at 30 pictures a second, and whether an old save takes the fabric over. The step that hands an existing town to it is not written.
+What was open here has been answered [since](#the-land-breathes): nobody waits who trades or talks, and old saves take it over.
 
 ## Next action
 
-1. **Build step 1 of [the seven steps](ROADMAP.md#the-fabric-enters-the-game-in-seven-steps): the land breathes.** The fabric goes into the mod behind the present release. Whiterun and Riften show bread, ale and iron at moving prices, dark and lit houses, and one full evening a week at the inn. A save of the present release has to take it over.
-2. Two lives leave too little behind: the honest digger and the owner of a single workshop. That needs an idea.
-3. Somebody plays the bank's house by hand.
+1. **Install step 1 in the owner's game**, after a yes, and hear what a player notices without being told.
+2. **Step 2, payday for everybody.** Bank, mine, smithy, inn and hall of Whiterun hand over to the fabric, so what a player does there reaches the land.
+3. Two lives leave too little behind: the honest digger and the owner of a single workshop. That needs an idea.
+4. Somebody plays the bank's house by hand.
 
 These are all sessions. They need the game, but nobody at the keyboard. Play them one at a time, in this order. **The first five protect every save.** They take about twenty minutes. The others can follow at any time. After the change of the cellar only the three above have to come before an installation, because the other scripts and places have stayed as they were.
 

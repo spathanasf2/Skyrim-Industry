@@ -65,12 +65,13 @@ def number(sort, inn, i=0):
 
 def names(plan):
     """Everything that a plan or a script can name, with its number."""
-    found = dict(IDS)
+    found = {**IDS, **{f"GuestFloor{i + 1}": number("floor", 0, i) for i in range(FIRST["floor"][1])}}
     for t, inn in enumerate(plan["inns"]):
         if len(inn["guests"]) != len(plan["ranks"]) or len(inn["guests"]) > SEATS:
             raise ValueError(f"{inn['name']} needs a guest for each rank, and at most {SEATS}")
         found.update((f"{way}{inn['name']}", number("way", t, i)) for i, way in enumerate(WAYS))
         found[f"BehindTheDoor{inn['name']}"] = number("house", t)
+        found.update((f"GuestFurniture{inn['name']}{i + 1}", number("furniture", t, i)) for i in range(len(inn["furniture"])))
         for i in range(len(inn["guests"])):
             found.update((f"{sort.title()}{inn['name']}{i + 1:02}", number(sort, t, i)) for sort in ("guest", "place"))
     return found

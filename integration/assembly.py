@@ -4,7 +4,7 @@
     python -B -m integration.assembly <folder>   the same, and write the files there. Installs nothing
 
 branch_plugin.py builds the smithy and the town's boxes and books. The bank's house, the mine, the people, their crew,
-the story, the law, the shops and the talk are modules of their own. Each first makes its names known, and adds its
+the story, the law, the shops, the talk, the land and what is seen of it are modules of their own. Each first makes its names known, and adds its
 records once the building stands. So any plan can name anything, whoever makes it.
 """
 
@@ -13,7 +13,8 @@ from pathlib import Path
 import re
 import sys
 
-from integration import branch_plugin, crew, esp, house, law, mine, people, shops, story, talk
+from integration import (
+    branch_plugin, crew, esp, guests, house, land, law, mine, people, rooms, shops, story, talk, wares)
 from integration.branch_plugin import MASTER, NAME, SCRIPTS, VALUES, check_scripts, stock, textures
 from integration.build_counter import installed_game
 from integration.rehearse import compiled
@@ -34,15 +35,17 @@ def plan(name):
 
 def assemble(data):
     """The Builder with every record in its plugin. data is the installed Data folder."""
-    site, land, folk, words = plan("site.json"), plan("mine.json"), plan("people.json"), plan("talk.json")
-    home = plan("house.json")
-    wanted = {**mine.WANTED, **crew.WANTED, **story.WANTED, **law.WANTED, **house.wanted(home)}
+    site, pit, folk, words = plan("site.json"), plan("mine.json"), plan("people.json"), plan("talk.json")
+    home, inns = plan("house.json"), plan("inns.json")
+    wanted = {**mine.WANTED, **crew.WANTED, **story.WANTED, **law.WANTED, **house.wanted(home), **rooms.WANTED,
+              **guests.wanted(inns)}
     builder = branch_plugin.Builder(site, stock(data, site, {**people.wanted(folk), **talk.wanted(words), **wanted}))
     builder.learn([{"name": name, "cell": f"{number:06X}"} for name, (number, _) in wanted.items()
                    if not re.fullmatch("[0-9A-F]{6}", name)])
-    parts = [house.House(builder, home, plan(home["walk"])), mine.Mine(builder, land, data),
+    parts = [house.House(builder, home, plan(home["walk"])), mine.Mine(builder, pit, data),
              people.People(builder, folk), crew.Crew(builder, folk), story.Story(builder), law.Law(builder),
-             shops.Shops(builder, data), talk.Talk(builder, words)]
+             shops.Shops(builder, data), talk.Talk(builder, words), land.Land(builder, land.start_land()),
+             wares.Wares(builder, data), rooms.Rooms(builder, plan("rooms.json")), guests.Guests(builder, inns)]
     builder.build()
     for part in parts:
         part.add()

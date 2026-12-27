@@ -314,7 +314,7 @@ Release 2 keeps its places, faces, boxes and words. What goes are the rules that
 
 | Step | What the player gets | What it proves in Skyrim |
 | --- | --- | --- |
-| **0. Before** | `start_values.py` writes a land that has lived five years. The 39 stock foremen who pay out of nothing get a purse. The counters are split as above. Names of farms and mines are checked | |
+| **0. Before** | `start_values.py` writes an ordinary land that has lived seven years. The 39 stock foremen who pay out of nothing get a purse. The counters are split as above. Names of farms and mines are checked | |
 | **1. The land breathes** | Release 2 as it is, and behind it the whole land. In **Whiterun and Riften** bread, ale and iron move, houses are dark or lit, and the inn has one full evening a week | A day of this size runs beside a customer at the counter, through saves and a week in jail. An old save takes it over |
 | **2. Payday for everybody** | Bank, mine, smithy, inn and hall of Whiterun hand over to the fabric. Stolen pay empties a table at the inn | The four faces, the real boxes and the player's account agree with the books |
 | **3. The many of Whiterun** | Field hands, idle people, beggars, clothes, rain that also falls on the harvest | Somebody who does not know the mod walks through a good, a usual and a bad day and says what is wrong with the town |
@@ -383,10 +383,11 @@ All in [`fabric/`](../fabric/core.py). Python 3.10, no packages. The first versi
 | **core.py** | the rules and the visitor's deeds, the only place where they are written |
 | **land.py** | towns, ground, sky, goods, peoples, and the numbers that never move |
 | **model.py** | first day, numbers, the yardstick's contract, the tale, unmet needs (`ventures`) |
-| build_script.py, start_values.py | write the script and the first day for the plugin into `build/fabric`, and compile it with the project's own step |
-| SIFabricClock.psc | the clock that turns the days in the game |
+| build_script.py | writes the script line by line, for trials into build/fabric and with `ship` into integration/scripts |
+| start_values.py | chooses and writes the land of the first day, and measures what is usual |
+| [SIFabricClock.psc](../integration/scripts/SIFabricClock.psc) | the clock that turns the days in the game |
 | same.py, clock.py, update.py, dialect.py | script against model, the clock with several callers and thefts, an old save with a newer script, sizes |
 | sliced.py | the simulated game with the engine's speed limit |
 | measure.py, lives.py | the yardstick with its eight demands, and the lives of a player |
 | gauge.py, rich_visitor.py, tides.py | one page about a version, the visitor above, and coin that comes and goes. Begin with these after every change |
-| [test_fabric.py](../tests/test_fabric.py) | 17 tests, a minute |
+| [test_fabric.py](../tests/test_fabric.py) | 18 tests, a minute |

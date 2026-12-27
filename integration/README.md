@@ -32,10 +32,14 @@ The first command compiles, builds and checks the whole mod and packs nothing. T
 | The law | [law.py](law.py) | | [SIWatch](scripts/SIWatch.psc), SIOwned, SIPurse |
 | The ordinary shops | [shops.py](shops.py), [price_ext.py](price_ext.py) | | [SIShops](scripts/SIShops.psc), SIShopkeeper |
 | Conversations | [talk.py](talk.py) | [talk.json](talk.json) | [SITalk](scripts/SITalk.psc), SIAnswer, SISpeaker |
+| The land behind it all, its clock, and who hears of new numbers | [land.py](land.py) | [fabric/](../fabric/core.py) | SIFabric, [SIFabricClock](scripts/SIFabricClock.psc), SIFabricPlayer, [SIStreet](scripts/SIStreet.psc) |
+| Bread, ale, mead and ingots at the prices of the land | [wares.py](wares.py) | | [SIWares](scripts/SIWares.psc), SIWaresKeeper |
+| Rooms over the shops, lived in or boarded up | [rooms.py](rooms.py) | [rooms.json](rooms.json) | [SIRooms](scripts/SIRooms.psc) |
+| Guests of the two inns, by the number of the evening | [guests.py](guests.py) | [inns.json](inns.json) | [SIUsher](scripts/SIUsher.psc) |
 
 Below them lie [esp.py](esp.py) for plugins, [navmesh.py](navmesh.py) for walk maps, [signpaint.py](signpaint.py) for the painted signs, [pex.py](pex.py) for compiled scripts and [compile.py](compile.py) for compiling. The project holds nothing of the game. Rooms, faces and voices are borrowed by number while building.
 
-**What can be left out**, if Skyrim does not like it: the dear prices ([shops.py](shops.py) says what changes with them), the places on the compass in house.json and mine.json, and the guards' sentence, the second quest of talk.json. The rest goes on without them, and so do the live sessions.
+**What can be left out**, if Skyrim does not like it: the dear prices ([shops.py](shops.py) says what changes with them), the places on the compass in house.json and mine.json, and the guards' sentence, the second quest of talk.json. Of the land one can leave out the wares, the rooms (in a running game SIRoomsBoards set to 0 takes the boards away) and the guests, each before a release and by its line in assembly.py. The land itself has to stay while one of them is in. The rest goes on without them, and so do the live sessions.
 
 ### Numbers
 
@@ -54,9 +58,13 @@ Saves refer to a form by its number. A number never moves and is never used twic
 | 1101 to 116B | The crew |
 | 1300 to 133C | The shops. 1303 is free |
 | 1600 to 1677 | The bank's house: the quest that moves in, marks, furniture, signs, the cellar with the strongroom, Severio's things at his farm. 1628 to 162A, 1671 and 1680 belonged to trial versions and stay unused. 1609 to 160F, 1619 to 161F, 1678 to 167F and 1681 to 16FF are free |
+| 1700 to 1702, 1800 to 1863, 1940 | The land: books, clock, street, and the globals that the street sees. 1800 + 20 t + i is number i of town t, 1900 + 16 a + b the carts between a and b, so 1703 to 1AFF are kept for the other eight towns and all roads |
+| 1B00 to 1B5F | Bread, ale, mead and ingots: quest, lists, desk, marks of the tables (1B10), copies (1B20 bread, 1B30 ale, 1B40 mead, 1B50 ingots). 1B0A to 1B0F, 1B16 to 1B1F, 1B2A to 1B2F, 1B3C to 1B3F, 1B4C to 1B4F and 1B60 to 1BFF are free |
+| 1C00 to 1CDB | Rooms over the shops: quest, switch, boards, marks (1C10, 1C20) and what follows them (1C30, 1C90). 1C06 to 1C0F, 1C1C to 1C1F, 1C2C to 1C2F, 1C7A to 1C8F and 1CDC to 1CFF are free |
+| 1D00 to 1DDE | Guests of the inns: quest, faction, closed room, packages (1D04), its floor (1D10), furniture (1D20, 1D28), then twenty numbers each for people, faces, who stands there, and places (1D40 for the Mare, 1D90 for the Bee and Barb). 1D0E, 1D0F, 1D19 to 1D1F, 1D23 to 1D27, 1D2B to 1D3F, the last number of each twenty, and 1DDF to 1DFF are free |
 | A00000 and up | Pieces of the stock building, each at its own number moved up by A00000 |
 
-Kept for later releases: 1200 to 12FF for the second market, 1400 to 14FF for makers and masterworks, 1500 to 15FF for hard times, 1700 to 17FF for the broker, 1800 to 18FF for breweries and timber, E60 to E9F for the owned bank and F00 to F09 for a stash. Hard times also needs the value Variable08 of each person, and the market between x 24200 and 24630, y -7980 and -7550.
+Kept for later releases: 1200 to 12FF for the second market, 1400 to 14FF for makers and masterworks, 1500 to 15FF for hard times, 1E00 to 1EFF for the broker, E60 to E9F for the owned bank and F00 to F09 for a stash. Hard times also needs the value Variable08 of each person, and the market between x 24200 and 24630, y -7980 and -7550.
 
 ### What other scripts can ask the town
 
@@ -200,6 +208,10 @@ python -B -m integration.live house
 python -B -m integration.live before
 python -B -m integration.live moved
 python -B -m integration.live siege
+python -B -m integration.live land
+python -B -m integration.live wares
+python -B -m integration.live guests
+python -B -m integration.live rooms
 python -B -m integration.live probe
 ```
 
@@ -214,6 +226,10 @@ Each is one start of the game, and nobody has to touch the keyboard. Many save o
 - **Moved** goes on in three older games, one after another in one start: a robbed bank of the first release, a thief with a price on his head, and somebody with the wages in his bag. It looks at where the move has brought everybody and everything, lets him pay or deliver, and follows the books for five more days.
 - **Siege** lets the battle for the city come after the move, before the move, and in an older game after the move and after Severio's death. The bank has to stand and work each time, and nobody may find his body in it.
 - **Heist** plays a thief before the law, and **errand** the letter, the wages and a hungry miner.
+- **Land** lets the land join a save of the first release and lives there for ten days, with an open barter window, a talk, four days at once and a save, a death and a load in the middle of a day. After each step the rows of the land have to be those of the rules, and nobody may wait longer than without it.
+- **Wares** buys bread, ale and ingots at every counter of both towns, first at the prices that the land asks by itself, then in a bad year. Everybody has a bottle in their own pocket, which the window must not offer. Somebody has to look at the pictures: each good has one row.
+- **Guests** visits the Bannered Mare and the Bee and Barb with thirty-four, seventeen and four guests in the books. It counts who comes, who sits and who is stuck, lets the Bee close at midnight, waits at the Mare until people come in by the door, and gives the place of a dead guest to somebody else. Somebody has to look at the pictures: rows of faces, and which evening was the full one.
+- **Rooms** shows Whiterun and Riften with all, half and few of the homes lived in, at noon and at ten in the evening, and lets boards outlive a save and a load. Before the player's eyes no room may change. Somebody has to look at the pictures: at night an empty town has to be darker, and no light may come through the boards.
 - **Probe** asks the engine what its files could not settle: whether boxes in unvisited rooms can be counted, whether they keep their coin for thirty-five days, whether a jump in time reaches the timers, and whether a waiting script survives a save.
 
 No key reaches the game while the PC is locked. So `days` and `errand` bring test copies of the game's own windows, which buy and choose by themselves. [robot.py](robot.py) makes that of the shops. They are made anew each time from the installed ones and never enter the package or the repository.

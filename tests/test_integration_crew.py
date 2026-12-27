@@ -262,11 +262,11 @@ class Story:
 
 def sees(game, cell, position):
     """Whether the player would notice somebody there: in his own room, or outside within 6,000 units. The streets of
-    the city have the coordinates of the land around it."""
+    the city have the coordinates of the land around it, but nobody looks into them from there."""
     here = game.player.cell
     if here is None or cell is None or not here.world or not cell.world:
         return here is cell is not None
-    return math.dist(position[:2], game.player.position[:2]) < 6000
+    return here.world == cell.world and math.dist(position[:2], game.player.position[:2]) < 6000
 
 
 class StoryTests(unittest.TestCase):

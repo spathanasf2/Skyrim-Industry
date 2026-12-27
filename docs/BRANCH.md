@@ -56,6 +56,16 @@ On an ordinary day you will find
 - If somebody sees you, half of what you took is added to your bounty. If nobody does, no one will ever ask you about it. Pay the fine or serve your time, and the coin that is still missing goes back where it came from.
 - Whoever dies stays dead. The town goes on without him.
 
+## The land around it
+
+Behind the bank a whole land goes on living: 240 households in ten towns, with purses, trades and choices of their own. Nobody announces anything. In Whiterun and Riften one can see it:
+
+- **At the counters.** Bread, ale, mead and iron ingots cost what the land asks for them at the moment, and the same reason decides how many lie there. In a bad year a loaf costs many times as much, and there is one.
+- **At the inns.** On the evening of a payday the Bannered Mare and the Bee and Barb are full, on others a whole table stays empty.
+- **In the windows at night.** Rooms over the shops empty when people leave and fill when they come. Empty ones are boarded up.
+
+What you do in the bank and at the mine does not reach the land yet, and what you buy at these counters is only counted. [The fabric](FABRIC.md) explains the rules, and [the roadmap](ROADMAP.md#the-fabric-enters-the-game-in-seven-steps) what follows.
+
 ## Good to know
 
 - The swords in your hands stay yours when you deliver swords. Put away any other iron sword that you have improved before you deliver all.
@@ -82,6 +92,8 @@ The mod joins a new game or one in progress, and suits a beginner as well as a v
 ### Update
 
 Save, close Skyrim and run the same command again, or build the zip again and let your mod manager replace the old one. Your account, the coin in the boxes and whatever is going on in town go on. That is also true for the first release: people are at work now, and a courier has a letter for you.
+
+**The land joins your game** a few seconds after you have loaded it. It begins in an ordinary week, so nothing jumps, and goes its own way from there. No two games get the same years.
 
 **The bank has moved.** In the first two releases it was in the arch between the market and the Gildergreen. Its strongbox, its people and everything that is going on there move into the house when you load your save, and a sheet in the arch says where. If you saved inside the old rooms, you stand before the new door. The floor of those rooms stays behind, with whatever you had put down there and with everybody who has died there. So pick up your things and search the dead before the update.
 
@@ -116,7 +128,7 @@ Do the same for `001051DA`, `001051D8`, `001051D9`, `001051DC` and `001051DB`.
 
 ### Other mods
 
-None has been tried together with this one yet. Open Cities moves the streets of Whiterun into another world, so our things would stay behind in a city that nobody enters. Mods that change Severio Pelagia's house, inside or outside, cannot be used together with this one. Those that rebuild the yard of Warmaiden's or the street below the house may cover our things. The battle for Whiterun does not harm the bank's house.
+None has been tried together with this one yet. Open Cities moves the streets of Whiterun into another world, so our things would stay behind in a city that nobody enters. Mods that change Severio Pelagia's house, inside or outside, cannot be used together with this one. Those that rebuild the yard of Warmaiden's or the street below the house may cover our things. The battle for Whiterun does not harm the bank's house. Mods that refurnish the Bannered Mare or the Bee and Barb may collide with a new table and benches there. If a mod moves the houses of Whiterun or Riften, boards before their windows may hang in the air: `set SIRoomsBoards to 0` in the console takes them away by the next evening.
 
 The build also writes `build/branch/SIHeavyCoin.zip`. It gives every coin a weight of 0.01, so a full strongbox weighs about 14. Nothing else needs it.
 

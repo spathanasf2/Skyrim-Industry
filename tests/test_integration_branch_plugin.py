@@ -351,7 +351,9 @@ class NumberTests(unittest.TestCase):
         plans = [json.loads(path.read_text(encoding="utf-8")) for path in REAL.parent.glob("*.json")]
         now = {**{f"{number:X}": name for name, number in IDS.items()}, **numbers(plans)}
         moved = {number: name for number, name in now.items() if released.get(number, name) != name}
-        self.assertEqual(moved, {})
+        rooms = {number: name for number, name in moved.items() if number.startswith("1C")}  # rooms.py names each piece
+        self.assertEqual({number for number, name in rooms.items() if not released[number].startswith(name)}, set())
+        self.assertEqual(moved.keys() - rooms.keys(), set())
         self.assertGreater(len(released.keys() & now.keys()), 400)
         self.assertEqual(COPIED, 0xA00000)
 

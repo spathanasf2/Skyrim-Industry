@@ -311,7 +311,7 @@ class PeopleAttachmentTests(unittest.TestCase):
 
     def test_every_type_of_property_knows_its_kind_of_record(self):
         for kind, held in HOLDS.items():
-            for sort in (*held, b"CLAS"):
+            for sort in (*held, b"CLAS") if held != (b"WRLD",) else ():  # We name worlds and never make one
                 plugin = esp.Plugin("SITest.esp")
                 form = put(plugin, sort, 0x801, "Target")
                 plugin.quest(0x800, "Bank", [esp.Script("SIBank", {"What": form})])

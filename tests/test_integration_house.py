@@ -220,7 +220,9 @@ class Save:
 # The sheet in the arch and its torch are only there for those who have known the bank there. SIShelf and SICrew show
 # and hide the rest
 MAY_DIFFER = (*(f"REFR 00{ROWS[name]['id']}" for name in ("MovedSheet", "MovedPage", "MovedTorch", "MovedLight")),
-              "REFR 00099", "REFR 0009A", "REFR 0009B", "REFR 0009C", "REFR 00113")
+              "REFR 00099", "REFR 0009A", "REFR 0009B", "REFR 0009C", "REFR 00113",
+              # What is seen of the land. Every game has a luck of its own
+              "REFR 001C", "SIShopsQuest: ::landiron_var")
 
 
 def unexpected(differences):

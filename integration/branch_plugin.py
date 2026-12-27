@@ -33,7 +33,8 @@ SITE = Path(__file__).with_name("site.json")
 SCRIPTS = (  # Of the finished mod
     "SIBranch", "SIPlayer", "SITeller", "SINotice", "SIForgeBook", "SIShelf", "SIGate", "SISheet",
     "SICrew", "SIPlace", "SIStory", "SILetter", "SITalk", "SIAnswer", "SISpeaker",
-    "SIWatch", "SIOwned", "SIPurse", "SIShops", "SIShopkeeper", "SIHouse", "SIKept", "SIOldOwner")
+    "SIWatch", "SIOwned", "SIPurse", "SIShops", "SIShopkeeper", "SIHouse", "SIKept", "SIOldOwner",
+    "SIFabric", "SIFabricClock", "SIFabricPlayer", "SIStreet", "SIWares", "SIWaresKeeper", "SIRooms", "SIUsher")
 TEXTS = {name: (body, buttons) for name, (_, body, buttons) in texts.PAGES.items()}
 
 IDS = {
@@ -70,7 +71,7 @@ HOLDS = {name.lower(): tuple(kind.encode() for kind in kinds.split("|")) for nam
     "Message=MESG MiscObject=MISC Weapon=WEAP Armor=ARMO Ammo=AMMO Book=BOOK Key=KEYM Potion=ALCH Ingredient=INGR "
     "LeveledItem=LVLI Container=CONT Activator=ACTI Door=DOOR Light=LIGH Static=STAT Faction=FACT Quest=QUST Cell=CELL "
     "Location=LCTN GlobalVariable=GLOB FormList=FLST Keyword=KYWD Outfit=OTFT Perk=PERK Spell=SPEL ActorBase=NPC_ "
-    "Package=PACK Topic=DIAL TopicInfo=INFO ObjectReference=REFR|ACHR Actor=ACHR LocationRefType=LCRT").split())}
+    "Package=PACK Topic=DIAL TopicInfo=INFO ObjectReference=REFR|ACHR Actor=ACHR LocationRefType=LCRT WorldSpace=WRLD").split())}
 # What a script has to extend, by the kind of record that it is on, and what the game hands to its functions there
 EXTENDS = {b"QUST": ("quest",), b"INFO": ("topicinfo",), b"PACK": ("package",), b"NPC_": ("actor", "objectreference"),
            b"ACHR": ("actor", "objectreference")}

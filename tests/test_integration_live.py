@@ -174,8 +174,8 @@ class StoryTests(unittest.TestCase):
         self.assertIs(live.find("days"), session_days.TEST)
         self.assertIs(live.find("battery"), live.TESTS["battery"])
         self.assertEqual(live.STORIES, (
-            "before", "days", "errand", "guests", "heap", "heist", "house", "land", "lodging", "moved", "payday", "removed",
-            "renew", "rooms", "siege", "takeover", "wares", "weeks"))
+            "before", "days", "errand", "eve", "guests", "heap", "heist", "house", "land", "lodging", "moved", "payday",
+            "removed", "renew", "rooms", "siege", "takeover", "wares", "weeks"))
         self.assertTrue(all(isinstance(live.find(name), live.Test) for name in live.STORIES))
 
     def test_a_test_says_how_long_to_wait(self):

@@ -409,7 +409,7 @@ Function Empty(Int i)
         who.RemoveItem(Gold, have, True)
     EndIf
     If missing > 0
-        missing = Books.Loot(seller[i], missing)
+        missing = Books.Take(seller[i], missing) ; Also if a bed costs more than a robber's sack holds
         Int[] coin = Books.mCoin
         coin[510] = coin[510] - missing ; It is in the player's bag, not in the books
     EndIf

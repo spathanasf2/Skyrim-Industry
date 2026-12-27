@@ -54,8 +54,8 @@ AT_ONCE = frozenset("""
 
 
 class Pocket:
-    """What the game puts into somebody's pocket by itself: one of each row, where None is nothing. own is what it still
-    knows as its own."""
+    """What the game puts into somebody's pocket by itself: one of each row, where None is nothing and (gold, 7) is seven
+    coins. own is what it still knows as its own."""
 
     def __init__(self, rows, away):
         self.rows, self.away, self.own = rows, away, Counter()
@@ -447,8 +447,9 @@ class FakeGame(Machine):
         pocket.own.clear()
         for row in pocket.rows:
             if item := self.dice.choice(row):
-                self.move(item, 1, None, person)
-                pocket.own[item] += 1
+                item, count = item if isinstance(item, tuple) else (item, 1)
+                self.move(item, count, None, person)
+                pocket.own[item] += count
 
     def rob(self, holder, item=None, count=None):
         """The player takes things out of a pocket or a box, gold unless told otherwise. Returns how many

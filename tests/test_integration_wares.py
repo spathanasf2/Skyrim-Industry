@@ -15,8 +15,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from integration import assembly, esp, land, market, pex, price_ext, rehearse, releases, session_wares, shops, takeover
-from integration import wares
+from integration import assembly, esp, land, market, pex, price_ext, rehearse, releases, robot, session_wares, shops
+from integration import takeover, wares
 from integration.branch_plugin import NAME, SCRIPTS
 from integration.build_counter import installed_game
 from integration.compile import SOURCES, build_scripts
@@ -25,6 +25,7 @@ from integration.session_land import rules
 from integration.vm import Fault
 from integration.wares import ALE, BREAD, INGOT, MEAD, OTHER_BREAD
 from records import iter_records
+from tests.flash import Movie
 from tests.test_integration_compile import creation_kit
 
 
@@ -508,6 +509,76 @@ class PocketTests(Played):
             self.assertLessEqual(self.pocket("Hulda")[ALE], 2)
             self.assertGreaterEqual(self.pocket("Hulda")[ALE], 1)
             town.game.fill_pocket(town.person("Hulda"))
+
+
+class CustomerTests(Played):
+    """Who buys without a keyboard. Between the first look and the deal the shelf can change, and then the highlight stands
+    on something else. In a session on 27 December 2026 that was a shield for 800 gold in place of an ingot."""
+
+    WARES = "Apple", "Bread", "Cabbage", "Iron Boots", "Iron Ingot", "Iron Shield"
+
+    def bought(self, script, *changes):
+        """What the script takes from a window whose rows become others at these milliseconds, and when it goes."""
+        rows, state, told = list(self.WARES), {"at": 0}, []
+
+        def step(by):
+            state["at"] = min(max(state["at"] + by, 0), len(rows) - 1)
+
+        def entry(title):
+            return {"text": title, "count": 1}
+
+        shelf = {"__get__entryList": lambda: [*map(entry, rows), {"text": robot.ERRAND, "count": 1}],
+                 "__get__selectedIndex": lambda: state["at"], "moveSelectionDown": lambda: step(1),
+                 "__get__selectedEntry": lambda: entry(dict(enumerate(rows)).get(state["at"])),
+                 "moveSelectionUp": lambda: step(-1), "onItemPress": lambda: told.append(rows[state["at"]])}
+        lists = {"__get__ItemsList": lambda: shelf, "__get__CategoriesList": dict, "ShowItemsList": dict}
+        movie = Movie(script + b"\0", Menu_mc={"InventoryLists_mc": lists, "onExitButtonPress": lambda: told.append("goes"),
+                                               "onQuantityMenuSelect": dict})
+        for moment, now, at in (*changes, (13_000, None, None)):
+            movie.play((moment - movie.now) / 1000)
+            if now:
+                rows[:] = now
+                state["at"] = state["at"] if at is None else at
+        return told
+
+    def test_a_row_that_moves_before_the_deal(self):
+        careful, plain = market.customer(("Iron Ingot",)), robot.script(("Iron Ingot",))
+        fewer, more = self.WARES[1:], ("Ale", *self.WARES)
+        for changes, luck in (((), "Iron Ingot"), (((5_000, fewer, None),), "Iron Shield"),
+                              (((5_000, more, None),), "Iron Boots"), (((8_400, fewer, 0),), "Bread"),
+                              (((5_000, fewer, None), (6_000, more, None)), "Iron Boots"),
+                              (((5_000, self.WARES[2:], None),), None), (((5_000, self.WARES, -1),), None)):
+            with self.subTest(changes):
+                self.assertEqual(self.bought(careful, *changes), ["Iron Ingot", "goes"])
+                if luck:
+                    self.assertEqual(self.bought(plain, *changes), [luck, "goes"])
+        gone = [title for title in self.WARES if title != "Iron Ingot"]
+        self.assertEqual(self.bought(careful, (5_000, gone, None)), ["goes"])
+
+    def test_the_stock_window_takes_him(self):
+        movie, script = robot.stock(), market.customer(("Iron Ingot",))
+        self.assertEqual(market.window(("Iron Ingot",)), robot.with_script(movie, script))
+        self.assertIn(b"moveSelectionUp\0", movie)
+
+    def test_the_simulated_customer_does_the_same(self):
+        for careful, bought in ((False, 0), (True, 1)):
+            town = self.town.copy()
+            game, hulda = town.game, town.person("Hulda")
+            game.market.names, game.market.careful = ("Bread",), careful
+            town.thing(0x05ACE5).title = robot.ERRAND
+            town.give(0x05ACE5)
+            town.speak("Hulda")
+            hulda.ShowBarterMenu(game)
+            linger(game, 6)
+            before = town.held(BREAD) + town.held(OTHER_BREAD)
+            first = min((offer for offer in game.window.offers if offer.holder is game.window.chest),
+                        key=lambda offer: offer.title)
+            self.assertLess(first.title, "Bread")
+            game.move(first.thing, first.count, first.holder, None)
+            game.window.read()
+            linger(game, 7)
+            town.leave()
+            self.assertEqual(town.held(BREAD) + town.held(OTHER_BREAD) - before, bought)
 
 
 class OwnershipTests(Played):
@@ -1150,12 +1221,22 @@ class SessionTests(unittest.TestCase):
         scripts |= {"SIWares": broken(changes)} if changes else {}
         with patch.object(assembly, "build", lambda *_, **__: dict(files)):
             made = test.files(scripts, pictures=False)
-        lines = rehearse.finish(rehearse.prepared(test, made, scripts).game)[test.log.lower()]
-        self.assertIn(test.sentinel, lines[-1].lower())
-        return [claim for claim, held, _ in session_wares.claims("\n".join(lines)) if held is False]
+        self.lines = rehearse.finish(rehearse.prepared(test, made, scripts).game)[test.log.lower()]
+        self.assertIn(test.sentinel, self.lines[-1].lower())
+        return [claim for claim, held, _ in session_wares.claims("\n".join(self.lines)) if held is False]
 
     def test_every_claim_holds(self):
         self.assertEqual(self.failed(), [])
+        # The running game rolls a merchant's own purse anew when they are shown again, and here it does so too
+        visits = [line.split(",") for line in self.lines if line.startswith("wares,visit,")]
+        self.assertGreater(sum(row[-1] != row[-2] for row in visits), 9)
+        for n in range(len(self.lines) - 1):  # The judge reads a log that ends anywhere
+            self.assertIn(False, [held for _, held, _ in session_wares.claims("\n".join(self.lines[:n]))])
+
+    def test_it_notices_coin_that_stays_in_the_chest(self):
+        found = self.failed(BROKEN["the merchant keeps the coin as well"][0])
+        self.assertEqual({claim.split(": ")[1] for claim in found}, {"the merchant's own gold stays what it is"})
+        self.assertGreater(len(found), 7)
 
     def test_it_notices_a_bottle_out_of_the_pocket(self):
         """The fault that the running game has shown."""

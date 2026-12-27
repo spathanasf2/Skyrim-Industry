@@ -43,11 +43,6 @@ Event OnUpdate()
     SIAlone.Settle()
     player = Game.GetPlayer()
     Say("begin," + Utility.GetCurrentGameTime() + "," + Clock.Joined + "," + Books.sDays + "," + Books.sPhase)
-    If Clock.Renewed > 0
-        Older() ; session_renew.py: the older game has a land already
-        Leave()
-        Return
-    EndIf
     If Utility.GetCurrentGameTime() < 3.0
         SIAlone.Survive("SILandTest")
         Say("not_replaced")
@@ -155,59 +150,6 @@ Event OnUpdate()
     Leave()
 EndEvent
 
-; A land with the rows of an earlier release. They have been brought up to date once, and it goes on for more than a week.
-Function Older()
-    Debug.SetGodMode(True)
-    TimeScale.SetValue(1.0)
-    Utility.Wait(10.0)
-    goal = Clock.Today()
-    Finish("renewed")
-    Int[] payon = Books.mPayon
-    Int[] tonight = Books.mTonight
-    String line = "renewed," + Clock.Renewed + "," + Clock.Version + "," + Clock.Joined + "," + Clock.Today()
-    Say(line + "," + payon.Length + "," + tonight.Length + "," + (Books.mCoin).Length)
-    GameHour.SetValue(19.4)
-    Utility.Wait(0.5)
-    goal = Clock.Today()
-    Int left = 10
-    While left > 0
-        Finish("later")
-        Look_around()
-        left -= 1
-        If left > 0
-            Jump(1)
-        EndIf
-    EndWhile
-EndFunction
-
-; All coin of the land, the guests of both towns, and how many masters should have paid by now and have not.
-Function Look_around()
-    Int[] coin = Books.mCoin
-    Int[] pot = Books.mPot
-    Int[] signs = Books.mSign
-    Int[] payon = Books.mPayon
-    Int[] kind = Books.mKind
-    Int today = Books.sDays
-    Int all = 0 - Books.sSea
-    Int late = 0
-    Int i = coin.Length
-    While i > 0
-        i -= 1
-        all += coin[i]
-        If i < kind.Length && i >= 16
-            If kind[i] >= 0 && kind[i] < 6 && payon[i] <= today
-                late += 1
-            EndIf
-        EndIf
-    EndWhile
-    i = pot.Length
-    While i > 0
-        i -= 1
-        all += pot[i]
-    EndWhile
-    Say("evening," + today + "," + all + "," + signs[5] + "," + signs[85] + "," + late)
-EndFunction
-
 Function Leave()
     Say("done")
     Debug.CloseUserLog("SILandTest")
@@ -257,13 +199,13 @@ Function Finish(String name)
     Float began = Utility.GetCurrentRealTime()
     Rest()
     Bool open = True
-    While open && mark - began < 150.0
+    While open && mark - began < 100.0 ; The runner ends a session after two minutes without a line
         Look(20)
         open = Books.sDays < goal || Books.sPhase != 4
     EndWhile
     Float took = mark - began
     Int right = Right()
-    While right < Clock.Street.Length && mark - began < 160.0
+    While right < Clock.Street.Length && mark - began < 110.0
         Utility.Wait(0.05)
         right = Right()
         Look(2)
@@ -392,6 +334,7 @@ EndFunction
 Function Open(String name)
     player.AddItem(Errand, 1, True)
     Int ingots = player.GetItemCount(Ingot)
+    Int purse = player.GetItemCount(Branch.Gold)
     String stood = "stood," + name + "," + Books.sDays + "," + Books.sPhase + "," + Books.sTurn_
     Float began = Utility.GetCurrentRealTime()
     Smith.ShowBarterMenu()
@@ -423,6 +366,8 @@ Function Open(String name)
     Say("window," + name + "," + (there as Int) + "," + shown + "," + bought + "," + (now - began) + "," + frames / beats)
     Say(stood)
     player.RemoveItem(Errand, 1, True)
+    Utility.Wait(1.0) ; Was there no deal, or did the ingot only come after the window?
+    Say("deal," + name + "," + (purse - player.GetItemCount(Branch.Gold)) + "," + (player.GetItemCount(Ingot) - ingots))
     Depart()
 EndFunction
 

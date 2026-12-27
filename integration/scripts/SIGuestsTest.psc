@@ -482,7 +482,7 @@ Function Another()
     Hour(1, 20.5)
     Life("a day later")
     Say("guests,settled," + Usher.Pockets.Guest(12).Stolen + "," + Usher.Pockets.Told as Int)
-    Hour(7, 20.5)
+    Days(7)
     Life("after eight days")
     player.MoveTo(Stage)
     Utility.Wait(2.0)
@@ -491,6 +491,23 @@ Function Another()
     Stand(0.0, -60.0, 10.0, 0.0)
     Utility.Wait(1.5)
     Picture("who has the place of the dead one")
+EndFunction
+
+; One evening after the other, with a line for each. From outside a whole week without a word looks like a frozen game.
+Function Days(Int many)
+    Int k = 0
+    While k < many
+        Int before = Usher.Heard
+        Float since = Utility.GetCurrentRealTime()
+        GameHour.SetValue(GameHour.GetValue() + 24.0)
+        While land && Usher.Heard <= before && Utility.GetCurrentRealTime() - since < 60.0
+            Utility.Wait(1.0)
+        EndWhile
+        silent = silent || (land && Usher.Heard <= before)
+        k += 1
+        Say("guests,day," + k + "," + (Utility.GetCurrentRealTime() - since))
+    EndWhile
+    Word(Usher.Heard - land as Int) ; Until everybody is where they belong that evening
 EndFunction
 
 Function Life(String when)

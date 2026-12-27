@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 
 from integration import (assembly, branch_plugin, esp, fake_forms, fake_ground, heap, land, pex, rehearse, releases,
-                         session_heap, takeover)
+                         session, session_heap, takeover)
 from integration.branch_plugin import NAME, SCRIPTS
 from integration.build_counter import installed_game
 from integration.market import linger
@@ -397,12 +397,43 @@ class LookTests(Played):
             self.assertTrue(all(count for *_, count, _ in rows), rows)
             self.assertLessEqual(len(self.market.things()), MOST)
             self.sound()
-        self.assertEqual(self.market.loose(), [60_000] * 2)  # No more places: they stay coins of the stock game
-        self.assertEqual(sum(n for _, n, *_ in rows), FORTUNE + 15 * 60_000)
-        for thing in [row for row in self.market.game.names.values() if isinstance(row, fake_forms.ObjectReference)
-                      and row.base is self.market.game.gold and not row.gone]:
-            thing.Activate(self.market.game, self.market.player)
         self.assertEqual(self.market.loose(), [])
+        self.assertEqual(sum(n for _, n, *_ in rows), FORTUNE + 15 * 60_000)
+
+    def test_with_gold_in_sixteen_places_nobody_loses_any(self):
+        """Skyrim counts what lies there in 16 bits. A small stack stays the coin of the stock game. A large one comes
+        back, with the words that the stock game has for that."""
+        market, words = self.market, fake_ground.SETTINGS["sNotEnoughRoomWarning"]
+        for i in range(heap.PLACES):
+            market.go("wood", MIDDLE[0] + 700 * (i % 4), MIDDLE[1] + 700 * (i // 4)).drop(50, 4)
+        market.go("wood", MIDDLE[0] - 2_000)
+        had = market.purse
+        market.drop(32_767)
+        self.assertEqual((market.loose(), market.purse, market.game.notices), ([32_767], had - 32_767, []))
+        for thing in [row for row in market.game.names.values() if isinstance(row, fake_forms.ObjectReference)
+                      and row.base is market.game.gold and not row.gone]:
+            self.assertTrue(thing.Activate(market.game, market.player))
+        self.assertEqual((market.loose(), market.purse), ([], had))
+        for n in (32_768, 65_536, 10_000_000):
+            with self.subTest(n):
+                market.game.notices.clear()
+                market.drop(n)
+                self.assertEqual((market.loose(), market.purse, market.game.notices), ([], had, [words]))
+        market.lift(wait=4)  # One of the sixteen places is free again
+        market.drop(1_000_000)
+        self.assertEqual(sorted(n for _, n, *_ in market.places()), [50] * 15 + [1_000_000])
+        self.sound()
+
+    def test_whoever_drops_too_many_at_once_keeps_the_rest(self):
+        """All of it while the list of things is open, before our script has laid down the first."""
+        market, had = self.market, self.market.purse
+        for _ in range(20):
+            market.player.DropObject(market.game, market.game.gold, 40_000)
+        linger(market.game, 60)
+        there = sum(n for _, n, *_ in market.places())
+        self.assertEqual((market.loose(), market.purse + there), ([], had))
+        self.assertGreaterEqual(there, heap.PLACES * 40_000)
+        self.sound()
 
     def test_a_fortune_of_a_hundred_million_is_no_ring(self):
         market = Market(weighs=False, gold=100_000_000)
@@ -521,6 +552,15 @@ class BookTests(Played):
         market.turn(120)
         self.assertEqual(market.game.call(market.quest, "Held", 0), market.keeper["Lies"][0])
         self.assertLess(len(market.things()), 40)
+
+    def test_nothing_goes_while_somebody_walks_past_in_front_of_it(self):
+        """In a session on 27 December 2026 a sack went away before the player's eyes."""
+        market = self.market
+        market.drop(1_000_000)
+        market.game.passing = 0.7
+        market.evening()
+        self.assertGreater(market.game.clocks["play"], market.game.passed)  # Somebody was in the way
+        self.assertEqual([market.game.call(market.quest, name, 0) for name in ("Count", "Held")], [40, 1_000_000])
 
     def test_who_lifts_what_the_books_know_asks_them(self):
         market = self.market
@@ -712,8 +752,17 @@ BROKEN = {
         "SIHeap", "    coin[player] = coin[player] - n ;", "    ;",
         BookTests, "test_who_lifts_what_the_books_know_asks_them"),
     "sacks vanish before their eyes": (
-        "SIHeap", "        If player.HasLOS(things[i])\n", "        If False\n",
+        "SIHeap", "        If Seen(k, player, first)\n", "        If False\n",
         BookTests, "test_nothing_goes_before_anybodys_eyes"),
+    "whoever walks past takes a sack along": (
+        "SIHeap", "    If !sees && twice\n", "    If False\n",
+        BookTests, "test_nothing_goes_while_somebody_walks_past_in_front_of_it"),
+    "more than Skyrim can count stays there as one coin": (
+        "SIHeap", "    If n < 32768\n", "    If True\n",
+        LookTests, "test_with_gold_in_sixteen_places_nobody_loses_any"),
+    "what is dropped too fast stays there as one coin": (
+        "SIHeap", "    ElseIf n >= Few\n        Stays(coin, n)\n", "",
+        LookTests, "test_whoever_drops_too_many_at_once_keeps_the_rest"),
     "each place takes forty things, however many places there are": (
         "SIHeap", "    If purses > 40\n        purses = 40\n    EndIf\n", "    purses = 40\n",
         LookTests, "test_never_more_than_128_things_and_every_place_shows_what_it_has"),
@@ -780,18 +829,52 @@ class BrokenTests(Played):
 class SessionTests(unittest.TestCase):
     """The live test, with the simulated game in place of Skyrim."""
 
+    # Skyrim took 140 seconds for the evenings 2 to 13 of a new land, the simulated game 35 (27 December 2026). They come
+    # all at once here, so silence.py, which goes by the calendar, would count them as one pause
+    SLOWER = 4
+
+    def lines(self, game, log):
+        """All lines of this log through all lives, and the longest time that passed between two of them in one life."""
+        told, longest = [], 0
+        while True:
+            heard, since = 0, None
+            while not game.over:
+                if not game.turn():
+                    game.pass_time()
+                if len(game.logs.get(log, ())) != heard:
+                    heard, now = len(game.logs.get(log, ())), game.clocks["real"]
+                    longest, since = max(longest, now - since if since else 0), now
+            told += [line for title, lines in game.closed_logs if title == log for line in lines]
+            if not game.dead:
+                return told, float(longest)
+            game = game.revive()
+
     def failed(self, **changed):
         test, (files, scripts) = session_heap.TEST, built()
         scripts = {**scripts, **rehearse.compiled(test.scripts), **changed}
         with patch.object(assembly, "build", lambda *_, **__: dict(files)):
             made = test.files(scripts, pictures=False)
-        lines = rehearse.finish(rehearse.prepared(test, made, scripts).game)[test.log.lower()]
+        lines, longest = self.lines(rehearse.prepared(test, made, scripts).game, test.log.lower())
         self.assertIn(test.sentinel, lines[-1].lower())
+        self.assertLess(longest * self.SLOWER, session.Session.silence, "session.py would end the game")
         self.assertEqual(sum("|picture|" in line for line in lines), session_heap.PICTURES)
         return [f"{claim} [{detail}]" for claim, held, detail in session_heap.claims("\n".join(lines)) if held is False]
 
     def test_every_claim_holds(self):
         self.assertEqual(self.failed(), [])
+
+    def test_the_judge_reads_a_log_that_ends_anywhere(self):
+        """The lines of the session of 27 December 2026 at 13:58, and after each of them it may be over."""
+        said = '''event,2000,1|lies,2000,2000,2000,4,2.6,-0.0,0.1,1|inside,House,2000,0|frame,empty,0.016
+            event,3000,1|lies,4000,4000,4000,8,2.6,0.2,6.0,1|frame,8 things,0.016|picked,4000,4000,0,0,8
+            lies,1000000,1000000,1000000,40,5.3,6.0,42.8,1|lift,20210,20210,300.0,300.0,0.01|before,40,979790,979790
+            life,1,40,979790,979790|days,million,1,1,7.5|evening,looks,40,39,975000,0,0|evening,turns,40,0,0,0,0
+            road,0,20000,4000|left,0,0|turned,absence,2|again,House,4000,4,2000|walk,light,0.0,100.0,300.0,5.0
+            free,0.3|place,60000,40,60000|saved|end,0,10302412,4000'''.replace("\n", "|").split("|")
+        for n in range(len(said) + 1):
+            for held in (said[:n], said[n:]):
+                found = [held for _, held, _ in session_heap.claims("\n".join(f"heap,{row.strip()}" for row in held))]
+                self.assertIn(False, found)
 
     def test_it_notices_sacks_that_vanish_before_his_eyes(self):
         script, old, new, *_ = BROKEN["sacks vanish before their eyes"]

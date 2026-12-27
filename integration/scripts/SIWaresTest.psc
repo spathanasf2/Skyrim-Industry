@@ -236,7 +236,8 @@ Function Visit(Int turn, Int who, Int number)
     EndWhile
     Bool opened = Utility.IsInMenuMode()
     Utility.WaitMenuMode(1.0) ; The window fills the chest when it opens
-    Int own = chest.GetItemCount(Gold) + person.GetItemCount(Gold)
+    Int till = chest.GetItemCount(Gold)
+    Int purse = person.GetItemCount(Gold)
     Utility.WaitMenuMode(5.0)
     String shelves = chest.GetItemCount(Copies) + "," + chest.GetItemCount(Older) + "," + chest.GetItemCount(Mark)
     shelves += "," + person.GetItemCount(Plain) + "," + Desk.GetItemCount(Plain)
@@ -247,6 +248,10 @@ Function Visit(Int turn, Int who, Int number)
     EndWhile
     Bool closed = !Utility.IsInMenuMode()
     Utility.Wait(1.0)
+    ; Before anybody vanishes. Whoever is shown again has another purse of 5 to 23 coins, as the game rolls it, and Hulda
+    ; carries what the mine's crew has left at the inn
+    till = chest.GetItemCount(Gold) - till
+    String coins = till + "," + purse + "," + person.GetItemCount(Gold)
     person.Disable() ; A speaker who is gone ends the talk
     Utility.Wait(1.0)
     patience = Utility.GetCurrentRealTime() + 6.0
@@ -267,8 +272,7 @@ Function Visit(Int turn, Int who, Int number)
     EndWhile
     row += "," + (chest.GetItemCount(Copies) + chest.GetItemCount(Older))
     row += "," + (player.GetItemCount(Copies) + player.GetItemCount(Older))
-    row += "," + (chest.GetItemCount(Gold) + person.GetItemCount(Gold) - own)
-    Say("visit," + row)
+    Say("visit," + row + "," + coins + "," + person.GetItemCount(Gold))
 EndFunction
 
 ; Bread of both kinds, ale and mead in somebody's own pocket.

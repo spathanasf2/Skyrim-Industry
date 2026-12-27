@@ -272,11 +272,12 @@ Function Ask(Actor who, Int kind, String name, Int inn)
     EndIf
 EndFunction
 
-; The keeper goes ahead to the bed and waits for whoever does not follow.
+; The keeper goes ahead and waits for whoever does not follow. The stock package ends 250 units before the bed, and
+; people stop a little earlier.
 Function Lead()
     ObjectReference bed = Lodging.Beds[0]
     Float since = Utility.GetCurrentRealTime()
-    While Hosts[0].GetDistance(bed) > 260.0 && Utility.GetCurrentRealTime() - since < 70.0
+    While Hosts[0].GetDistance(bed) > 330.0 && Utility.GetCurrentRealTime() - since < 70.0
         Utility.Wait(3.0)
         If player.GetDistance(Hosts[0]) > 250.0 ; Three steps behind
             Float turn = Hosts[0].GetAngleZ()

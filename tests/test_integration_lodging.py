@@ -13,13 +13,13 @@ import struct
 import unittest
 from unittest.mock import patch
 
-from integration import assembly, esp, fake_inns, guests, land, lodging, rehearse, takeover
+from integration import assembly, esp, fake_inns, guests, land, lodging, rehearse, session_lodging, takeover
 from integration.branch_plugin import NAME
 from integration.fake_talk import speak_to
 from integration.people import borrows_face
 from integration.talk import RECORDING
 from records import archived, iter_records
-from tests import whole_mod
+from tests import silence, whole_mod
 from tests.test_integration_compile import creation_kit
 from tests.test_integration_guests import DOORS, Floor, rooms
 from tests.test_integration_house import package
@@ -568,6 +568,21 @@ class RoomTests(unittest.TestCase):
         self.assertEqual((self.now.books["mCoin"][SOMEBODY], self.now.land()), (coin - 20, everything - 20))
         self.assertEqual(self.now.books["mCoin"][VISITOR], 0)
 
+    def test_what_a_dear_bed_has_cost_is_one_theft(self):
+        """A robber's sack holds 250. After a fortune has come into the town, a bed can cost more."""
+        self.now.tell(MARE, 3, 3, 90)
+        self.now.at(21)
+        self.now.enter(MARE)
+        lodger = self.now.people(MARE)[0]
+        self.now.say(lodger, BED.format(360))
+        self.now.at(23.5)
+        self.assertEqual(self.now.purse(lodger), 360)
+        coin, everything = self.now.books["mCoin"][SOMEBODY], self.now.land()
+        self.now.game.move(self.now.game.gold, 360, lodger, self.now.game.player)
+        self.now.leave()
+        self.now.at(9)
+        self.assertEqual((self.now.books["mCoin"][SOMEBODY], self.now.land()), (coin - 360, everything - 360))
+
     def test_the_coin_of_a_dead_lodger_stays_on_the_body_while_somebody_can_see_it(self):
         lodger = self.sold()
         coin, everything = self.now.books["mCoin"][SOMEBODY], self.now.land()
@@ -692,6 +707,14 @@ class RoomTests(unittest.TestCase):
 
 @unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
 class SessionTests(unittest.TestCase):
+    def test_it_never_looks_like_a_frozen_game(self):
+        with silence.measured() as longest:
+            _, log, _ = play()
+        self.assertLess(longest[0][0], silence.MOST, longest[0][1])
+        lines = log.splitlines()
+        for many in range(0, len(lines), 5):  # And the judge says what is missing if it ends anywhere
+            list(session_lodging.met("\n".join(lines[:many])))
+
     def test_every_claim_holds_whatever_the_scripts_have_to_wait_for(self):
         for options in ({}, {"pace": Fraction(1, 60)}, {"seed": 3, "frame": Fraction(1, 60)}):
             with self.subTest(options):

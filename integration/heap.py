@@ -9,6 +9,10 @@ All pieces are activators. A thing to carry could be sold and a box could be fil
 through SIHeap, so the count stays right. Sacks and piles have fixed bodies, purses fall. The models lie in the common
 archives of the game, also the two of Dragonborn. The stock purses 09DA9C to 09DA9E name models that nobody has.
 
+Sixteen places can have gold at one time. What falls when all are taken stays the coin of the stock game. Skyrim keeps the
+count of such a stack in 16 bits with a sign, so 40,000 coins would count as less than none and a million as 16,960. That
+is why more than 32,767 go back into the bag, with the stock game's "You do not have enough room to drop this object."
+
 If coin weighs (SIHeavyCoin.esp, see branch_plugin.heavy_coin), whoever carries more than three times their limit stands
 nearly still until they have dropped enough. The spell slows as the sap of the Sleeping Tree does in the stock game, only
 more. It lasts for seconds and SIHeapPlayer renews it, so it ends by itself. Why it is 95 and no more: the program takes

@@ -5,7 +5,8 @@ o'clock in the evening before the books close at twelve past seven. Whoever pays
 comes back with the coin. The hands are guests of the Bannered Mare. They stand in a line, and SIPayline.psc moves real
 coin from pocket to pocket. Whoever gets too little stays around the desk. The coin can be stolen from the pocket of
 whoever pays, taken as the bag beside the desk, or lie with their body, and the books hear of all of it. If nobody is
-there to see it, nobody walks, and the books pay as they do everywhere else.
+there to see it, nobody walks, and the books pay as they do everywhere else. They also pay if whoever pays does not come
+to the desk within a minute, or if the coin is gone from their pocket although nobody has taken it.
 
 payday.json has the farms. Its keys:
 

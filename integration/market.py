@@ -53,6 +53,7 @@ ALL_LEVELS, EACH, USE_ALL = 1, 2, 4  # Flags of a levelled list
 REFILL = 2  # Days
 OPENS = Fraction(8, 100)  # Real seconds from ShowBarterMenu to the window
 LONGEST = 3600  # Real seconds after which the simulated player closes any window by himself
+FOUND = Fraction(robot.WALK, 1000) + 1  # Until the customer without a keyboard has walked down to the row
 SPEECH = 15.0  # A new character's
 MERCHANT = "bypassvendorkeywordcheck"  # The actor value that the stock perk Merchant sets to 1
 
@@ -136,12 +137,43 @@ def _good(kind, fields, flags):
     return Good(kind, frozenset(price_ext.words(fields)), worth, damage, b"FULL" in fields and not flags & NOT_PLAYABLE)
 
 
-class Market:
-    """All shops of one game. names are those of the customer without a keyboard, if there is one. deals has every
-    Deal so far, and refilled the moment at which each shop was filled the last time."""
+def customer(names=robot.NAMES):
+    """The script of a customer without a keyboard who looks at the row once more before the deal.
 
-    def __init__(self, stock, names):
-        self.stock, self.names, self.refilled, self.deals = stock, names, {}, []
+    robot.py finds the row some three seconds after the window has opened and presses the key at 8.5. The highlight stands
+    on a number and not on a thing. On 27 December 2026 the smith's shelf was laid once more in between, one row above
+    went, and he bought an Iron Shield of Resist Shock for the ingot. So as soon as the row shows something else, this one
+    goes up to the first row and looks again."""
+    def name(what):
+        return "name", what
+
+    shelf = "call", ("get", name("Menu_mc"), "InventoryLists_mc"), "__get__ItemsList"
+    at, here = ("call", shelf, "__get__selectedIndex"), ("call", shelf, "__get__selectedEntry")
+    other = "not", ("==", ("get", here, "text"), name("robotName"))
+    begin = ("set", "robotAt", -2)  # No row has this number, so the first step always counts as one
+    look = [
+        ("if", ("==", name("robotStep"), 2), [("if", other, [begin, ("set", "robotStep", 5)])]),
+        ("if", ("==", name("robotStep"), 5), [
+            ("if", ("==", at, name("robotAt")), [begin, ("set", "robotStep", 1)], [
+                ("set", "robotAt", at), ("do", ("call", shelf, "moveSelectionUp"))])]),
+        ("do", ("call", name("this"), "robotLook"))]
+    return robot.script(names)[:-1] + robot._rows([
+        ("put", name("this"), "robotLook", ("get", name("this"), "onEnterFrame")),
+        ("put", name("this"), "onEnterFrame", ("function", look))]) + b"\0"
+
+
+def window(names=robot.NAMES):
+    """robot.window() with this customer. open_shops() has to know it: careful=True."""
+    return robot.with_script(robot.stock(), customer(names))
+
+
+class Market:
+    """All shops of one game. names are those of the customer without a keyboard, if there is one, and careful says that he
+    looks at the row once more. deals has every Deal so far, and refilled the moment at which each shop was filled the last
+    time."""
+
+    def __init__(self, stock, names, careful=False):
+        self.stock, self.names, self.careful, self.refilled, self.deals = stock, names, careful, {}, []
 
     def thing(self, game, number):
         """A stock thing by its number. It comes into the game when a list brings it."""
@@ -168,15 +200,15 @@ def _describe(thing, good, title):
     thing.damage, thing.shown = good.damage, good.shown
 
 
-def open_shops(world, skyrim, names=None):
+def open_shops(world, skyrim, names=None, careful=False):
     """Let every merchant trade whose chest the plugins of a rehearse.World know.
 
     With names, those of robot.window(), a customer without a keyboard does the errand that the player's bag tells him
-    in each window that a script opens. Without them such a window waits for the test.
+    in each window that a script opens. careful is the one of window(). Without names such a window waits for the test.
     """
     game, path = world.game, Path(skyrim)
     stock = _stock(path, path.stat().st_mtime_ns)
-    game.market, game.window = Market(stock, names), None
+    game.market, game.window = Market(stock, names, careful), None
     game.player.values.setdefault("speechcraft", SPEECH)
     for file, contents in world.files.items():
         if file != "skyrim.esm":
@@ -302,6 +334,7 @@ class Trader(Actor):
             window = Window(game, self)
             if game.market.names:
                 game.menu_until = game.clocks["real"] + Fraction(robot.LEAVE, 1000)
+                _later(game, FOUND, window, "Seek")
                 _later(game, Fraction(robot.DEAL, 1000), window, "Errand")
 
     def live(self, game):
@@ -320,7 +353,7 @@ class Window:
     def __init__(self, game, person):
         if game.in_menu():
             raise ValueError(f"{person} cannot trade while another window is open")
-        self.game, self.person = game, person
+        self.game, self.person, self.row = game, person, None
         shops = getattr(person, "shops", ())
         self.shop = next((shop for shop in shops if shop.room in (None, person.cell.id)), None)
         if self.shop is None:
@@ -407,13 +440,27 @@ class Window:
         self.read()
         return abs(coin)
 
-    @native
-    def Errand(self, game):
-        """What the customer without a keyboard does. robot.py tells how he is told."""
-        number = next((count for thing, count in game.player.items.items()
+    def errand(self):
+        """(title, whether to sell it, the rows on the screen), or None if there is nothing to buy or to sell."""
+        number = next((count for thing, count in self.game.player.items.items()
                        if getattr(thing, "title", None) == robot.ERRAND), 3)
         name, what = divmod(number - 1, 3)
-        if self.open and name < len(game.market.names) and what < 2:
-            offer = self.find(game.market.names[name], self.goods if what else self.offers)
-            if offer:
-                (self.sell if what else self.buy)(offer)
+        if self.open and name < len(self.game.market.names) and what < 2:
+            rows = sorted(self.goods if what else self.offers, key=lambda offer: offer.title)
+            return self.game.market.names[name], what, rows
+
+    @native
+    def Seek(self, game):
+        """The customer without a keyboard finds the row. What he keeps is its number."""
+        title, _, rows = self.errand() or (None, None, ())
+        self.row = next((i for i, offer in enumerate(rows) if offer.title == title), None)
+
+    @native
+    def Errand(self, game):
+        """What he does with it. robot.py tells how he is told."""
+        title, sells, rows = self.errand() or (None, None, ())
+        if self.row is None:
+            return
+        offer = self.find(title, rows) if game.market.careful else rows[self.row] if self.row < len(rows) else None
+        if offer:
+            (self.sell if sells else self.buy)(offer)

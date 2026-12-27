@@ -107,7 +107,22 @@ Function Dropped(ObjectReference coin, Int n)
         queued += 1
         coin.BlockActivation()
         Wake(0.1)
-    EndIf ; Else it stays a coin of the stock game
+    ElseIf n >= Few
+        Stays(coin, n)
+    EndIf ; Fewer always stay a coin of the stock game
+EndFunction
+
+; It stays a coin of the stock game. Skyrim keeps the count of what lies there in 16 bits, so more than 32,767 become
+; another number for whoever picks them up [SkyrimSE.exe 1.7.104: 140160774, 140230FFD, 140751675]. So nobody can drop that
+; much where no place is left. They keep it and read what the stock game says to whoever has no room to drop a thing.
+Function Stays(ObjectReference coin, Int n)
+    If n < 32768
+        coin.BlockActivation(False)
+    ElseIf Gone(coin)
+        coin.Delete()
+        Game.GetPlayer().AddItem(Gold, n, True)
+        Debug.Notification(Game.GetGameSettingString("sNotEnoughRoomWarning"))
+    EndIf
 EndFunction
 
 Function Wake(Float seconds)
@@ -418,9 +433,9 @@ Function Settle(ObjectReference coin, Int n)
         k += 1
     EndWhile
     k = Unused()
-    If k < 0
-        coin.BlockActivation(False)
-        Return ; Sixteen places are taken: it stays a coin of the stock game
+    If k < 0 ; Sixteen places are taken
+        Stays(coin, n)
+        Return
     EndIf
     Float r = Reach(n)
     Float x = coin.GetPositionX()
@@ -864,12 +879,12 @@ Bool Function Follow(Int k, ObjectReference middle)
             Float less = Math.abs(Reach(Lies[k]) - laid[k]) / laid[k]
             If less < 0.04
                 Return True
-            ElseIf less > 0.12 && player.HasLOS(Thing(k, True)) ; More than the player can have taken since the last time
+            ElseIf less > 0.12 && Seen(k, player, True) ; More than the player can have taken since the last time
                 Return False
             EndIf
             Heap(k, middle)
             Return True
-        ElseIf player.HasLOS(Thing(k, True))
+        ElseIf Seen(k, player, True)
             Return False
         EndIf
         Clear(k)
@@ -879,11 +894,13 @@ Bool Function Follow(Int k, ObjectReference middle)
         Return True
     EndIf
     Int more = Held(k) - Lies[k]
+    Bool first = True
     While more > 0
-        Int i = at.RFind(k)
-        If player.HasLOS(things[i])
+        If Seen(k, player, first)
             Return False
         EndIf
+        first = False
+        Int i = at.RFind(k)
         If holds[i] > more
             holds[i] = holds[i] - more
             more = 0
@@ -893,6 +910,19 @@ Bool Function Follow(Int k, ObjectReference middle)
         EndIf
     EndWhile
     Return True
+EndFunction
+
+; Whether the player sees the uppermost thing of a place. Skyrim sends three rays from the picture to the middle of the
+; thing, one above the other, and whoever walks past there stops all three [SkyrimSE.exe 1.7.104: 14074BBE0]. In a session
+; that took a sack away before the player's eyes. So what is hidden has to be so a second later as well.
+Bool Function Seen(Int k, Actor player, Bool twice)
+    Bool sees = player.HasLOS(Thing(k, True))
+    If !sees && twice
+        Utility.Wait(1.0)
+        beat += 1
+        sees = player.HasLOS(Thing(k, True))
+    EndIf
+    Return sees
 EndFunction
 
 ; --- The player lifts a purse, a sack or a load of the heap: as much of it as they can carry

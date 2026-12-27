@@ -65,11 +65,11 @@ def files(scripts):
     stock = headers(installed_game() / "Data" / MASTER, foreign(shop.plugin.records.values()))
     kinds = {number: kind for number, (kind, _) in stock.items()}
     return {**whole, **shop.finish(scripts, kinds=kinds, master=contents),
-            "Interface/bartermenu.swf": robot.window(names=(WARE,))}
+            "Interface/bartermenu.swf": market.window((WARE,))}
 
 
 def prepare(made):
-    market.open_shops(made, installed_game() / "Data" / MASTER, (WARE,))
+    market.open_shops(made, installed_game() / "Data" / MASTER, (WARE,), careful=True)
 
 
 class Pending:
@@ -232,11 +232,12 @@ def met(log):
     if all(windows.values()):
         quiet = windows["quiet"]
         yield ("The barter window opened, sold an ingot and shut each time",
-               all(there == 1 and bought > 0 and shut < 20 for there, _, bought, shut, _ in windows.values()), "")
+               all(there == 1 and bought > 0 and shut < 20 for there, _, bought, shut, _ in windows.values()),
+               ", ".join(f"{name} {row[2]:.1f} s of {row[3]:.1f}" for name, row in windows.items()))
         for name in WINDOWS[1:]:
             here = windows[name]
             yield (f"{name}: window and ingot come as fast, and the picture is as smooth",
-                   here[1] <= quiet[1] + 0.25 and here[2] <= quiet[2] + 0.5 and here[4] <= 1.15 * quiet[4],
+                   here[1] <= quiet[1] + 0.25 and 0 < here[2] <= quiet[2] + 0.5 and here[4] <= 1.15 * quiet[4],
                    "{:.2f} s, {:.2f} s, {:.3f} s. Quiet: {:.2f} s, {:.2f} s, {:.3f} s".format(
                        *(row[i] for row in (here, quiet) for i in (1, 2, 4))))
     else:

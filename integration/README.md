@@ -218,6 +218,7 @@ python -B -m integration.live before
 python -B -m integration.live moved
 python -B -m integration.live siege
 python -B -m integration.live land
+python -B -m integration.live eve
 python -B -m integration.live renew
 python -B -m integration.live wares
 python -B -m integration.live guests
@@ -241,7 +242,7 @@ Each is one start of the game, and nobody has to touch the keyboard. Many save o
 - **Siege** lets the battle for the city come after the move, before the move, and in an older game after the move and after Severio's death. The bank has to stand and work each time, and nobody may find his body in it.
 - **Heist** plays a thief before the law, and **errand** the letter, the wages and a hungry miner.
 - **Land** lets the land join a save of the first release and lives there for ten days, with an open barter window, a talk, four days at once and a save, a death and a load in the middle of a day. After each step the rows of the land have to be those of the rules, and nobody may wait longer than without it.
-- **Renew** goes on with a kept save of town-4, which has a land with the rules of the release before. Its new rows have to be filled once, for the people who live there, and ten evenings later every master has paid.
+- **Eve** plays the package of `town-4b` for a week and saves in the full Mare on the evening before Whiterun's payday. **Renew** goes on with that save and refuses to start without it. The rows of the land have to be brought up to date once, every coin has to be there still, the masters have to pay on the first evening although nobody had counted anything out, nobody may run away, and nine evenings later every master has paid.
 - **Wares** buys bread, ale and ingots at every counter of both towns, first at the prices that the land asks by itself, then in a bad year, and sells an ale and an ingot. Everybody has a bottle in their own pocket, which the window must not offer. What was paid has to be in the books after the next evening, once, and the merchants' own gold stays what it is. Somebody has to look at the pictures: each good has one row.
 - **Payday** follows the bag of Chillfurrow from the farm to the bank and home, sees the hands of both farms come, stand in line and be paid, takes the bag at Pelagia in the middle, dies and loads, looks who is at the Mare that evening, and a week later kills whoever pays. Every coin has to be in a pocket or in the books.
 - **Lodging** says what the land has reckoned and goes to both inns: a room for the price of the day, none left, somebody asleep in the bed for rent who sells it, people on bedrolls in the hall until morning, a room that outlasts a full house and ends a day later. Its talks begin by themselves. Somebody has to look at the pictures: the figure in the player's list, and whether anybody lies in a wall or in the way.

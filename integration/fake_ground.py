@@ -9,8 +9,10 @@ their limit changes too. What a game knows of the land stands in these attribute
     game.areas    {cell: number of the Location that it belongs to}
     game.roads    {cell: [(x, y)]} pieces of road
     game.houses   numbers of Locations that bear the keyword of a player's house
+    game.passing  seconds for which somebody who walks past is in the way, from the next look at something on
 """
 
+from fractions import Fraction
 import math
 import struct
 
@@ -21,6 +23,7 @@ from integration.vm import native
 
 DAYS = 10  # After so many the game empties a cell that nobody has visited
 SIGHT = 45  # Degrees to each side
+SETTINGS = {"sNotEnoughRoomWarning": "You do not have enough room to drop this object."}  # Words of the stock game
 LOST = set()  # Faults that a test plants: see the uses
 
 
@@ -184,18 +187,25 @@ class Things:
     def HasLOS(self, game, other: "ObjectReference") -> "Bool":
         if self.cell is not other.cell or "blind" in LOST:
             return False
+        if getattr(game, "passing", 0):  # Skyrim sends three rays to the middle of the thing, and a person stops them
+            game.passed = getattr(game, "passed", game.clocks["play"] + Fraction(game.passing))
+            if game.clocks["play"] < game.passed:
+                return False
         way = math.degrees(math.atan2(other.position[0] - self.position[0], other.position[1] - self.position[1]))
         return abs((way - self.heading + 180) % 360 - 180) < SIGHT
 
     @native
     def Activate(self, game, who: "ObjectReference", default_only: "Bool" = False) -> "Bool":
-        """Whoever activates a loose thing picks it up, with all that the stack holds."""
+        """Whoever activates a loose thing picks it up, with all that the stack holds. Skyrim keeps that in 16 bits with a
+        sign (SkyrimSE.exe 1.7.104: 140160774, 140751675), so more than 32,767 come back as less or as nothing."""
         if not isinstance(self.base, ff.Item):
             return activated(self, game, who, default_only)
         if self.blocked and not default_only or self.disabled or self.gone or self.carried:
             return False
         self.carried = True
-        game.move(self.base, self.stack, None, who)
+        count = (self.stack + 0x8000) % 0x10000 - 0x8000 or 1
+        if count > 0:
+            game.move(self.base, count, None, who)
         return True
 
 
@@ -258,6 +268,11 @@ def IsMovementControlsEnabled(game) -> "Bool":  # noqa: N802
 @native
 def SetPlayerAIDriven(game, driven: "Bool" = True):  # noqa: N802
     """Nobody walks by that here."""
+
+
+@native
+def GetGameSettingString(game, name: "String") -> "String":  # noqa: N802
+    return SETTINGS[name]
 
 
 @native
@@ -344,7 +359,8 @@ ff.ObjectReference.arrive, fake_game.FakeGame.move, fake_game.FakeGame.around = 
 ff.Cell.IsAttached = IsAttached
 if not hasattr(ff.ReferenceAlias, "Clear"):  # fake_payday.py knows more about it
     ff.ReferenceAlias.Clear = Clear
-for one in (FindClosestReferenceOfAnyTypeInListFromRef, IsMovementControlsEnabled, SetPlayerAIDriven):
+for one in (FindClosestReferenceOfAnyTypeInListFromRef, GetGameSettingString, IsMovementControlsEnabled,
+            SetPlayerAIDriven):
     setattr(fake_game.Game, one.__name__, staticmethod(one))
 for one in (pow, asin, atan):
     setattr(fake_game.Math, one.__name__, staticmethod(one))

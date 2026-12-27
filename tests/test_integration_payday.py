@@ -19,7 +19,7 @@ from integration import assembly, navmesh, payday, pex, rehearse, releases, sess
 from integration.branch_plugin import SCRIPTS
 from integration.fake_talk import speak_to
 from records import iter_records
-from tests import whole_mod
+from tests import silence, whole_mod
 from tests.test_integration_compile import creation_kit
 
 
@@ -409,6 +409,26 @@ class TheftTests(Played):
         one.evening()
         self.assertEqual((one.gold(one.payer), one.books["mGave"][one.farm]), (0, 2))
 
+    def test_a_bag_that_is_emptied_while_the_evening_is_reckoned_is_not_there_twice(self):
+        """The books have given that coin to the hands a moment before. A robber's sack holds 250, and the bag more."""
+        for till in (1000, 0):  # What the farm has besides the bag
+            with self.subTest(till):
+                one = Farm()
+                laid = one.books["mLaid"][CHILL] = one.books["mLaid"][CHILL] + 200  # A good week
+                one.books["mCoin"][CHILL] = laid + till
+                self.assertGreater(laid, 250)
+                one.at(18.8).go()
+                while one.books["sPhase"] == 4 or one.books["mLaid"][CHILL]:
+                    self.assertLess(one.hour, 19.4)
+                    one.game.play(Fraction(1, 7200))
+                self.assertEqual(one.game.rob(one.payer), laid)
+                for _ in range(14):
+                    one.evening()
+                    if one.bag["Robbed"] == laid:
+                        break
+                self.assertEqual((one.bag["Robbed"], one.bag["Behind"], one.gold(one.game.player)), (laid, 0, laid))
+                self.assertEqual(one.books["mCoin"][PLAYER], 0)
+
     def test_a_theft_from_a_hand_is_none_from_the_bag(self):
         one = Farm().at(17).go()
         one.at(18.5)
@@ -562,6 +582,56 @@ class TroubleTests(Played):
         self.fights(one)
         one.evening()
         self.assertEqual((one.line["Sour"], {one.works_with(who) for who in one.crew()}), (0, {None}))
+
+    def test_coin_that_never_arrived_in_the_pocket_is_put_there_again(self):
+        """In Skyrim all 342 coins for Wilmuth were lost in the bank. Nobody knows why, so the script looks into the pocket."""
+        one = Farm().at(7).go()
+        one.payer.loses = 1
+        laid = one.books["mLaid"][CHILL]
+        bank = one.game.find("stock 036ED5")
+        self.assertTrue(one.game.play_until(lambda: one.payer.cell is bank, 2.2))
+        one.game.player.arrive(one.game, bank, one.payer.position)
+        self.assertTrue(one.game.play_until(lambda: one.bag["Stage"] == 3, 1.2))
+        one.game.play(Fraction(1, 60))  # Three seconds
+        self.assertEqual((one.gold(one.payer), one.purse["Again"]), (laid, laid))
+        one.at(17).go()
+        one.at(18.6)
+        self.assertEqual(one.told(), [2] * len(one.crew()))
+        self.assertEqual(one.gold(one.payer), laid - sum(map(one.gold, one.crew())))
+        self.undisturbed(one)
+
+    def test_a_pocket_that_keeps_nothing_leaves_the_pay_to_the_books(self):
+        one = Farm().at(17).go()
+        while one.hour < 18.4:
+            one.payer.items.pop(one.game.gold, None)
+            one.game.play(Fraction(1, 7200))
+        self.assertEqual((one.line["Paying"], one.line["Ended"], one.line["Sour"], one.line["Next"]), (False, 2, 0, 0))
+        self.assertEqual({who.values["variable06"] for who in one.crew()}, {0.0})  # Nobody grumbles, for they get it all
+        self.undisturbed(one)
+
+    def test_whoever_pays_is_asked_until_they_come(self):
+        """In Skyrim Severio went on working in the field for three minutes, because the line had begun at once."""
+        one = Farm(PELAGIA).at(18.05)
+        one.payer.slow = 3
+        one.payer.arrive(one.game, one.wilds, (20260, -15910, -4505))  # At work
+        one.go()
+        one.at(18.6)
+        self.assertEqual(one.told(), [2] * len(one.hands()))
+        self.undisturbed(one)
+
+    def test_nobody_waits_for_ever_for_whoever_pays(self):
+        for hour in (17, 18.05):
+            with self.subTest(hour):
+                one = Farm().at(hour)
+                one.payer.arrive(one.game, one.wilds, (30370, -11483, -4205))
+                one.payer.still = True
+                one.go()
+                one.at(18.5)
+                self.assertEqual((one.line["Paying"], one.line["Ended"], one.line["Next"], one.bag["Stage"]), (False, 1, 0, 6))
+                self.assertGreater(len(one.crew()), 0)
+                self.assertEqual({who.values["variable06"] for who in one.crew()}, {0.0})
+                self.assertEqual({one.works_with(who) for who in one.crew()}, {None})
+                self.undisturbed(one)
 
     def test_who_does_not_come_has_another_turn_and_then_the_books_pay(self):
         one = Farm().at(17).go()
@@ -840,6 +910,17 @@ BROKEN = {
     "an empty bag stays empty": (
         "SIPayer", "source == Game.GetPlayer() && Pays", "source == Game.GetPlayer() && Lies > 0", TheftTests,
         "test_whoever_gives_a_stolen_bag_back_has_the_hands_paid"),
+    "nobody looks whether the coin is in the pocket": (
+        "SIPayer", "        If have >= Lies\n", "        If True\n", TroubleTests,
+        "test_coin_that_never_arrived_in_the_pocket_is_put_there_again"),
+    "whoever pays is asked only once": (
+        "SIPayline", "Nobody has to take over\n                Remind()\n", "Nobody has to take over\n", TroubleTests,
+        "test_whoever_pays_is_asked_until_they_come"),
+    "everybody waits for whoever pays": (
+        "SIPayline", "                alone += 1\n", "", TroubleTests, "test_nobody_waits_for_ever_for_whoever_pays"),
+    "a robber's sack holds the whole bag": (
+        "SIPayBag", "Int more = Books.Take(Farm, n)", "Int more = Books.Loot(Farm, n)\n        Behind = n - more", TheftTests,
+        "test_a_bag_that_is_emptied_while_the_evening_is_reckoned_is_not_there_twice"),
     "the line begins although nobody is there": (
         "SIPayBag", "    If Battle() || !Line.Watched(Line.Sight)\n", "    If False\n", DayTests,
         "test_the_land_is_the_same_whether_somebody_saw_it_or_not")}
@@ -872,10 +953,13 @@ class BrokenTests(Played):
             self.assertEqual((found.testsRun, found.failures, found.errors), (1, [], []))
 
     def test_every_mistake_is_noticed(self):
-        self.noticed(list(BROKEN.items())[::2])
+        self.noticed(list(BROKEN.items())[::3])
 
     def test_every_other_mistake_is_noticed(self):
-        self.noticed(list(BROKEN.items())[1::2])
+        self.noticed(list(BROKEN.items())[1::3])
+
+    def test_the_last_third_of_the_mistakes_is_noticed(self):
+        self.noticed(list(BROKEN.items())[2::3])
 
     def noticed(self, mistakes):
         for title, (script, old, new, tests, name) in mistakes:
@@ -889,19 +973,40 @@ class BrokenTests(Played):
 class SessionTests(Played):
     """The live test, with the simulated game in place of Skyrim."""
 
-    def failed(self, **changed):
+    def lines(self, **changed):
         test, (files, scripts) = session_payday.TEST, built()
         scripts = {**scripts, **rehearse.compiled(test.scripts), **changed}
         with patch.object(assembly, "build", lambda *_, **__: dict(files)):
             made = test.files(scripts, pictures=False)
-        lines = rehearse.finish(rehearse.prepared(test, made, scripts).game)[test.log.lower()]
+        logs, longest = silence.finish(rehearse.prepared(test, made, scripts).game)
+        lines = logs[test.log.lower()]
+        self.assertLess(longest[0], silence.MOST, longest[1])
         self.assertIn(test.sentinel, lines[-1].lower())
         self.assertEqual(sum("|picture|" in line for line in lines), session_payday.PICTURES)
-        found = session_payday.claims("\n".join(lines))
+        return lines
+
+    def failed(self, **changed):
+        found = session_payday.claims("\n".join(self.lines(**changed)))
         return [f"{claim} [{detail}]" for claim, held, detail in found if held is False]
 
     def test_every_claim_holds(self):
         self.assertEqual(self.failed(), [])
+
+    def test_it_would_have_failed_with_the_scripts_that_skyrim_played(self):
+        """Without the look into the pocket nobody gets a coin at Chillfurrow. Asked only once, Severio stays in the field.
+        The session goes on to its end all the same, and the judge says what is missing."""
+        for title, claim in (
+                ("nobody looks whether the coin is in the pocket", "Chillfurrow: everybody has exactly what the books say"),
+                ("whoever pays is asked only once", "Pelagia: whoever pays stands at the desk")):
+            with self.subTest(title):
+                script, old, new, *_ = BROKEN[title]
+                found = self.failed(**{script: broken(script, old, new)})
+                self.assertTrue(any(line.startswith(claim) for line in found), found)
+
+    def test_the_judge_reads_a_log_that_breaks_off_anywhere(self):
+        lines = self.lines()
+        for many in range(len(lines)):
+            list(session_payday.claims("\n".join(lines[:many])))
 
     def test_it_notices_that_nobody_wrote_down_the_pay(self):
         script, old, new, *_ = BROKEN["the books never hear who was paid"]

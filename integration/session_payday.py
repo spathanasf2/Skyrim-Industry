@@ -12,6 +12,9 @@ Bannered Mare. A week later it kills whoever pays at Chillfurrow with the bag in
 body, and nobody comes to the desk.
 
 The sums are those of the books on that day, so the judge compares what lies in pockets with what the script was told.
+
+The simulated game plays two faults that Skyrim showed on 27 December 2026. The first coin that a script puts into
+Wilmuth's pocket in the bank is lost. And Severio, asked only once to come to the desk, goes on working in the field.
 """
 
 from math import dist
@@ -30,6 +33,16 @@ COURIER, INN, GATE, HOLD = 0x039FB7, 0x016072, 0x0E732C, 0x0267EA  # The inn: so
 PICTURES = 9
 FARMS = "Chillfurrow", "Pelagia"
 PER_HEAD, TIME = 9, 90  # Seconds: for one hand-over, and until everybody stands in the line
+WHY = "nobody broke it off", "nobody came to pay", "the coin was gone"  # SIPayline.Ended
+OWN = {"09CCDA": 8, "02C927": 3}  # Coins of their own in the simulated game. Wilmuth had eight in Skyrim
+
+
+def as_seen(world):
+    """What the simulated game does wrong on purpose, because Skyrim did."""
+    wilmuth, severio = (world.forms["skyrim.esm", int(number, 16)] for number in OWN)
+    for who, coins in zip((wilmuth, severio), OWN.values()):
+        world.game.move(world.game.gold, coins, None, who)
+    wilmuth.loses, severio.slow = 1, 3
 
 
 def files(scripts, pictures=True):
@@ -40,7 +53,7 @@ def files(scripts, pictures=True):
     shop.quest(f"{PLUGIN}Quest", Script(PLUGIN, dict(
         Books=form("SIFabricBooks"), Farms=[form(f"SIPayday{name}") for name in FARMS],
         Lines=[form(f"SIPayline{name}") for name in FARMS], Gold=form(0xF),
-        Hold=form(HOLD), Fetches=form("SIPackFetch"), Gate=form(GATE), Inn=form(INN), Quiet=quiet,
+        Hold=form(HOLD), Fetches=form("SIPackFetch"), Pays=[form(f"SIPackPays{name}") for name in FARMS], Gate=form(GATE), Inn=form(INN), Quiet=quiet,
         Courier=form(COURIER), GameHour=form(CLOCK["GameHour"]), TimeScale=form(CLOCK["TimeScale"]))))
     known = headers(installed_game() / "Data" / branch_plugin.MASTER, foreign(shop.plugin.records.values()))
     return {**whole, **shop.finish(scripts, kinds={n: kind for n, (kind, _) in known.items()}, master=contents)}
@@ -57,19 +70,29 @@ def claims(log):
     def one(word, first=None):
         return next(iter(rows(word, first)), None)
 
+    def say(row, *wanted):
+        """Some figures of a row in words, or that it is missing."""
+        return " ".join(f"{row[i]:.{digits}f}{unit}" for i, digits, unit in wanted) if row else "no such line"
+
     eve = one("eve") or [0, 0, 0]
     yield "The evening came on which both farms count out their coin", min(eve[1:]) > 0, str(eve)
 
     # The bag
     out, way, bank, fetched, leaves, home = map(one, ("out", "way", "bank", "fetched", "leaves", "home"))
     yield "At half past seven whoever pays at Chillfurrow sets out for the bank", bool(out) and out[0] == 1, str(out)
-    yield "    and is on the way 20 seconds later", bool(way) and way[0] > 700, f"{way and way[0]:.0f} units"
-    yield "From the gate they get to the counter in the bank", bool(bank) and bank[0] == 1, (
-        f"{bank[1]:.0f} s, at {bank[2]:.2f}" if bank else "")
-    yield "    without a coin on them until nine", bool(bank) and bank[3] == 0, str(bank)
+    yield "    and is on the way 20 seconds later", bool(way) and way[0] > 700, say(way, (0, 0, " units"))
+    yield "From the gate they get to the counter in the bank", bool(bank) and bank[0] == 1, say(
+        bank, (1, 0, " s, at"), (2, 2, ""))
+    yield ("    with nothing but their own coin until nine", bool(bank and out) and bank[3] == out[3],
+           say(bank, (3, 0, " coins")))
+    # Their own coin lies in the same pocket. If the bag had to be put there again, it may be among those of the bag
     yield ("At nine they have exactly what the books have counted out", bool(fetched) and fetched[0] == 3 and
            fetched[2] >= 9 and fetched[3] >= fetched[4] == eve[1], str(fetched))
-    yield "    at the counter", bool(fetched) and fetched[1] < 400, f"{fetched and fetched[1]:.0f} units away"
+    yield "    at the counter", bool(fetched) and fetched[1] < 400, say(fetched, (1, 0, " units away"))
+    yield ("NOTE: coins that were missing in the pocket and had to be put there again, in the bank and until they were home",
+           None, f"{say(fetched, (5, 0, ''))}, {say(home, (4, 0, ''))}")
+    yield ("NOTE: place, seconds, coin in the pocket, coin in the note, coin in the till, put there again, how often loaded",
+           None, "; ".join(",".join(f"{value:g}" for value in row) for row in rows("pocket")))
     yield "Then they leave the bank", bool(leaves) and (leaves[0] > 300 or leaves[1] == 0), str(leaves)
     yield ("They come home with all of it and are at their own work before eleven", bool(home) and home[0] == 1 and
            home[2] < 11 and home[3] >= eve[1], str(home))
@@ -79,14 +102,18 @@ def claims(log):
     for farm, name in enumerate(FARMS):
         called, come, stands = one("called", farm), one("come", farm), rows("stands", farm)
         served, got = one("served", farm), rows("got", farm)
-        many = int(called[0]) if called else 0
+        many, where = int(called[0]) if called else 0, rows("payer", farm)
         yield f"{name}: the hands are called, and there are at least four", many >= 4, str(called)
         if not come or not stands:
             yield f"{name}: the payday was played", False, ""
             continue
         yield (f"{name}: all of them stand in their places within {TIME} s", come[0] == many and come[1] <= TIME or (
             None if farm else False), f"{come[0]:.0f} of {many} after {come[1]:.0f} s, at {come[3]:.2f}")
-        yield f"{name}: whoever pays stands at the desk", come[2] == 1, ""
+        # The distance to the desk, whether they are about to go there, loaded, in a house, in a fight, dead, and where
+        yield (f"{name}: whoever pays stands at the desk", come[2] == 1,
+               "" if come[2] == 1 else "; ".join(",".join(f"{value:.0f}" for value in row) for row in where))
+        why = int(served[4]) if served else -1
+        yield (f"{name}: nothing breaks the line off", why == 0, WHY[why] if why >= 0 else "no such line")
         close = min((dist(a[1:3], b[1:3]) for i, a in enumerate(stands) for b in stands[:i]), default=0)
         yield f"{name}: nobody stands inside another", close > 30 or None if farm else close > 30, f"{close:.0f} apart"
         spots = plan("payday.json")["farms"][farm]["places"]
@@ -98,7 +125,7 @@ def claims(log):
         yield (f"{name}: one after the other, in no more than {PER_HEAD} s each", median(gaps) <= PER_HEAD if gaps else
                None if farm else False, ", ".join(f"{gap:.1f}" for gap in gaps))
         yield (f"{name}: the game accepts the gestures for giving and taking",
-               bool(served) and served[2] == served[3] > 0, f"{served and served[2]:.0f} of {served and served[3]:.0f}")
+               bool(served) and served[2] == served[3] > 0, say(served, (2, 0, " of"), (3, 0, "")))
         due = sorted(row[5] for row in stands)
         if farm == 0:
             yield (f"{name}: everybody has exactly what the books say, and it lies in the pocket",
@@ -128,7 +155,7 @@ def claims(log):
         yield ("Nothing of the bag is left in a pocket", all(row[3] <= 30 and row[4] == -1 for row in books.values()),
                str(books))
     else:
-        yield "The evening after it was reckoned", False, str(books)
+        yield "The books were seen after the evening, and somebody took the bag before", False, f"{books}, {grab}"
     yield "The books have no coin of the player's", one("visitor") == [0], str(one("visitor"))
     later = rows("later")
     poor = [row for row in later if row[2] == 3 and row[4] == 0]
@@ -157,4 +184,5 @@ def judge(log):
 TEST = live.Test(
     files, tuple(dict.fromkeys((PLUGIN, "SIAlone", *payday.SCRIPTS, *guests.SCRIPTS, *land.SCRIPTS,
                                 *branch_plugin.SCRIPTS))),
-    (branch_plugin.NAME, f"{PLUGIN}.esp"), LOG, "payday,done", judge, 1500, simulated=dict(clamp=True))
+    (branch_plugin.NAME, f"{PLUGIN}.esp"), LOG, "payday,done", judge, 1500, simulated=dict(clamp=True),
+    prepare=as_seen)

@@ -237,14 +237,21 @@ Function Noon()
     Utility.Wait(0.5)
 EndFunction
 
-; Until the clock of the land has turned every day that is missing, and the heap has heard of it
+; Until the clock of the land has turned every day that is missing, and the heap has heard of it. Skyrim takes some nine
+; seconds for each, so twelve days are two minutes. The log hears of each, because session.py ends a game that says nothing
+; for so long. If the land stands still for a minute and a half, this goes on without it, and the next line shows that.
 Function Evening(String name)
     Float began = Utility.GetCurrentRealTime()
     Utility.Wait(2.0)
-    Int i = 0
-    While i < 300 && (Books.sDays < Clock.Today() || Books.sPhase != 4)
+    Int day = Books.sDays
+    Float moved = Utility.GetCurrentRealTime()
+    While (Books.sDays < Clock.Today() || Books.sPhase != 4) && Utility.GetCurrentRealTime() - moved < 90.0
         Utility.Wait(0.5)
-        i += 1
+        If Books.sDays != day
+            day = Books.sDays
+            moved = Utility.GetCurrentRealTime()
+            Say("turned," + name + "," + day)
+        EndIf
     EndWhile
     Say("days," + name + "," + Books.sDays + "," + Clock.Today() + "," + (Utility.GetCurrentRealTime() - began))
     Utility.Wait(5.0)

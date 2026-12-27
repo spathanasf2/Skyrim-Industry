@@ -5,8 +5,13 @@ and ale cost a multiple of the usual, and the customer goes to every counter tha
 test copy of the barter window (robot.py) buys and sells.
 
 The books. What was paid at the first two counters has to be in the till of the land after the next evening, without
-anybody's help. At the end the test itself asks for it, twice, and counts all coin of the land before and after. The
-merchants' own gold stays what it is.
+anybody's help. At the end the test itself asks for it, twice, and counts all coin of the land before and after.
+
+The merchants' own gold stays what it is. That is the chest. What somebody carries beside it is another matter: the game
+rolls it anew whenever they are shown again, 5 to 23 coins, and Hulda has what the mine's crew leaves at the inn (Pay() in
+SIBranch.psc). On 27 December 2026 this test counted both together, and only after the merchant had been shown again. So
+fifteen of fifteen failed, also where nothing had been bought. Now it looks before that. When the player sells, the window
+takes the coin out of that purse first, and the chest gets it back.
 
 Pockets. The game puts a drink and something to eat into everybody's pocket by itself, and a window would offer them at
 the old price. Here whoever has no ale or no mead gets one from the player, and the window must offer neither. To end a
@@ -24,6 +29,7 @@ from records import headers
 
 
 NAMES = "Bread", "Ale", "Iron Ingot"
+PURSE = range(5, 24)  # Coins that the game puts into the pocket of a citizen (CoinPurseGoldSmall in Skyrim.esm)
 BUY, SELL, LOOK = 1, 2, 3  # What robot.py does with the first name. With the second it is three more, and so on
 VISITED = {  # Who and whose chest, and the stall of those who have no shop
     **{keeper.name: (keeper.person, keeper.chest, None) for keeper in wares.KEEPERS},
@@ -71,17 +77,18 @@ def files(scripts, pictures=True):
         Talkers=[stock(one) for one in TALKERS], **{name: stock(CLOCK[name]) for name in ("GameHour", "TimeScale")})))
     known = headers(installed_game() / "Data" / mod.MASTER, esp.foreign(plugin.records.values()))
     made = shop.finish(scripts, kinds={number: kind for number, (kind, _) in known.items()}, master=contents)
-    return {**whole, **made, "Interface/bartermenu.swf": robot.window(names=NAMES)}
+    return {**whole, **made, "Interface/bartermenu.swf": market.window(NAMES)}
 
 
 def prepare(made):
     """In the simulated game nobody knows where the two traders of the markets spend their day. At eleven they trade.
-    And every pocket has a drink from the game, not only every second one."""
-    market.open_shops(made, installed_game() / "Data" / mod.MASTER, NAMES)
+    And every pocket has a drink from the game, not only every second one, and a few coins."""
+    market.open_shops(made, installed_game() / "Data" / mod.MASTER, NAMES, careful=True)
     drinks, loaves = ([made.game.forms[form] for form in row]
                       for row in ((wares.ALE, wares.MEAD), (wares.BREAD, wares.OTHER_BREAD)))
     for person, *_ in VISITED.values():
-        made.game.stock_pocket(made.game.forms[person], drinks, [*loaves, None])
+        made.game.stock_pocket(made.game.forms[person], drinks, [*loaves, None],
+                               [(made.game.gold, coins) for coins in PURSE])
     for person, _, stall in VISITED.values():
         if stall:
             there = made.game.forms[stall]
@@ -141,7 +148,12 @@ class Counters:
         worth = wares.nearest(good, self.percent(turn, keeper.town, good.follows))
         _, room, till = self.place(turn, keeper, good)
         each = wares.stuff()[wares.NUMBERS.index(good.follows)][1]
-        return wares.taken(1, price_ext.shown(good.worth, pays, False), worth, till, room // each)
+        return wares.taken(1, self.offered(title, pays), worth, till, room // each)
+
+    @staticmethod
+    def offered(title, pays):
+        """What the window pays for it, whatever the counter says to that."""
+        return price_ext.shown(next(good for good in wares.GOODS if good.title == title).worth, pays, False)
 
     def bought(self, turn, name, good):
         """What the good that the customer buys there is worth, or None if it is not for sale."""
@@ -178,11 +190,11 @@ def claims(content):
            f"{said.get('tables')}")
     pockets = {int(row[0]): (row[1], *(list(map(int, row[i:i + 3])) for i in (2, 7, 10)), list(map(int, row[5:7])))
                for row in said.get("pocket", ())}
-    slipped = {}  # What the player has given them so far, ale and mead
+    slipped, purses = {}, []  # What the player has given them so far, ale and mead. And their own coin
     for turn, ((name, good, what), row) in enumerate(zip(PLAN, said.get("visit", ()))):
         talking, opened, closed, ours, older, mark, pocket, desk = map(int, row[3:11])
         speech, coin, *got = float(row[11]), *map(int, row[12:18])
-        chest, bag, own = map(int, row[18:21])
+        chest, bag, own, *purse = map(int, row[18:24])  # The purse before the deal, after it and once shown again
         got = [got[0] + got[1], got[2], got[4], got[3]]  # Both kinds of bread, ale, ingot, mead
         asks, pays = price_ext.factors(speech)
         title, keeper = f"{turn + 1} {name}", next((row for row in wares.KEEPERS if row.name == name), None)
@@ -201,9 +213,16 @@ def claims(content):
                    all(low <= now <= high for low, now, high in zip((0, *theirs), after, before)), detail)
             yield (f"{title}: and no more of the game's own than one drink and one loaf",
                    after[0] <= 1 and sum(after[1:]) - sum(theirs) <= 1, detail)
-            yield f"{title}: the merchant's own gold stays what it is", own == 0, f"{own} more"
+            if purse:
+                purses.append(f"{turn + 1} {name} {purse}")
+            # What is in the chest more has come out of the purse
+            more = min(purse[0], counters.offered(good, pays)) if purse and what == SELL else 0
+            yield (f"{title}: the merchant's own gold stays what it is", bool(purse) and own == more,
+                   f"{own} more in the chest, {more} of it from the purse" if purse else "not said")
         if what == BUY:
             worth = counters.bought(turn, name, good)
+            if not keeper and worth is None and good in NAMES[:2] and pockets[turn][1][NAMES.index(good)]:
+                worth = next(row.worth for row in wares.GOODS if row.title == good)  # What they carry, as in the stock game
             price = price_ext.shown(worth, asks) if worth else 0
             piece = [int(worth is not None and good == one) for one in (*NAMES, "")]
             yield (f"{title}: buys {good} for {price}" if worth else f"{title}: has no {good} for sale",
@@ -231,6 +250,7 @@ def claims(content):
     yield ("Bread, ale, mead in the pockets before each talk, after it and once the game has filled them again", None,
            "; ".join(f"{turn + 1} {who} {before} {after} {again}"
                      for turn, (who, before, after, again, _) in pockets.items()))
+    yield "Coins in the merchant's own purse before the deal, after it and once shown again", None, "; ".join(purses)
     yield "LOOK at each window: Bread, Ale, Nord Mead and Iron Ingot have one row each and no second one", None, ""
 
 

@@ -36,6 +36,7 @@ VIEWS = (
     ((115, 285, 324), (-80, 242)), ((-225, -800, 70), (75, -830)), ((-165, 330, 70), (118, 323)),
     ((480, -60, 322), (512, -256)), ((440, -130, 66), (420, -434)), ((545, -630, 66), (337, -694)))
 PICTURES = 12
+LEADS = 330  # Hulda goes to within 250 units of the bed (WIRentRoomWalkToInnkeeperPackage), and people stop up to 70 before
 NEAR, BESIDE = 90, 130  # So far from the middle of a bed somebody may be who lies in it. SIUsher puts them beside it
 
 
@@ -127,7 +128,7 @@ def met(log):
     row = one("ask", "rent")
     yield "By day the stock answer comes, takes our 22 and gives the bed", row[1:] == [0, 22, 0, 1, 1], row
     row = one("leads")
-    yield "Hulda goes ahead and stops beside the bed", len(row) == 2 and row[1] <= 260, row
+    yield "Hulda goes ahead and stops where the stock game lets her stop", len(row) == 2 and row[1] <= LEADS, row
     row = one("booked")
     yield "The rent is in the books once tonight's beds have been counted", row == [22, 0], row
     # Whose bed, who has it, the lodger, Variable09

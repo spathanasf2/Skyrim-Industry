@@ -58,6 +58,9 @@ Bool Property Back = False Auto Hidden
 Int Property Paid = 0 Auto Hidden
 {Coins that the line has given out and the books have written down, since the mod came. For tests.}
 Int Property Robbed = 0 Auto Hidden
+Int Property Behind = 0 Auto Hidden
+{Stolen coins that the books still have at this farm. If somebody empties the bag while the evening is being reckoned, the
+books have given that coin to the hands already. The till makes it good as soon as it can.}
 
 ; The hour of payday. The evening of day 5 lies in the night to the fifth midnight.
 Float Function Hour()
@@ -165,6 +168,7 @@ Function Look()
             Line.Send(0)
         EndIf
         Line.Purse().Put() ; In case the game has not told anybody that they are loaded
+        Line.Purse().Mend() ; And in case their pocket does not hold what the note says
         If Back
             Payer.EvaluatePackage()
             Wake(0.25)
@@ -293,7 +297,7 @@ Function Call()
         from = Fields[1]
     EndIf
     If !Payer.Is3DLoaded() && !SIPlace.Near(Payer, Line.Desk, 4000.0)
-        Payer.MoveTo(from) ; Hours have gone by at once, and they are still in town
+        Payer.MoveTo(from, 0.0, 70.0) ; Hours have gone by at once, and they are still in town. Nobody else stands there
     EndIf
     i = 0
     While i < many && i < Line.Marks.Length
@@ -328,11 +332,22 @@ Int Function Tell()
     ; Before the pay. If the evening does not wait any longer, it must not give out what is gone
     n = purse.Stolen
     purse.Stolen = purse.Stolen - n
+    Int lost = 0
     If n > 0
-        Int lost = Books.Snatch(Farm, n)
-        If lost < n ; Payday is over. What was still in that pocket belongs to the till again
-            lost += Books.Loot(Farm, n - lost)
-        EndIf
+        lost = Books.Snatch(Farm, n)
+        Behind += n - lost
+    EndIf
+    n = coin[Farm] - Books.mLaid[Farm] ; Never what lies there for the next payday
+    If n > Behind
+        n = Behind
+    EndIf
+    If n > 0
+        Behind -= n
+        Int more = Books.Take(Farm, n) ; However much that is, it was one theft, so no robber's sack counts here
+        Behind += n - more
+        lost += more
+    EndIf
+    If lost > 0
         coin[510] = coin[510] - lost
         Robbed += lost
         moved += lost

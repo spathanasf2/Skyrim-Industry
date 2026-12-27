@@ -7,16 +7,19 @@ from fractions import Fraction
 import functools
 import heapq
 import math
+from pathlib import Path
 import random
+import shutil
 import struct
+import tempfile
 import unittest
 from unittest.mock import patch
 
-from integration import assembly, esp, guests, land, live, navmesh, people, rehearse, session_guests, takeover
+from integration import assembly, esp, guests, land, live, navmesh, people, pex, rehearse, session_guests, takeover
 from integration.branch_plugin import NAME, SCRIPTS
 from integration.fake_people import Actor
 from records import iter_records
-from tests import whole_mod
+from tests import silence, whole_mod
 from tests.test_integration_compile import creation_kit
 from tests.test_integration_house import package
 
@@ -1184,6 +1187,32 @@ class PocketTests(unittest.TestCase):
 
 @unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
 class SessionTests(unittest.TestCase):
+    def test_it_never_looks_like_a_frozen_game(self):
+        with silence.measured() as longest:
+            _, log, _ = play()
+        self.assertLess(longest[0][0], silence.MOST, longest[0][1])
+        lines = log.splitlines()
+        for many in range(0, len(lines), 5):  # And the judge says what is missing if it ends anywhere
+            list(session_guests.met("\n".join(lines[:many])))
+
+    def test_a_week_without_a_word_is_noticed(self):
+        """That is how the session ended on 27 December 2026, and the last three claims were never seen."""
+        source = (rehearse.SOURCES / "SIGuestsTest.psc").read_text(encoding="ascii")
+        self.assertEqual(source.count("    Days(7)\n"), 1)
+        real, made = rehearse.compiled, rehearse.compiled(session_guests.TEST.scripts)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            for path in rehearse.SOURCES.glob("*.psc"):
+                shutil.copyfile(path, Path(folder) / path.name)
+            (Path(folder) / "SIGuestsTest.psc").write_text(
+                source.replace("    Days(7)\n", "    Hour(7, 20.5)\n"), encoding="ascii")
+            rehearse.build_scripts(["SIGuestsTest"], Path(folder) / "made", sources=Path(folder))
+            made["SIGuestsTest"] = pex.read((Path(folder) / "made" / "SIGuestsTest.pex").read_bytes())
+        with silence.measured() as longest, patch.object(
+                rehearse, "compiled", lambda names: made if "SIGuestsTest" in names else real(names)):
+            play()
+        self.assertGreater(longest[0][0], silence.MOST)
+        self.assertIn("guests,settled", longest[0][1])
+
     def test_every_claim_holds_whatever_the_scripts_have_to_wait_for(self):
         self.assertIn("guests", live.STORIES)
         for options in ({}, dict(frame=Fraction(16, 1000)), dict(pace=Fraction(1, 60), seed=1)):

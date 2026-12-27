@@ -5,7 +5,8 @@
     talk.offers                      # With the sentence about a room and its figure
 
 The four stock answers of RentRoomTopic and RentRoomScript are played as their files say: conditions, coin, owner, the
-value Variable09, and 24 hours. In place of leading the way the keeper is upstairs at once. The player hears of another
+value Variable09, and 24 hours. In place of leading the way the keeper is at the end of it at once: the stock package
+leads to within 250 units of the bed, and people stop up to 70 before a goal. Hulda stood 304 and 313 units from it. The player hears of another
 place whenever they come into another cell, which is right for inns, because each is a location of its own. Nobody here
 knows whether somebody wakes, what stands in the way, and what the window of a bed looks like.
 """
@@ -18,6 +19,7 @@ from integration.fake_talk import Ask, TopicInfo
 from integration.vm import native
 
 
+STOPS = 313
 WISH = "ccKRTSSE001_zQuest"  # A Dying Wish. It holds both beds for rent while it runs
 Location = next((kind for kind in rehearse.CLASSES if kind.__name__ == "Location"), None) or type(
     "Location", (ff.Form,), {"__doc__": "Where a place belongs. Only its name matters here."})
@@ -142,7 +144,7 @@ class _Lets(dict):
             game.living.append(Rent(game, bed, keeper))
             game.move(self.gold, int(self.cost.value), player, None)
             keeper.values["variable09"] = 1.0
-            keeper.position = tuple(a + b for a, b in zip(bed.position, (150, 0, 0)))
+            keeper.position = tuple(a + b for a, b in zip(bed.position, (STOPS, 0, 0)))
         return None, None
 
 

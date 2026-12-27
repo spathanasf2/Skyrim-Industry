@@ -10,15 +10,17 @@ import copy
 from fractions import Fraction
 import functools
 import hashlib
+import json
 from pathlib import Path
 import re
 import shutil
 import struct
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from integration import esp, land, pex, rehearse, session_land, session_renew, takeover
+from integration import assembly, esp, land, pex, rehearse, session_eve, session_land, session_renew, takeover
 from integration.branch_plugin import NAME, SCRIPTS
 from integration.compile import SOURCES
 from integration.fake_game import FakeGame, GlobalVariable, Quest
@@ -756,26 +758,111 @@ class SessionTests(unittest.TestCase):
         self.assertTrue(any("last Sundas" in claim for claim in failed), failed)
 
 
-@unittest.skipUnless(creation_kit() and session_renew.RELEASE.is_dir(), "needs the Creation Kit and the fourth package")
+@unittest.skipUnless(creation_kit() and package("town-4b"), "needs the Creation Kit and the package of town-4b")
 class RenewSessionTests(unittest.TestCase):
-    def test_the_session_holds(self):
-        failed, *_ = whole_mod.play("renew")
-        self.assertEqual(failed, [])
+    """A save of the release before, made by the session "eve", goes on in the session "renew"."""
+
+    def test_both_sessions_hold(self):
+        for name in ("eve", "renew"):
+            with self.subTest(name):
+                failed, *_ = whole_mod.play(name)
+                self.assertEqual(failed, [])
 
     def test_rows_of_another_land_are_noticed(self):
         """Without the step in Migrate() the masters would pay on the days of other people, and most of them never."""
-        scripts = rehearse.compiled
-        with patch.object(rehearse, "compiled", lambda names: {
-                **scripts(names), **({"SIFabric": still(scripts(("SIFabric",))["SIFabric"])} if "SIFabric" in names else {})}):
-            failed, *_ = whole_mod.play("renew")
+        failed = self.spoiled(lambda code: code.clear())[0]
         self.assertIn("Every master has a payday before them, none behind them", failed)
 
+    def test_a_pay_that_nobody_has_counted_out_is_noticed(self):
+        """As in f6e3083, before the review. On the first evening nobody got a coin, and most of them ran away."""
+        def without(code):
+            self.assertIn("Ready", [args[0] for op, args in code if op == "callmethod"])
+            code[:] = [("nop", []) if op == "callmethod" else (op, args) for op, args in code]
 
-def still(script):
-    """The books with a Renew() that does nothing."""
-    script = copy.deepcopy(script)
-    script.function("Renew").code.clear()
-    return script
+        failed = self.spoiled(without)[0]
+        for claim in ("Their masters have counted out the pay, although the older rules never asked for it",
+                      "They pay it that evening", "Nobody leaves unpaid"):
+            self.assertIn(claim, failed)
+
+    def test_a_land_that_stands_still_holds_nobody_for_long(self):
+        failed, log, _ = self.spoiled(lambda code: code.clear(), "SIFabricClock", "CatchUp")
+        self.assertIn("renew,done", log)
+        self.assertEqual(log.count("renew,day,"), 2)  # As the save has it, and one evening that never comes
+        self.assertIn("Its rows were brought up to date once, and the clock knows it", failed)
+        self.assertNotIn("The session reached its end", failed)
+
+    def spoiled(self, change, name="SIFabric", function="Renew"):
+        """What the session says, its log and its game, with a change in the instructions of a function."""
+        real = rehearse.compiled
+
+        def compiled(names):
+            scripts = real(names)
+            if name in scripts:
+                scripts[name] = copy.deepcopy(scripts[name])
+                change(scripts[name].function(function).code)
+            return scripts
+
+        session_eve.pretended()  # With whole scripts
+        with patch.object(rehearse, "compiled", compiled):
+            return whole_mod.play("renew")
+
+    def test_skyrim_asks_about_a_save_with_another_plugin_and_nobody_answers(self):
+        """As it did with the save that was kept with town-4. A rehearsal has to stop there as well."""
+        saved, now = ("SkyrimIndustry.esp", "SIWeeksTest.esp"), ("skyrimindustry.esp", "sirenew.esp")
+        self.assertTrue(session_eve.asks(saved, now))
+        self.assertTrue(session_eve.asks(saved, (*now, "one more.esp")))
+        self.assertFalse(session_eve.asks((*saved, "SISpare.esp"), now))  # Something is missing. That can be kept quiet
+        self.assertFalse(session_eve.asks(("SkyrimIndustry.esp",), now))
+        self.assertFalse(session_eve.asks(("SkyrimIndustry.esp", "SIRenew.esp"), now))
+        other = SimpleNamespace(files=dict.fromkeys(("skyrim.esm", "skyrimindustry.esp", "siweekstest.esp")))
+        with patch.object(session_eve, "pretended", lambda: (other, "")), self.whole():
+            with self.assertRaisesRegex(ValueError, "asks"):
+                session_renew.simulated()
+
+    def whole(self):
+        return patch.object(assembly, "build", lambda *_, **__: dict(whole_mod.finished()))
+
+    def test_the_save_knows_no_plugin_and_no_number_that_means_something_else(self):
+        self.assertEqual(session_eve.TEST.plugins, session_renew.TEST.plugins)
+        with self.whole():
+            files = [test.files(rehearse.compiled(test.scripts)) for test in (session_eve.TEST, session_renew.TEST)]
+        before, after = ({row.id & 0xFFFFFF for row in esp.load(one[session_eve.PLUGIN]).records if row.id >> 24 == 2}
+                         for one in files)
+        self.assertTrue(before and after)
+        self.assertEqual(before & after, set())
+        self.assertIn("Scripts/SIUsher.pex", files[0])  # The scripts of that release, and not those of today
+        self.assertNotIn("Scripts/SIPockets.pex", files[0])
+
+
+class RenewJudgeTests(unittest.TestCase):
+    KEPT = "eve,kept,8,4,1,0,62056,219,5,9,16,7.875,1"
+
+    def test_whatever_is_missing_is_wrong_and_breaks_nothing(self):
+        for log in ("", "renew,begin,0.33,-1,0,4", "renew,begin", "renew,evening,8", "renew,renewed,none",
+                    "renew,due,9,,", "renew,guests,update,1,1,0,1", "renew,paid,9,1,0,0,2", "renew,day,later"):
+            for before in ("", self.KEPT, "eve,kept,8"):
+                with self.subTest(log=log, before=before):
+                    held = [title for title, held, _ in session_renew.met(log, before) if held]
+                    self.assertEqual(held, [])
+        self.assertFalse(any(held for _, held, _ in session_eve.met("")))
+
+    def test_only_a_session_with_its_save_and_the_right_day_counts(self):
+        rows = ("eve,begin,0.33,1,0", "eve,day,joined,0,4,0,0.1", "eve,day,week,7,4,7,41.5",
+                "eve,day,evening,8,4,8,6.2", self.KEPT, "eve,done")
+        never = functools.lru_cache(lambda: None)  # As if no rehearsal had made a save
+        with tempfile.TemporaryDirectory() as folder, patch.object(session_eve.session, "PRIVATE", Path(folder)), \
+                patch.object(session_eve, "pretended", never):
+            self.assertIn("integration.live eve", session_eve.missing())
+            self.assertEqual(session_eve.log(), "")
+            for name, lines, save in (("1-eve", rows, True), ("2-eve", rows, False), ("3-eve", rows[:3], True),
+                                      ("4-eve", [row.replace("kept,8", "kept,7") for row in rows], True)):
+                (Path(folder) / name / "saves").mkdir(parents=True)
+                (Path(folder) / name / "result.json").write_text(json.dumps({"lines": list(lines)}), encoding="utf-8")
+                if save:
+                    (Path(folder) / name / "saves" / "Save1_x.ess").write_bytes(name.encode())
+            self.assertIsNone(session_eve.missing())
+            self.assertEqual((session_eve.save().read_bytes(), session_eve.log()), (b"1-eve", "\n".join(rows)))
+        self.assertEqual(session_eve.kept("[12/27/2026 - 03:00:00PM] Eve,Kept" + self.KEPT[8:])["coins"], 62056)
 
 
 class RuleTests(unittest.TestCase):

@@ -2,7 +2,9 @@ Scriptname SIPaydayLineTest extends Quest
 {Plays the payday of both farms in the finished mod. Whoever pays at Chillfurrow sets out in the morning, has the coin
 in the bank and comes home with it. In the evening everybody is paid there. At Pelagia the bag is taken from beside the
 desk after half of them, the player dies and loads, and the unpaid stay. A week later somebody dies with the bag in the
-pocket. session_payday.py says what has to come of it. Not part of the mod.}
+pocket. session_payday.py says what has to come of it. Not part of the mod.
+
+Nothing here waits for ever. Whoever does not come is named with place and package, and the test goes on.}
 
 SIFabric Property Books Auto
 SIPayBag[] Property Farms Auto
@@ -11,6 +13,8 @@ SIPayline[] Property Lines Auto
 MiscObject Property Gold Auto
 Faction Property Hold Auto
 Package Property Fetches Auto
+Package[] Property Pays Auto
+{What leads whoever pays to the desk of each farm.}
 ObjectReference Property Gate Auto
 {Before the gate of the town.}
 ObjectReference Property Inn Auto
@@ -72,7 +76,7 @@ Function Morning()
     EndWhile
     Float x = payer.GetPositionX()
     Float y = payer.GetPositionY()
-    Say("out," + (payer.GetCurrentPackage() == Fetches) as Int + "," + Gone() + "," + GameHour.GetValue())
+    Say("out," + (payer.GetCurrentPackage() == Fetches) as Int + "," + Gone() + "," + GameHour.GetValue() + "," + payer.GetItemCount(Gold))
     Utility.Wait(20.0)
     Say("way," + Way(payer, x, y) + "," + payer.GetDistance(day.Counter))
     ; The rest of the way to the bank, from before the gate
@@ -92,8 +96,9 @@ Function Morning()
     While day.Stage != 3 && Gone() < 60.0
         Utility.Wait(0.5)
     EndWhile
-    Utility.Wait(1.0)
-    Say("fetched," + day.Stage + "," + payer.GetDistance(day.Counter) + "," + GameHour.GetValue() + "," + payer.GetItemCount(Gold) + "," + line.Purse().Lies)
+    Float hour = GameHour.GetValue()
+    Pocket(0)
+    Say("fetched," + day.Stage + "," + payer.GetDistance(day.Counter) + "," + hour + "," + payer.GetItemCount(Gold) + "," + line.Purse().Lies + "," + line.Purse().Again)
     Picture("whoever pays at Chillfurrow stands in the bank and has just got the bag")
     x = payer.GetPositionX()
     y = payer.GetPositionY()
@@ -109,8 +114,24 @@ Function Morning()
         Utility.Wait(0.5)
     EndWhile
     Utility.Wait(3.0)
-    Say("home," + (!day.Back) as Int + "," + Gone() + "," + GameHour.GetValue() + "," + payer.GetItemCount(Gold))
+    Pocket(1)
+    Say("home," + (!day.Back) as Int + "," + Gone() + "," + GameHour.GetValue() + "," + payer.GetItemCount(Gold) + "," + line.Purse().Again)
     Picture("they are back at the farm with the bag in the pocket")
+EndFunction
+
+; The coin that lies in the pocket and the note about it, every second until they agree, for ten seconds at most. The till
+; is where the coin comes from.
+Function Pocket(Int place)
+    SIPayer purse = Lines[0].Purse()
+    Float began = Utility.GetCurrentRealTime()
+    Int coins = -1
+    Int round = 0
+    While round < 10 && coins < purse.Lies
+        coins = purse.Who().GetItemCount(Gold)
+        Say("pocket," + place + "," + (Utility.GetCurrentRealTime() - began) + "," + coins + "," + purse.Lies + "," + purse.Till.GetItemCount(Gold) + "," + purse.Again + "," + purse.Loads)
+        round += 1
+        Utility.Wait(1.0)
+    EndWhile
 EndFunction
 
 ; --- Chillfurrow. Everybody is paid
@@ -269,6 +290,7 @@ EndFunction
 ; The next evening of the books, at half past seven. From then on the street knows of it.
 Function NextEvening()
     Int before = Books.sDays
+    Int had = Farms[0].Day
     If GameHour.GetValue() < 19.3
         GameHour.SetValue(19.4)
     Else
@@ -283,6 +305,7 @@ Function NextEvening()
         Utility.Wait(0.25)
     EndWhile
     Utility.Wait(3.0)
+    Say("evening," + Books.sDays + "," + Books.sPhase + "," + had + "," + Farms[0].Day)
 EndFunction
 
 ; Until everybody stands in the line, or no longer than that.
@@ -307,6 +330,10 @@ Function Come(Int farm, Float longest)
         EndWhile
     EndWhile
     Say("come," + farm + "," + there + "," + Gone() + "," + (line.Purse().Who().GetDistance(line.Desk) < line.Reach) as Int + "," + GameHour.GetValue())
+    Where(farm)
+    If !line.Paying
+        Utility.Wait(5.0) ; Whoever has just come still has to turn round
+    EndIf
     Int i = 0
     While i < line.Many
         Actor who = line.Hands[i]
@@ -323,10 +350,16 @@ Function Serve(Int farm, Int turns)
         Utility.Wait(0.25)
     EndWhile
     Mark()
+    Float told = 15.0
     Int seen = line.Next
     While line.Paying && line.Next < turns && Gone() < 150.0
+        If Gone() > told
+            told += 15.0
+            Where(farm)
+        EndIf
         If line.Next != seen
             seen = line.Next
+            told = Gone() + 15.0
             Say("turn," + farm + "," + seen + "," + Gone() + "," + line.Purse().Lies)
             If turns == 99 && farm == 0 && (seen == 1 || seen == 3)
                 Picture("somebody at Chillfurrow has just been paid, and the bag beside the desk")
@@ -334,7 +367,21 @@ Function Serve(Int farm, Int turns)
         EndIf
         Utility.Wait(0.25)
     EndWhile
-    Say("served," + farm + "," + line.Next + "," + Gone() + "," + line.Shows + "," + line.Tries)
+    Say("served," + farm + "," + line.Next + "," + Gone() + "," + line.Shows + "," + line.Tries + "," + line.Ended)
+EndFunction
+
+; Where whoever pays is and what they are about. If they are not at the desk, this is what somebody has to know.
+Function Where(Int farm)
+    SIPayline line = Lines[farm]
+    Actor who = line.Purse().Who()
+    Cell room = who.GetParentCell()
+    Bool inside = False
+    If room
+        inside = room.IsInterior()
+    EndIf
+    String row = farm + "," + who.GetDistance(line.Desk) + "," + (who.GetCurrentPackage() == Pays[farm]) as Int + "," + who.Is3DLoaded() as Int
+    row += "," + inside as Int + "," + who.IsInCombat() as Int + "," + who.IsDead() as Int
+    Say("payer," + row + "," + who.GetPositionX() + "," + who.GetPositionY() + "," + who.GetItemCount(Gold) + "," + line.Purse().Lies)
 EndFunction
 
 Function Rows(Int farm)

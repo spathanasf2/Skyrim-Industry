@@ -6,7 +6,8 @@ forward. Aliases of this quest hold them, so nobody needs a script or a package 
 go of somebody, they do what they do otherwise.
 
 Coin moves with one RemoveItem from one pocket into the other. So it can be late or missing, but never doubled or lost.
-Whose turn it is stands in Next, which a save keeps. If the player goes away, nobody goes on: the books pay the rest.}
+Whose turn it is stands in Next, which a save keeps. If the player goes away, nobody goes on: the books pay the rest. The
+same holds if whoever pays does not come within a minute, or if their coin is gone and nobody has taken it.}
 
 ObjectReference Property Desk Auto
 {Where whoever pays stands.}
@@ -35,6 +36,8 @@ Float Property Reach = 95.0 AutoReadOnly Hidden
 {So near to a mark is there. People stop some way before it.}
 Int Property Patience = 12 AutoReadOnly Hidden
 {Looks, half a second and a little more apart, that whoever pays waits for somebody whose turn it is.}
+Int Property Absence = 100 AutoReadOnly Hidden
+{And so many that everybody waits for whoever pays, about a minute.}
 Float Property Sight = 6000.0 AutoReadOnly Hidden
 Float Property Longest = 1.0 AutoReadOnly Hidden
 {Hours after which nobody goes on paying.}
@@ -60,10 +63,13 @@ Int Property Shows = 0 Auto Hidden
 {Gestures that the game has accepted, for tests.}
 Int Property Tries = 0 Auto Hidden
 {Gestures that were asked for. Nobody holds out an empty hand.}
+Int Property Ended = 0 Auto Hidden
+{Why the last line broke off: 0 it did not, or somebody went away, 1 nobody came to pay, 2 their coin was gone.}
 
 Float openedAt = 0.0
 Int holder = 0
 Int calls = 0 ; How often those who are not there yet are still asked to come
+Int alone = 0 ; Looks since everybody has been waiting for whoever pays
 
 SIPayer Function Purse()
     Return GetAlias(0) as SIPayer
@@ -108,6 +114,8 @@ Function Gather(Actor[] them, Int[] coins, Int count)
     Booked = new Int[16]
     Told = new Int[16]
     Next = 0
+    Ended = 0
+    alone = 0
     Int i = 0
     While i < count && i < Marks.Length
         Hands[i] = them[i]
@@ -123,20 +131,27 @@ Function Gather(Actor[] them, Int[] coins, Int count)
     RegisterForSingleUpdate(5.0)
 EndFunction
 
-; Some choose late what to do, so those who are not there yet are asked again.
+; Before the pay everybody who is not there yet is asked every five seconds.
 Function Ask()
     calls -= 1
     If Many == 0 || calls < 0
         Return
     EndIf
     RegisterForSingleUpdate(5.0)
+    Remind()
+EndFunction
+
+; Some choose late what to do, and some not at all after being asked only once: Severio went on working in the field for
+; three minutes. So those who are not in their places are asked again.
+Function Remind()
     Actor giver = Purse().Who()
     If giver.GetDistance(Desk) >= Reach
         giver.EvaluatePackage()
     EndIf
-    Int i = Next
-    While i < Many && !Paying
-        If Hands[i].GetDistance(Marks[i]) >= Reach
+    Int first = Next
+    Int i = first
+    While i < Many && Next == first
+        If Hands[i].GetDistance(Marks[i - first]) >= Reach
             Hands[i].EvaluatePackage()
         EndIf
         i += 1
@@ -168,26 +183,37 @@ Function Serve()
     Int me = holder
     Actor giver = Purse().Who()
     Show()
-    While GoesOn(me) && Next < Many && Seen() && !giver.IsDead() ; If they are dead, the coin lies with the body
+    ; If they are dead, the coin lies with the body
+    While GoesOn(me) && Next < Many && Ended == 0 && Seen() && !giver.IsDead()
         RegisterForSingleUpdate(40.0)
         Stand()
         Int left = Patience
+        Int round = 0
         Bool come = Ready(giver)
-        While !come && left > 0 && GoesOn(me) && Seen() && !giver.IsDead()
+        While !come && left > 0 && alone < Absence && GoesOn(me) && Seen() && !giver.IsDead()
             Utility.Wait(0.5)
             come = Ready(giver)
-            If !come && left % 4 == 0
-                Hands[Next].EvaluatePackage()
+            round += 1
+            If !come && round % 5 == 1
+                RegisterForSingleUpdate(40.0) ; Nobody has to take over
+                Remind()
             EndIf
             If giver.GetDistance(Desk) < Reach && !giver.IsInCombat() ; Nobody is late for somebody who is not there
                 left -= 1
+                alone = 0
+            Else
+                alone += 1
             EndIf
         EndWhile
         If GoesOn(me)
-            If come
+            If come && !Purse().Mend()
+                Ended = 2
+            ElseIf come
                 Hand(me, giver)
             ElseIf left <= 0
                 Miss()
+            ElseIf alone >= Absence
+                Ended = 1
             EndIf
         EndIf
     EndWhile

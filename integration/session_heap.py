@@ -1,6 +1,6 @@
 """Gold on the ground in the finished mod, and what it is to carry ten million of it, with nobody at the keyboard.
 
-    python -B -m integration.live heap         about nine minutes
+    python -B -m integration.live heap         about ten minutes
     python -B -m integration.rehearse heap     the same in the simulated game
 
 SIHeapTest drops 2,000 in a house of the player's and in the bank, 4,000, 20,000 and a million on the market of
@@ -9,6 +9,10 @@ a save, a death and a load, twelve days in another place, after which the game h
 ten million: nobody walks away with those, and whoever has dropped them does. At last there are several places on one
 market, and the game saves once more. Skyrim has frozen when a trial put 700 things on one spot and saved, so no test
 does that again.
+
+On 27 December 2026 this test stood still for two minutes after it had left for twelve days, and session.py ended the
+game. Nothing hung: the land takes some nine seconds of Skyrim for each day that is missing, and the script waited for all
+twelve without a word. It writes a line for each of them now.
 
 A coin weighs 0.01 here, by the optional plugin. Whether the player obeys a package nobody has seen, so the ways are only
 judged if they walk. The value SpeedMult says it as well.
@@ -102,7 +106,7 @@ def claims(log):
         row = lies.get(n)  # The heap of ten million may have joined what the town has left of the million
         yield (f"{n:,} coins lie there as {least} things{' or more' * (most > least)} that hold exactly as much",
                bool(row) and row[0] == row[1] and (row[0] == n or most > least and row[0] > n)
-               and least <= row[2] <= most and row[6] == 1, f"{row and row[:3]}, after {row and row[3]:.1f} s")
+               and least <= row[2] <= most and row[6] == 1, f"{row[:3]}, after {row[3]:.1f} s" if row else "not said")
         if n <= 20_000:
             yield "    and the purses stand on the ground", bool(row) and all(-6 < z < 14 for z in row[4:6]), str(row)
     for row in rows("picked"):
@@ -150,7 +154,7 @@ def claims(log):
     yield "Nor with the 95,000 that are left", whole and rest[1] == 100 - heap.SLOWER, str(rest)
     free = one("free")
     yield ("As soon as enough is dropped the player walks again", whole and after[1] == 100 and after[2] == light[2]
-           and bool(free) and free[0] < 3, f"after {free and free[0]:.1f} s, {after}")
+           and bool(free) and free[0] < 3, f"after {free[0]:.1f} s, {after}" if free else "not said")
     ways = [row[0] for row in (light, loaded, rest, after)] if whole else [0] * 4
     walks = ways[0] > 200
     yield ("Units in five seconds: without a load, with ten million, with 95,000, and free again",

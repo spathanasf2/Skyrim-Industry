@@ -19,7 +19,7 @@ Int Property Day = -1 Auto Hidden
 Int[] Property Rest Auto Hidden
 
 Event OnActivate(ObjectReference akActionRef)
-    If akActionRef == Game.GetPlayer()
+    If akActionRef == Game.GetPlayer() && !GetActorReference().IsDead() ; The dead keep what they carried
         Wares.Attend(Self)
     EndIf
 EndEvent

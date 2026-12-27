@@ -9,6 +9,7 @@ inns.json has both inns. Its keys:
 
 room       the inn, which gets the furniture for good. With four guests the long table is still empty
 crime      hears of crimes against these guests. citizens are the town's people
+door       its stock door to the street. While that is locked nobody goes there
 gate       a stock mark outside the gate of the town. Every other guest comes from there, the rest from house
 house      a stock room of the town. behind is the place inside its door
 guests     in the order of ranks. does says whether somebody sits near that place or stands there with a mug. faces
@@ -171,5 +172,6 @@ class Guests:
                  for i in range(len(self.plan["ranks"]))]
         self.plugin.quest(IDS["SIUsherQuest"], "SIUsherQuest", start=True, once=True, scripts=[self.builder.script(
             "SIUsher", People=[f"Guest{name}" for name in each], Places=[f"Place{name}" for name in each], Doors=doors,
-            Gates=gates, Wilds="00003C", Evenings=[f"{way}{inn}" for inn in inns for way in WAYS[:2]],
+            Gates=gates, Inns=[inn["door"] for inn in self.plan["inns"]], Wilds="00003C",
+            Evenings=[f"{way}{inn}" for inn in inns for way in WAYS[:2]],
             Homes=[f"{way}{inn}" for inn in inns for way in WAYS[2:]], Lodge="GuestLodgeMark")])

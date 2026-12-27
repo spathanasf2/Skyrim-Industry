@@ -2,7 +2,7 @@
        "Faces: the game rolls one of them for each life. Within an inn no face is on two lists."],
  "ranks": [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 31, 34],
  "inns": [
-  {"name": "Mare", "town": "Whiterun", "room": "01605E", "crime": "0267EA", "citizens": "028172", "gate": "0E732C", "house": "0165A7", "behind": [223, 980, 63],
+  {"name": "Mare", "town": "Whiterun", "room": "01605E", "door": "01A6F4", "crime": "0267EA", "citizens": "028172", "gate": "0E732C", "house": "0165A7", "behind": [223, 980, 63],
    "furniture": [
     {"form": "0B0104", "at": [-360, -5, 68], "heading": 0},
     {"form": "02E6CF", "at": [186, 100, 68], "heading": 90},
@@ -27,7 +27,7 @@
     {"called": "Smith's Hand", "faces": ["0AF38A", "103510"], "outfit": "057C4C", "does": "stands", "at": [90, -600, 64], "heading": 40},
     {"called": "Woodcutter", "faces": ["105560", "01E957"], "outfit": "0B0108", "does": "sits", "at": [-370, -820, 64], "heading": 270},
     {"called": "Peddler", "faces": ["1034FB", "074F8E"], "outfit": "09593C", "does": "stands", "at": [-120, -720, 64], "heading": 0}]},
-  {"name": "Bee", "town": "Riften", "room": "016BDF", "crime": "02816B", "citizens": "028186", "gate": "0E732E", "house": "016BD4", "behind": [-128, -190, 64],
+  {"name": "Bee", "town": "Riften", "room": "016BDF", "door": "042279", "crime": "02816B", "citizens": "028186", "gate": "0E732E", "house": "016BD4", "behind": [-128, -190, 64],
    "furniture": [
     {"form": "0B0104", "at": [30, -90, 64], "heading": 0},
     {"form": "02E6CF", "at": [490, 138, 64], "heading": 0},

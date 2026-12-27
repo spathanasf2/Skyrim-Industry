@@ -212,6 +212,7 @@ python -B -m integration.live land
 python -B -m integration.live wares
 python -B -m integration.live guests
 python -B -m integration.live rooms
+python -B -m integration.live weeks
 python -B -m integration.live probe
 ```
 
@@ -230,6 +231,7 @@ Each is one start of the game, and nobody has to touch the keyboard. Many save o
 - **Wares** buys bread, ale and ingots at every counter of both towns, first at the prices that the land asks by itself, then in a bad year. Everybody has a bottle in their own pocket, which the window must not offer. Somebody has to look at the pictures: each good has one row.
 - **Guests** visits the Bannered Mare and the Bee and Barb with thirty-four, seventeen and four guests in the books. It counts who comes, who sits and who is stuck, lets the Bee close at midnight, waits at the Mare until people come in by the door, and gives the place of a dead guest to somebody else. Somebody has to look at the pictures: rows of faces, and which evening was the full one.
 - **Rooms** shows Whiterun and Riften with all, half and few of the homes lived in, at noon and at ten in the evening, and lets boards outlive a save and a load. Before the player's eyes no room may change. Somebody has to look at the pictures: at night an empty town has to be darker, and no light may come through the boards.
+- **Weeks** begins a new game and lives two weeks in both towns with everything that the land shows. No number is set by the test. It visits each inn on its paydays and on thin evenings, opens a barter window at Hulda's and one at the smith Balimund's, looks at both streets by night, travels three times, lets three days pass at once, and saves, dies and loads in the full Mare. At each stop the numbers of the street, the guests, the boarded rooms, the goods and the prices have to be those that the rules in [fabric/](../fabric/core.py) make of the same days. Somebody has to look at the pictures: which evenings were paydays, one row for each good, and boards without light.
 - **Probe** asks the engine what its files could not settle: whether boxes in unvisited rooms can be counted, whether they keep their coin for thirty-five days, whether a jump in time reaches the timers, and whether a waiting script survives a save.
 
 No key reaches the game while the PC is locked. So `days` and `errand` bring test copies of the game's own windows, which buy and choose by themselves. [robot.py](robot.py) makes that of the shops. They are made anew each time from the installed ones and never enter the package or the repository.

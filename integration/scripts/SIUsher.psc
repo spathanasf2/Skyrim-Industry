@@ -1,7 +1,7 @@
 Scriptname SIUsher extends Quest
 {Carries the guests of the inns over the one gap that nobody can walk: from the closed room where they spend the day to
-the door from which they set out, and from there back again. It looks at all of them once an hour, and whenever the land
-has news.
+the door from which they set out, and from there back again. It looks at all of them once an hour, whenever the land has
+news, and after midnight every quarter of an hour until the last one is at home.
 
 All of them decide by themselves whether they go to the inn tonight. Their packages compare the rank of each with one
 number of the land. This script knows neither that number nor a reason. It only asks what they want to do, and never
@@ -14,6 +14,8 @@ ObjectReference[] Property Doors Auto
 {Where each of them comes from and goes to: a mark before the gate of the town, or one behind the door of a house.}
 ObjectReference[] Property Gates Auto
 {Those of the doors that lie outside the walls.}
+ObjectReference[] Property Inns Auto
+{The street door of each inn, in the order of People. The battle for Whiterun locks it, and nobody goes out then.}
 WorldSpace Property Wilds Auto
 {The land outside the walls.}
 Package[] Property Evenings Auto
@@ -43,10 +45,9 @@ Event OnInit()
     RegisterForSingleUpdateGameTime(0.05)
 EndEvent
 
-; Three minutes after every full hour, because people whom nobody sees choose what to do at full hours.
 Event OnUpdateGameTime()
     Float now = Hours()
-    RegisterForSingleUpdateGameTime(1.05 - (now - (now as Int)))
+    NextHour(now)
     Bool jumped = now - lookedAt > 1.5
     If jumped
         missedAt = now
@@ -54,14 +55,22 @@ Event OnUpdateGameTime()
     Ask(jumped)
 EndEvent
 
+; Three minutes after every full hour, because people whom nobody sees choose what to do at full hours.
+Function NextHour(Float now)
+    RegisterForSingleUpdateGameTime(1.05 - (now - (now as Int)))
+EndFunction
+
 ; Called after every evening, every absence and every load. Returns at once, so that nobody has to wait for the guests.
 Function News()
     RegisterForSingleUpdate(0.3)
 EndFunction
 
+; Sets the hour as well. Or after somebody has turned the calendar back, nobody would look until that day comes again.
 Event OnUpdate()
     Heard += 1
-    Bool jumped = Hours() - missedAt < Late
+    Float now = Hours()
+    NextHour(now)
+    Bool jumped = now - missedAt < Late
     missedAt = -99.0
     Ask(jumped)
 EndEvent
@@ -75,7 +84,7 @@ EndFunction
 Function Ask(Bool jumped)
     asked = True
     unseen = unseen || jumped
-    If looking && Hours() - lookedAt < 1.5
+    If looking && Math.abs(Hours() - lookedAt) < 1.5
         Return
     EndIf
     looking = True
@@ -108,17 +117,28 @@ Int Function Look(Bool jumped)
     Float hour = Hours() - (Utility.GetCurrentGameTime() as Int) * 24.0
     Bool over = jumped || (hour >= 4.0 && hour < 19.0) ; By four even those who got stuck on the way are at home
     Int carried = 0
+    Int out = 0
+    Int each = People.Length / Inns.Length
+    Bool shut = False
     i = People.Length
     While i > 0
+        If i % each == 0
+            shut = Inns[i / each - 1].IsLocked()
+        EndIf
         i -= 1
         Actor who = People[i]
         If died[i] > 0.0 || who.IsDead()
             Bury(i, player)
-        ElseIf Bring(i, closed, player, jumped) || TakeHome(i, closed, player, over)
+        ElseIf (!shut && Bring(i, closed, player, jumped)) || TakeHome(i, closed, player, over, shut)
             carried += 1
+        ElseIf who.GetParentCell() != closed
+            out += 1
         EndIf
     EndWhile
     Looks += 1
+    If out > 0 && hour < 4.0 ; Or half of them would stand behind a stranger's door for an hour, in everybody's way
+        RegisterForSingleUpdateGameTime(0.25)
+    EndIf
     Return carried
 EndFunction
 
@@ -149,11 +169,12 @@ Bool Function Bring(Int i, Cell closed, Actor player, Bool jumped)
 EndFunction
 
 ; Whoever goes home vanishes behind that door. If the evening is over, from anywhere. Those with other business stay.
-Bool Function TakeHome(Int i, Cell closed, Actor player, Bool over)
+; shut: while the inn is locked everybody is at home, or they would walk through a battle or stand before that door.
+Bool Function TakeHome(Int i, Cell closed, Actor player, Bool over, Bool shut)
     Actor who = People[i]
-    If who.GetParentCell() == closed || Homes.Find(who.GetCurrentPackage()) < 0 || Sees(player, who)
+    If who.GetParentCell() == closed || Sees(player, who)
         Return False
-    ElseIf !over && !SIPlace.Near(who, Doors[i], 900.0)
+    ElseIf !shut && (Homes.Find(who.GetCurrentPackage()) < 0 || (!over && !SIPlace.Near(who, Doors[i], 900.0)))
         Return False
     EndIf
     who.MoveToMyEditorLocation()
@@ -180,12 +201,12 @@ EndFunction
 Function Bury(Int i, Actor player)
     Actor who = People[i]
     Float now = Utility.GetCurrentGameTime()
-    If died[i] == 0.0
+    If died[i] == 0.0 || died[i] > now ; The second: somebody has turned the calendar back
         died[i] = now
     ElseIf now - died[i] >= Gap
         If who.IsDisabled() || !Sees(player, who)
-            died[i] = 0.0
             Replace(who)
+            died[i] = 0.0 ; Not before. If this thread ends on the way, the next one has to do it again
         EndIf
     ElseIf now - died[i] >= 1.0 && !who.IsDisabled() && !Sees(player, who)
         who.DisableNoWait()

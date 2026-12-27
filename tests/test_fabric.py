@@ -237,7 +237,7 @@ class Compiled(unittest.TestCase):
         self.assertIn("the right world in 10 of 10", said)
         self.assertIn("books wrong 0 times", said)
         self.assertIn("ten days are missing: -1", said)
-        self.assertEqual(said.count("model"), 9, said)  # Thirty evenings, three days of joining, a year, two turned back, one late, one update
+        self.assertEqual(said.count("model"), 17, said)  # Thirty evenings, three days of joining, a year, eight turned back, three late, one update
         self.assertIn("280 days never happened", said)
         self.assertIn("up to date 0.0 s after", said)  # An old save does not finish its day with the old rows
 

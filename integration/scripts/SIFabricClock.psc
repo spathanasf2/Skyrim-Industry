@@ -73,6 +73,14 @@ Int Function Behind()
     Return n
 EndFunction
 
+; Whether there is something to do. A day that has begun is always finished. If the books are one day ahead, somebody has
+; only set the hour back over seven in the evening. Then they wait for the calendar, or everybody would live that day
+; twice, with a second payday.
+Bool Function Due()
+    Int n = Behind()
+    Return Books.sPhase < 4 || n > 0 || n < -1
+EndFunction
+
 ; Only one at a time. Whoever comes second goes away, because the first one looks at the calendar again before they stop.
 ; If the first one does not move for five seconds, they are dead or stand still in a menu, and the new one goes on where
 ; they stopped. These are five looks, not one, or somebody who opens the menu of the game would make everybody look dead.
@@ -97,7 +105,7 @@ Function CatchUp()
     If !Known
         Join()
     EndIf
-    While holder == me && Behind() != 0
+    While holder == me && Due()
         If Books.sPhase == 4
             Skip()
         EndIf
@@ -115,6 +123,7 @@ Function CatchUp()
     If holder == me
         Show()
         running = False
+        RegisterForSingleUpdateGameTime(Next()) ; Again, because the hour may have jumped since Wake() has read it
         If Behind() > 0
             RegisterForSingleUpdate(1.0)
         EndIf
@@ -131,13 +140,13 @@ Function Join()
     Known = True
 EndFunction
 
-; After a very long absence whole weeks never happen. After somebody has turned the calendar back, the land would stand
-; still until that day is reached again, so it goes back as well. Only between two days.
+; After a very long absence whole weeks never happen. After somebody has turned the calendar back by days, the land would
+; stand still until that day is reached again, so it goes back as well. Only between two days.
 Function Skip()
     Int n = Today() - Books.sDays
     If n > Longest
         n = (n - Longest + 6) / 7 * 7
-    ElseIf n > 0
+    ElseIf n >= -1
         n = 0
     EndIf
     If n != 0

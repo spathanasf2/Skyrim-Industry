@@ -206,15 +206,16 @@ Function Serve(SIWaresKeeper speaker)
         patience -= 0.2 ; What a round takes, with the calls in it
     EndWhile
     Settle()
-    chest.RemoveItem(Copies, 999, True)
+    chest.RemoveItem(Copies, 99999, True)
     GiveBack()
     Sweep()
 EndFunction
 
 ; What they carry is on offer too, at the stock price. Twice, because the pocket was filled like a chest, see Lay().
+; All of it, as everywhere here. What stays behind when somebody has sold thousands would have a second price.
 Function PutAway()
-    guest.RemoveItem(Plain, 999, True, Desk)
-    guest.RemoveItem(Plain, 999, True, Desk)
+    guest.RemoveItem(Plain, 99999, True, Desk)
+    guest.RemoveItem(Plain, 99999, True, Desk)
 EndFunction
 
 ; Nobody carries a mark, so nothing moves. But the open window now reads both lists anew.
@@ -224,7 +225,7 @@ EndFunction
 
 Function GiveBack()
     If guest
-        Desk.RemoveItem(Plain, 999, True, guest)
+        Desk.RemoveItem(Plain, 99999, True, guest)
         guest = None
     EndIf
 EndFunction
@@ -263,7 +264,7 @@ EndFunction
 ; The mark comes first. If the refill falls into the middle of the work, it is gone again, and Serve sees it.
 ; Twice on purpose: a kind that the refill has brought leaves an empty entry behind, and the second time clears it.
 Function Lay()
-    chest.RemoveItem(Copies, 999, True)
+    chest.RemoveItem(Copies, 99999, True)
     Bool clean = !fresh && chest.GetItemCount(Mark) > 0
     fresh = False
     If !clean
@@ -279,8 +280,8 @@ Function Lay()
         i += 1
     EndWhile
     If !clean
-        chest.RemoveItem(sold, 999, True)
-        chest.RemoveItem(sold, 999, True)
+        chest.RemoveItem(sold, 99999, True)
+        chest.RemoveItem(sold, 99999, True)
     EndIf
 EndFunction
 
@@ -339,7 +340,7 @@ Function TakeIn()
             Form thing = Plain.GetAt(k)
             If chest.GetItemCount(thing) > 0
                 Int n = Desk.GetItemCount(thing)
-                chest.RemoveItem(thing, 999, True, Desk)
+                chest.RemoveItem(thing, 99999, True, Desk)
                 n = Desk.GetItemCount(thing) - n
                 If n > 0
                     Desk.RemoveItem(thing, n, True)

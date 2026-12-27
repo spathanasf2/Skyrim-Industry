@@ -154,6 +154,19 @@ class NewGameTests(unittest.TestCase):
         loaded.game.play(MOMENT)
         self.assertEqual((loaded.books["sDays"], loaded.wrong(), self.told), (9, [], 3))  # After every load
 
+    def test_nobody_lives_a_day_twice_after_the_hour_was_set_back_over_the_evening(self):
+        """With the console or by another mod. A load follows, and then it is seven once more."""
+        life = Life(world().game)
+        life.game.settle()
+        life.game.play(24 * 4 + 12)  # Eight in the evening
+        self.assertEqual((life.books["sDays"], life.wrong()), (5, []))
+        life.game.game_hour.value = 17.0
+        life.game.play(MOMENT)
+        loaded = Life(life.game.save().load())
+        for hours, day in ((MOMENT, 5), (3, 5), (24, 6)):
+            loaded.game.play(hours)
+            self.assertEqual((loaded.books["sDays"], loaded.wrong()), (day, []))
+
     def test_the_bank_does_not_notice_it(self):
         """Not one coin of the town is different from a game in which the land sleeps."""
         towns = []

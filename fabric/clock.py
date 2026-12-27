@@ -5,8 +5,9 @@
   4 a theft while days are missing is refused
   5 the land joins a game whose calendar already stands elsewhere, woken twice at once: the same people, moved to the last Sundas before today
   6 an absence of a year: whole weeks are left out, and then it is the land that has lived the rest
-  7 the calendar is turned back, between two days and in the middle of one: the land goes back as well and goes on
-  8 an evening falls while the street is being told
+  7 the calendar is turned back, between two days and in the middle of one: the land goes back as well and goes on.
+    And only the hour is set back over the evening, as with the console: nobody lives that day twice, and one that has begun is finished
+  8 an evening falls while the street is being told, and the hour is set back while an absence is worked off: the evening after it comes in time
   9 a save holds somebody in the middle of a day, and the newer script has a newer shape of rows
 """
 import copy, random, sys
@@ -116,12 +117,27 @@ if __name__ == "__main__":
         game.day -= 10; game.clocks["game"] -= 240; rest(game, game.start(clock, "Wake")); a = moved(a, 10 - a.days + middle)
         for _ in range(3): morrow(game); rest(game); a.day()
         alike(f"7 ten days back {'in the middle of a day' if middle else 'between two days'} and three evenings on, day {books.scripts['sifabric']['sDays']}", a)
+    for middle in (False, True):
+        game, books, clock, script, street, roads = setup(w, day=Fraction("20.7")); a = moved(w, 14); [a.day() for _ in range(7)]
+        game.jump(Fraction("3.2")); game.turn()
+        if middle:
+            for _ in range(400): game.turn() or game.pass_time()
+        else: rest(game)
+        game.game_hour.value = 17.0
+        if middle: rest(game)
+        else: game.jump(0); rest(game, game.start(clock, "Wake"))  # A load
+        alike(f"7 seven in the evening comes again after it was set back {'in the middle of the day' if middle else 'between two days'}", a)
+        game.jump(3); rest(game); alike("7 and in that evening", a); morrow(game); rest(game); a.day(); alike("7 and a day later", a)
     # 8
     game, books, clock, script, street, roads = setup(w); morrow(game); a = w.copy(); a.day(); a.day()
     while not any(f.routine.name.lower().endswith("clock.show") for t in game.threads if not t.done for f in t.frames): game.turn() or game.pass_time()
     game.jump(24); game.timers = {key: row for key, row in game.timers.items() if "Game" not in key[1]}; rest(game, game.start(clock, "CatchUp"))
     while any("Game" not in key[1] for key in game.timers): game.pass_time(); rest(game)
     alike("8 an evening while the street is told", a)
+    game, books, clock, script, street, roads = setup(w, day=Fraction("20.8")); a = moved(w, 21); morrow(game, 3)
+    for _ in range(400): game.turn() or game.pass_time()
+    game.game_hour.value = 8.0; rest(game); a.day(); a.day(); alike("8 the hour set back during an absence", a)
+    game.jump(Fraction("11.3")); rest(game); a.day(); alike("8 and that evening", a)
     # 9
     game, books, clock, script, street, roads = setup(w); morrow(game); a = w.copy(); a.day(); c = clock.scripts["sifabricclock"]
     for _ in range(400): game.turn() or game.pass_time()

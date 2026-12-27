@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from integration import assembly, branch_plugin, esp, guests, land, live, people, rehearse, session_guests, takeover
 from integration.branch_plugin import NAME, SCRIPTS
+from records import iter_records
 from tests import whole_mod
 from tests.test_integration_compile import creation_kit
 from tests.test_integration_house import package
@@ -200,6 +201,22 @@ class RecordTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Mare04 cannot have the face 0EA0A2"):
                 assembled(creation_kit() / "Data")
 
+    def test_the_script_asks_the_street_door_of_each_inn(self):
+        """The two of the Mare are those that the stock game locks while the city is under attack."""
+        numbers = [int(inn["door"], 16) for inn in INNS]
+        found = {row.key: row for row in iter_records([self.skyrim], {b"REFR"})
+                 if int(row.key[-8:], 16) in numbers}
+        doors = [found[f"Skyrim.esm:{number:08X}"] for number in numbers]
+        self.assertIn(b"CWLockDuringSiegeScript", doors[0].fields[b"VMAD"][0])
+        _, ways, _ = rehearse.stock(self.skyrim, {*numbers})
+        for inn, door in zip(INNS, doors):
+            at = struct.unpack_from("<3f", door.fields[b"DATA"][0])
+            self.assertEqual([there for _, here, there, _ in ways if here == at], [int(inn["room"], 16)])
+        usher = self.names["SIUsherQuest"]
+        given = esp.read_scripts(usher.kind, usher.first(b"VMAD")).scripts[0].properties
+        self.assertEqual(given["Inns"], numbers)
+        self.assertEqual(len(given["People"]), EACH * len(numbers))
+
     def test_no_table_and_no_guest_stands_where_a_stock_scene_plays(self):
         stock, _, _ = rehearse.stock(self.skyrim, {*SCENES})
         marks = [struct.unpack_from("<2f", row.first(b"DATA")) for row in stock.records if row.id in SCENES]
@@ -343,6 +360,75 @@ class EveningTests(unittest.TestCase):
         inns.game.leave()
         inns.game.play(2)
         self.assertEqual((inns.people[3].dead, inns.people[3].disabled), (False, False))
+
+    def test_nobody_blocks_the_door_of_the_bunkhouse_after_midnight(self):
+        """Whoever comes in from the street arrives at the spot to which nine of the Bee's guests go home."""
+        inns = Evenings()
+        inns.at(19.3)
+        inns.news(34, 34)
+        inns.at(0.6)
+        for _ in range(24):
+            inns.game.play(Fraction(1, 12))
+            self.assertEqual([who for who in inns.people if who.cell.id == int(INNS[1]["house"], 16)], [])
+        self.assertEqual(inns.home(), 2 * EACH)
+
+    def test_nobody_walks_through_the_battle_for_whiterun(self):
+        """The stock game hides the citizens then, and CWLockDuringSiegeScript locks the inn when the player comes. Who
+        sat there is at home, nobody sets out, and the Bee has its guests. Later the door is open, and they come."""
+        inns = Evenings()
+        inns.at(19.3)
+        inns.news(34, 34)
+        inns.at(21.5)
+        door = inns.game.find("stock 01A6F4")
+        door.locked = True
+        inns.go(WHITERUN, MARKET)
+        inns.at(22.2)
+        self.assertEqual((inns.inside(), inns.home()), ((0, EACH), EACH))
+        for hour in (0.3, 19.3, 20.2, 20.6):
+            inns.at(hour)
+            self.assertEqual({who.cell.name for who in inns.people[:EACH]}, {"SIGuestLodge"}, hour)
+        door.locked = False
+        inns.at(21.9)
+        self.assertEqual(inns.inside(), (EACH, EACH))
+
+    def test_a_calendar_that_is_turned_back_does_not_empty_the_inns(self):
+        """The timer of the script would wait for the old day. The land goes on, so the guests have to as well."""
+        inns = Evenings()
+        inns.game.play(20 * 24)
+        inns.at(19.3)
+        inns.news(34, 34)
+        inns.at(21)
+        inns.people[3].Kill(inns.game, inns.game.player)
+        inns.at(12)
+        inns.game.day -= 15
+        inns.game.clocks["game"] -= 15 * 24
+        for day in range(8):  # From now on it is seven days until somebody else has the place of the dead one
+            inns.at(19.3)
+            inns.news(34, 34)
+            inns.at(21.5)
+            with self.subTest(day=day):
+                self.assertEqual(inns.inside(), (EACH - (day < 7), EACH))
+
+    def test_whoever_was_about_to_come_back_is_not_lost(self):
+        """An update of the script can end what runs in the middle. The new guest is switched off just then."""
+        inns = Evenings()
+        who = inns.people[3]
+        who.Kill(inns.game, inns.game.player)
+        inns.game.play(1.2)
+        reset, ended = type(who).Reset, []
+
+        @functools.wraps(reset)
+        def last(one, game, *more):
+            reset(one, game, *more)
+            if not ended:
+                ended.append(one)
+                game.threads.clear()
+
+        with patch.object(type(who), "Reset", last):
+            inns.game.wait(8 * 24)
+            inns.game.play(3)
+        self.assertEqual(ended, [who])
+        self.assertEqual((who.dead, who.disabled), (False, False))
 
     def test_days_with_everything_that_players_do(self):
         """Waits, journeys, loaded games and news at any moment. Each evening ends with the right number, and once the

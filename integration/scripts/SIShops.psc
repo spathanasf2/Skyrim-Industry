@@ -319,7 +319,10 @@ Bool Function Lay()
     If metalAt > 100 && !metalDone
         ; Of ten ingots four are left at twice the price, two at three times and one at four times
         metalKept = chest.GetItemCount(Ingot) * (700 - metalAt) / (6 * metalAt)
-        chest.RemoveItem(Metal, 999, True)
+        chest.RemoveItem(Ingot, 999, True)
+        If scarce ; Steel and ore stay as long as iron is only a little dearer. That can last for weeks
+            chest.RemoveItem(Metal, 999, True)
+        EndIf
         metalDone = True
     ElseIf metalAt == 100 && metalDone
         If metalKept > 0

@@ -382,6 +382,18 @@ class SecondPriceTests(Played):
         self.assertEqual(town.wares["Dealt"][:3], [0, 0, 0])
         self.assertEqual(town.faults(), [])
 
+    def test_whoever_sells_thousands_at_once_does_not_leave_an_old_price_behind(self):
+        """What was left in the chest lay beside the ingots of the next evening, at a third of their price."""
+        town = self.town.evening(Riften=CHEAP)
+        town.give(INGOT, 2500)
+        town.speak("Balimund")
+        window = town.look("Balimund")
+        window.sell(window.find("Iron Ingot", window.goods), 2500)
+        town.leave()
+        self.assertEqual(town.faults(), [])
+        town.evening(Riften=DEAR)
+        self.assertEqual(town.visit("Asbjorn"), town.expected("Asbjorn", DEAR))
+
     def test_loose_things_are_not_for_sale(self):
         """Neither the loaves on the counter of the Mare nor those in the Pawned Prawn, whose window would have them."""
         game = self.town.game
@@ -445,6 +457,20 @@ class OwnershipTests(Played):
         self.assertEqual({thing: count for thing, count in town.game.player.items.items() if count}, before)
         self.assertEqual(town.faults(), [])
 
+    def test_the_dead_keep_what_they_carried(self):
+        """Nobody trades with them. The bottle and the loaf went away for as long as the player searched the pockets."""
+        town, person = self.town, self.town.person("Hulda")
+        for what in (ALE, BREAD):
+            town.give(what, 1, person)
+        town.speak("Hulda")
+        person.Kill(town.game)  # In the middle of the talk
+        town.leave()
+        self.assertEqual(([town.held(what, person) for what in (ALE, BREAD)], town.faults()), ([1, 1], []))
+        town.game.tell(person, "OnActivate", town.game.player)
+        for _ in range(20):
+            linger(town.game, Fraction(1, 10))
+            self.assertEqual([town.held(what, person) for what in (ALE, BREAD)], [1, 1])
+
     def test_his_own_bread_brings_the_stock_price(self):
         town = self.town.evening(Whiterun=WORST)
         town.give(BREAD, 1)
@@ -486,6 +512,24 @@ class NeighbourTests(Played):
         self.assertEqual([price for _, price in self.ingots("Adrianne")], [price_ext.shown(21, asks)])
         town.evening(Whiterun=(100, 100, 54))
         self.assertEqual([price for _, price in self.ingots("Ulfberth")], [price_ext.shown(21, asks)])
+
+    def test_steel_and_ore_stay_as_long_as_iron_is_only_a_little_dearer(self):
+        """The land's iron stands above 107 percent on one day of five, for weeks on end, and hardly ever at 140. For
+        all that time no smith in Whiterun had a single ingot of steel or a piece of ore."""
+        for percent, stays in ((115, True), (139, True), (150, False)):
+            town = self.town.copy()
+            town.evening(Whiterun=(100, 100, percent))
+            town.speak("Ulfberth")
+            window = Window(town.game, town.person("Ulfberth"))
+            before = [town.held(what, window.chest) for what in (shops.STEEL_INGOT, shops.ORE)]  # A refill just now
+            linger(town.game, 1)
+            with self.subTest(percent):
+                self.assertTrue(all(before))
+                self.assertEqual([town.held(what, window.chest) for what in (shops.STEEL_INGOT, shops.ORE)],
+                                 before if stays else [0, 0])
+                self.assertEqual([len(rows) for title, rows in town.rows(window).items() if title == "Iron Ingot"], [1])
+                town.leave()
+                self.assertEqual(town.faults(), [])
 
     def test_both_scripts_work_at_the_drunken_huntsman(self):
         self.town.evening(Whiterun=(100, 50, 200))
@@ -568,10 +612,10 @@ class OldSaveTests(unittest.TestCase):
 # Mistakes in SIWares.psc: the words that change, and which of the tests above has to notice it
 BROKEN = {
     "she sells her own bottle": (
-        ("    guest.RemoveItem(Plain, 999, True, Desk)\n" * 2, ""),
+        ("    guest.RemoveItem(Plain, 99999, True, Desk)\n" * 2, ""),
         SecondPriceTests, "test_the_bottle_in_her_own_pocket_is_not_for_sale"),
     "she never gets it back": (
-        ("        Desk.RemoveItem(Plain, 999, True, guest)\n", ""),
+        ("        Desk.RemoveItem(Plain, 99999, True, guest)\n", ""),
         SecondPriceTests, "test_the_bottle_in_her_own_pocket_is_not_for_sale"),
     "what he sells keeps the stock price": (
         ("                Exchange()\n                TakeIn()\n", "                Exchange()\n"),

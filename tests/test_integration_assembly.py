@@ -25,7 +25,7 @@ from tests.test_integration_test_plugins import Contents
 
 # Numbers that wait for later releases: a second market, makers and the pawn trade, a broker, a bank
 # that belongs to the player, a stash and a loading screen
-PROMISED = ((0x1200, 0x1288), (0x1400, 0x15FF), (0x1E00, 0x1EFF), (0xE60, 0xE9F), (0xF00, 0xF09), (0xF2D, 0xF2D))
+PROMISED = ((0x1200, 0x1288), (0x1400, 0x15FF), (0x2100, 0x21FF), (0xE60, 0xE9F), (0xF00, 0xF09), (0xF2D, 0xF2D))
 HOME = assembly.plan("house.json")
 
 
@@ -101,13 +101,15 @@ class FinishedTests(unittest.TestCase):
         holders = {"01A26F": b"WRLD", "01A270": b"CELL", "0161EE": b"CELL", "00003C": b"WRLD", "000D74": b"CELL",
                    "016BB4": b"WRLD", "016BE0": b"CELL",  # Riften
                    **dict.fromkeys(("01605E", "016BDF", "0165A7", "016BD4"), b"CELL"),  # Two inns, a temple, a bunkhouse
+                   "09CC98": b"GLOB", "09CC92": b"DIAL",  # What a room at an inn costs, and how one asks for it
+                   "016204": b"CELL", "09CCDA": b"ACHR",  # Wilmuth and the room they are in
                    **{f"{table.room:06X}": b"CELL" for table in wares.TABLES}}
         loose = {f"{thing:06X}": b"REFR" for table in wares.TABLES for thing in table.things}
         changed = {f"{number:06X}": kind for number, kind in house.wanted(HOME).values()}
         self.assertEqual({number: row.kind for number, row in touched.items()}, {
             "012FB4": b"NAVI", house.WALK_MAP: b"NAVM", **holders, **loose, **changed})
         self.assertEqual([number for number, row in touched.items() if row.flags & esp.PARTIAL],
-                         ["016BD4", "016BDF", "016BD9", "0161EE", "01605E", "0165A7", "01A26F", "01A270", "016BB4", "016BE0"])
+                         ["016BD4", "016BDF", "016BD9", "0161EE", "01605E", "016204", "0165A7", "01A26F", "01A270", "016BB4", "016BE0"])
 
     def test_nothing_is_lost_from_the_saves_of_earlier_releases(self):
         for package in kept():

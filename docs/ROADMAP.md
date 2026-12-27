@@ -53,10 +53,11 @@ Each step is playable, and each settles one doubt in the running game before the
 | Step | What the player gets | What it has to prove |
 | --- | --- | --- |
 | **1. The land breathes** | The present release, with the whole land behind it. In Whiterun and Riften bread, ale and iron move in the ordinary shops, houses are dark or lit, and the inn has one full evening a week. | A day of this size runs beside ordinary play, through saves and a month in jail. An old save takes it over. **Built and seen in the running game on 27 December 2026.** |
-| **2. Payday for everybody** | Bank, mine, smithy, inn and hall of Whiterun hand over to the fabric. Stolen pay empties a table at the inn. | Faces, real boxes and the player's account agree with the books. |
+| **2. Paydays, purses and weight** | Paydays that the masters choose and that one can watch at two farms, and rob. Guests with real coin in the pocket. Rooms with a price, gold on the ground that people find, purchases that somebody earns from. Coin can weigh in the player's own purse. | What happens in the street is in the books before the evening, every coin once, and gold that rains on a dull day fills the inn. **Built and joined on 27 December 2026. Skyrim has tried its parts, but not all of them together yet.** |
+| **The hand-over, the other half of step 2** | Bank, mine, smithy and hall of Whiterun hand over to the fabric. | Faces, real boxes and the player's account agree with the books. A bank of this land lasts long enough now. What becomes of Warmaiden's faces when their smithy fails has to be decided. |
 | **3. The many of Whiterun** | Hands in the fields, idle people, beggars, clothes, and rain that also falls on the harvest. | Somebody who does not know the mod walks through a good, a usual and a bad day and says what is wrong with the town. |
 | **4. The road** | Riverwood as a town of its own, loads to buy and sell, a book of old prices and of what people ask for in vain, carts, and camps that come and go. | Somebody who reads the signs can earn by hauling, and can lose it all in one night. |
-| **5. Your own business** | A farm or a mill first, then an inn or a smithy in which you work yourself, and a strongroom in the bank's house, hidden as well as you like. Coin begins to weigh in your own purse. | A need that can be seen is worth coin to whoever meets it. |
+| **5. Your own business** | A farm or a mill first, then an inn or a smithy in which you work yourself, and a strongroom in the bank's house, hidden as well as you like. | A need that can be seen is worth coin to whoever meets it. |
 | **6. All ten towns** | Villages that empty and fill, people who follow work and come home, bands paid by the other side. | The whole land in one save, thirty hours of play. |
 | **7. Names on things** | Makers, grades, and masterworks with a history. | Something sold in Whiterun turns up in another hold under its maker's name. |
 
@@ -69,7 +70,7 @@ What the pawnbroker, the second market, the own bank, freight, the broker and th
 | Stage | There | Missing |
 | --- | --- | --- |
 | M0 | Deposit, save, load and withdraw exactly once. Skyrim repeats it by itself. | Nothing |
-| M1 | One bank, an account that pays for a sword, and an optional plugin that gives coin a weight | A stash. A decision on the weight. |
+| M1 | One bank, an account that pays for a sword, and coin that weighs if the player wants it | A stash |
 | M2 | A mine with four people, a porter who brings the iron at noon, a smith, a captain with a purse, and prices in the ordinary shops that rise as iron and swords run low. Everything recovers without a reset. | A player's verdict |
 | M3 | Wages in coin from the strongbox. A player can carry them, keep them, make up what is lacking or bring iron. A legal withdrawal has the same effects as a theft. | The mine's takings still go up to the bank by themselves. |
 | M4 | A guard, opening hours, locks and keys, a bounty that fits the loot, and coin that comes back after a fine. Four boxes, the porter's bag and every pocket can be robbed. | A wagon and cargo on the road |

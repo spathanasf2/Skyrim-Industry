@@ -35,11 +35,16 @@ The first command compiles, builds and checks the whole mod and packs nothing. T
 | The land behind it all, its clock, and who hears of new numbers | [land.py](land.py) | [fabric/](../fabric/core.py) | SIFabric, [SIFabricClock](scripts/SIFabricClock.psc), SIFabricPlayer, [SIStreet](scripts/SIStreet.psc) |
 | Bread, ale, mead and ingots at the prices of the land | [wares.py](wares.py) | | [SIWares](scripts/SIWares.psc), SIWaresKeeper |
 | Rooms over the shops, lived in or boarded up | [rooms.py](rooms.py) | [rooms.json](rooms.json) | [SIRooms](scripts/SIRooms.psc) |
-| Guests of the two inns, by the number of the evening | [guests.py](guests.py) | [inns.json](inns.json) | [SIUsher](scripts/SIUsher.psc) |
+| Guests of the two inns, and what they have in their pockets | [guests.py](guests.py) | [inns.json](inns.json) | [SIUsher](scripts/SIUsher.psc), [SIPockets](scripts/SIPockets.psc), SIGuest |
+| Pay in person at two farms: the bag from the bank, the line, and who was not paid | [payday.py](payday.py) | [payday.json](payday.json) | [SIPayBag](scripts/SIPayBag.psc), [SIPayline](scripts/SIPayline.psc), SIPayer, SICoinBag, SIPayday |
+| Rooms at the two inns, their price, and who sleeps there | [lodging.py](lodging.py) | | [SILodging](scripts/SILodging.psc), SILodgingPlayer, SILodgingAnswer, and an SIUsher of its own |
+| Gold on the ground, and who carries too much of it | [heap.py](heap.py) | | [SIHeap](scripts/SIHeap.psc), [SIHeapPlayer](scripts/SIHeapPlayer.psc), SIHeapMark, SIGold |
+
+**The clock and the street.** Before an evening [the clock](scripts/SIFabricClock.psc) asks SIStreet.Before(), after it SIStreet.News(). A part extends [SIPart](scripts/SIPart.psc) and answers both. Each is asked on a thread of its own, in this order: gold on the ground, payday, pockets, wares, rooms. All together have two seconds, and who is late is asked again the next evening. So whatever happened in the street is in the books before people decide what to do. SIPockets.psc says for which homes each of the nineteen faces of the Mare stands, and puts the coin into their pockets that the books say they leave there tonight. The package asks only for that coin. SIGuest.psc, on an alias for each of them, hears what goes to the player and back. Before the next evening that becomes `Loot` and `Gift`.
 
 Below them lie [esp.py](esp.py) for plugins, [navmesh.py](navmesh.py) for walk maps, [signpaint.py](signpaint.py) for the painted signs, [pex.py](pex.py) for compiled scripts and [compile.py](compile.py) for compiling. The project holds nothing of the game. Rooms, faces and voices are borrowed by number while building.
 
-**What can be left out**, if Skyrim does not like it: the dear prices ([shops.py](shops.py) says what changes with them), the places on the compass in house.json and mine.json, and the guards' sentence, the second quest of talk.json. Of the land one can leave out the wares, the rooms (in a running game SIRoomsBoards set to 0 takes the boards away) and the guests, each before a release and by its line in assembly.py. The land itself has to stay while one of them is in. The rest goes on without them, and so do the live sessions.
+**What can be left out**, if Skyrim does not like it: the dear prices ([shops.py](shops.py) says what changes with them), the places on the compass in house.json and mine.json, and the guards' sentence, the second quest of talk.json. Of the land one can leave out the wares, the rooms (in a running game SIRoomsBoards set to 0 takes the boards away) and the guests, the paydays (then the books alone pay), the rooms for rent (then both inns are as in the stock game) and the gold on the ground, each before a release and by its line in assembly.py. The paydays need the guests. The land itself has to stay while one of them is in. The rest goes on without them, and so do the live sessions.
 
 ### Numbers
 
@@ -61,10 +66,14 @@ Saves refer to a form by its number. A number never moves and is never used twic
 | 1700 to 1702, 1800 to 1863, 1940 | The land: books, clock, street, and the globals that the street sees. 1800 + 20 t + i is number i of town t, 1900 + 16 a + b the carts between a and b, so 1703 to 1AFF are kept for the other eight towns and all roads |
 | 1B00 to 1B5F | Bread, ale, mead and ingots: quest, lists, desk, marks of the tables (1B10), copies (1B20 bread, 1B30 ale, 1B40 mead, 1B50 ingots). 1B0A to 1B0F, 1B16 to 1B1F, 1B2A to 1B2F, 1B3C to 1B3F, 1B4C to 1B4F and 1B60 to 1BFF are free |
 | 1C00 to 1CDB | Rooms over the shops: quest, switch, boards, marks (1C10, 1C20) and what follows them (1C30, 1C90). 1C06 to 1C0F, 1C1C to 1C1F, 1C2C to 1C2F, 1C7A to 1C8F and 1CDC to 1CFF are free |
-| 1D00 to 1DDE | Guests of the inns: quest, faction, closed room, packages (1D04), its floor (1D10), furniture (1D20, 1D28), what cuts its tables out of the walk map (1D30, 1D38), then twenty numbers each for people, faces, who stands there, and places (1D40 for the Mare, 1D90 for the Bee and Barb). 1D0E, 1D0F, 1D19 to 1D1F, 1D25 to 1D27, 1D2B to 1D2F, 1D31 to 1D37, 1D39 to 1D3F, the last number of each twenty, and 1DDF to 1DFF are free |
+| 1D00 to 1DDE | Guests of the inns: quest, faction, closed room, packages (1D04), its floor (1D10), furniture (1D20, 1D28), what cuts its tables out of the walk map (1D30, 1D38), then twenty numbers each for people, faces, who stands there, and places (1D40 for the Mare, 1D90 for the Bee and Barb). 1D0E, 1D0F, 1D19 to 1D1F, 1D25 to 1D27, 1D2B to 1D2F, 1D31 to 1D37, 1D39 to 1D3F, the last number of each twenty, 1DDF and 1DE3 to 1DFF are free |
+| 1DE0 to 1DE2 | Pockets of the guests of the Mare: the quest SIPocketsQuest, the price of a mug (SIMug) and the till |
+| 1E00 to 1E8B | Paydays: quest, till, three bags (1E02), the way to the bank (1E05), what the unpaid say (1E06 to 1E0A). Then Chillfurrow (1E20) and Pelagia (1E60) with 64 numbers each: two quests, packages, desk, barrel and what cuts it out of the walk map, bags, fields, then the packages (+10) and marks (+20) of twelve places. 1EA0 to 1EDF is kept for a third farm. The rest up to 1EFF is free |
+| 1F00 to 1F5B | Rooms at the inns: quest, faction, closed room, a second SIUsher (1F04), what a lodger says (1F05 to 1F09), the answer "none left" (1F0A), three globals, a sack (1F0E), the closed room's floor (1F14). Then the Mare (1F20) and the Bee (1F40): a mark, packages, bedrolls (+8), seats (+B), sacks (+D), people (+10), faces (+13), who stands there (+16), two globals (+1A). 1F0F to 1F13, 1F16 to 1F1F and 1F5C to 1FFF are free, and in each of the two rows +F, +19 and +1C to +1F |
+| 2000 to 2014 | Gold on the ground: quest, pieces of road, the spell of whoever carries too much and its two effects, a box for weighing (2005), purses, sacks and pieces of a heap (2010). 2006 to 200F and 2015 to 20FF are free |
 | A00000 and up | Pieces of the stock building, each at its own number moved up by A00000 |
 
-Kept for later releases: 1200 to 12FF for the second market, 1400 to 14FF for makers and masterworks, 1500 to 15FF for hard times, 1E00 to 1EFF for the broker, E60 to E9F for the owned bank and F00 to F09 for a stash. Hard times also needs the value Variable08 of each person, and the market between x 24200 and 24630, y -7980 and -7550.
+Kept for later releases: 1200 to 12FF for the second market, 1400 to 14FF for makers and masterworks, 1500 to 15FF for hard times, 2100 to 21FF for the broker, E60 to E9F for the owned bank and F00 to F09 for a stash. Hard times also needs the value Variable08 of each person, and the market between x 24200 and 24630, y -7980 and -7550.
 
 ### What other scripts can ask the town
 
@@ -122,10 +131,10 @@ The code knows how. [people.json](people.json) says who, where and when, and [ta
 - **A script property takes only values of its own type.** A `Float` needs 8.0. The game would drop an 8 without a word, so the build refuses it.
 
 ```json
-{"globals": [{"name": "SIRain", "id": "1F00"}],
- "markers": [{"name": "Oven", "id": "1F10", "form": "000034", "cell": "SIWhiterunBranch", "at": [0, 0, 65], "persistent": true}],
+{"globals": [{"name": "SIRain", "id": "2200"}],
+ "markers": [{"name": "Oven", "id": "2210", "form": "000034", "cell": "SIWhiterunBranch", "at": [0, 0, 65], "persistent": true}],
  "packages": [
-  {"name": "SIPackBake", "id": "1F20", "template": "Sandbox", "values": {"place": ["near", "Oven", 200]},
+  {"name": "SIPackBake", "id": "2220", "template": "Sandbox", "values": {"place": ["near", "Oven", 200]},
    "start": 6, "hours": 12, "when": [["GetGlobalValue", "SIRain", "==", 0]]}]}
 ```
 
@@ -162,7 +171,7 @@ The simulated game knows only what we have learned about the engine. It finds mi
 
 ### With people and conversations
 
-[fake_people.py](fake_people.py) and [fake_talk.py](fake_talk.py) let the people of a plugin live and speak. Their days, belongings and words come from the finished files, so a rehearsal tests the plans too. [market.py](market.py) opens the ordinary shops, with their chests, prices and barter windows.
+[fake_people.py](fake_people.py) and [fake_talk.py](fake_talk.py) let the people of a plugin live and speak. Their days, belongings and words come from the finished files, so a rehearsal tests the plans too. [market.py](market.py) opens the ordinary shops, with their chests, prices and barter windows. [fake_ground.py](fake_ground.py), [fake_inns.py](fake_inns.py), [fake_payday.py](fake_payday.py) and [fake_pockets.py](fake_pockets.py) know what falls to the ground, beds for rent, people whom a quest calls away, and pockets that the game makes anew at the first load. rehearse.py brings them all along.
 
 ```python
 from pathlib import Path
@@ -209,8 +218,12 @@ python -B -m integration.live before
 python -B -m integration.live moved
 python -B -m integration.live siege
 python -B -m integration.live land
+python -B -m integration.live renew
 python -B -m integration.live wares
 python -B -m integration.live guests
+python -B -m integration.live payday
+python -B -m integration.live lodging
+python -B -m integration.live heap
 python -B -m integration.live rooms
 python -B -m integration.live weeks
 python -B -m integration.live probe
@@ -228,10 +241,14 @@ Each is one start of the game, and nobody has to touch the keyboard. Many save o
 - **Siege** lets the battle for the city come after the move, before the move, and in an older game after the move and after Severio's death. The bank has to stand and work each time, and nobody may find his body in it.
 - **Heist** plays a thief before the law, and **errand** the letter, the wages and a hungry miner.
 - **Land** lets the land join a save of the first release and lives there for ten days, with an open barter window, a talk, four days at once and a save, a death and a load in the middle of a day. After each step the rows of the land have to be those of the rules, and nobody may wait longer than without it.
-- **Wares** buys bread, ale and ingots at every counter of both towns, first at the prices that the land asks by itself, then in a bad year. Everybody has a bottle in their own pocket, which the window must not offer. Somebody has to look at the pictures: each good has one row.
-- **Guests** visits the Bannered Mare and the Bee and Barb with thirty-four, seventeen and four guests in the books. It counts who comes, who sits and who is stuck, lets the Bee close at midnight, waits at the Mare until people come in by the door, and gives the place of a dead guest to somebody else. Somebody has to look at the pictures: rows of faces, and which evening was the full one. While the street door of an inn is locked, as that of the Mare during the battle for Whiterun, SIUsher keeps its guests at home.
+- **Renew** goes on with a kept save of town-4, which has a land with the rules of the release before. Its new rows have to be filled once, for the people who live there, and ten evenings later every master has paid.
+- **Wares** buys bread, ale and ingots at every counter of both towns, first at the prices that the land asks by itself, then in a bad year, and sells an ale and an ingot. Everybody has a bottle in their own pocket, which the window must not offer. What was paid has to be in the books after the next evening, once, and the merchants' own gold stays what it is. Somebody has to look at the pictures: each good has one row.
+- **Payday** follows the bag of Chillfurrow from the farm to the bank and home, sees the hands of both farms come, stand in line and be paid, takes the bag at Pelagia in the middle, dies and loads, looks who is at the Mare that evening, and a week later kills whoever pays. Every coin has to be in a pocket or in the books.
+- **Lodging** says what the land has reckoned and goes to both inns: a room for the price of the day, none left, somebody asleep in the bed for rent who sells it, people on bedrolls in the hall until morning, a room that outlasts a full house and ends a day later. Its talks begin by themselves. Somebody has to look at the pictures: the figure in the player's list, and whether anybody lies in a wall or in the way.
+- **Heap** drops purses, sacks and a heap of ten million on the market, by the road and in a room, takes some up, lets the land take its part, saves, dies and loads, stays away for a month, and carries more coin than anybody can bear. It runs with coin that weighs.
+- **Guests** takes coin out of pockets and puts some in, and visits the Bannered Mare and the Bee and Barb with thirty-four, seventeen and four guests in the books. It counts who comes, who sits and who is stuck, lets the Bee close at midnight, waits at the Mare until people come in by the door, and gives the place of a dead guest to somebody else. Somebody has to look at the pictures: rows of faces, and which evening was the full one. While the street door of an inn is locked, as that of the Mare during the battle for Whiterun, SIUsher keeps its guests at home.
 - **Rooms** shows Whiterun and Riften with all, half and few of the homes lived in, at noon and at ten in the evening, and lets boards outlive a save and a load. Before the player's eyes no room may change. Somebody has to look at the pictures: at night an empty town has to be darker, and no light may come through the boards.
-- **Weeks** begins a new game and lives two weeks in both towns with everything that the land shows. No number is set by the test. It visits each inn on its paydays and on thin evenings, opens a barter window at Hulda's and one at the smith Balimund's, looks at both streets by night, travels three times, lets three days pass at once, and saves, dies and loads in the full Mare. At each stop the numbers of the street, the guests, the boarded rooms, the goods and the prices have to be those that the rules in [fabric/](../fabric/core.py) make of the same days. Somebody has to look at the pictures: which evenings were paydays, one row for each good, and boards without light.
+- **Weeks** begins a new game and lives about three weeks in both towns with everything together. No number is set by the test. It sees a payday in person and robs the other farm in the middle of one, saves, dies and loads in the full Mare, visits both inns, both streets by night and two barter windows, travels twice, leaves 20,000 coins by the road, lets 60 coins rain on every home of Whiterun on a dull day, and takes beds until none is left. Until the first payday every number has to be the one that the rules in [fabric/](../fabric/core.py) make of the same days. After that street, guests, pockets, rooms, goods and prices have to follow the books. Coin weighs in it. With `--light` it weighs nothing, as without `install --heavy`. Somebody has to look at the pictures: which evenings were full and why, one row for each good, and boards without light.
 - **Probe** asks the engine what its files could not settle: whether boxes in unvisited rooms can be counted, whether they keep their coin for thirty-five days, whether a jump in time reaches the timers, and whether a waiting script survives a save.
 
 No key reaches the game while the PC is locked. So `days` and `errand` bring test copies of the game's own windows, which buy and choose by themselves. [robot.py](robot.py) makes that of the shops. They are made anew each time from the installed ones and never enter the package or the repository.
@@ -246,7 +263,7 @@ python -B -m integration.session recover
 
 **Run it before anybody plays.** Until the mod is back, a temporary `SkyrimCustom.ini` lets every game begin in the test's room and keeps ordinary saves out of reach. A save that is opened and written without the mod loses all it holds of it. Leave that file alone. The command removes it once everything is back. If it cannot, because `.local/sessions` has been cleaned, it says what to put right by hand.
 
-A session takes two to sixteen minutes. Start it where nothing cuts long commands short. `python -B -m integration.session status` tells whether one may start now. `recover --stop` first closes a game that a session left open. If something else changed a file in the meantime, `recover --keep` accepts that and keeps the original in the session's folder. In the plugin list it keeps the changes of others, takes the test out and puts the mod back.
+A session takes two to twenty-four minutes. Start it where nothing cuts long commands short. `python -B -m integration.session status` tells whether one may start now. `recover --stop` first closes a game that a session left open. If something else changed a file in the meantime, `recover --keep` accepts that and keeps the original in the session's folder. In the plugin list it keeps the changes of others, takes the test out and puts the mod back.
 
 ## Install the mod without a mod manager
 
@@ -256,9 +273,11 @@ python -B -m integration.install --status
 python -B -m integration.install --remove
 ```
 
-[install.py](install.py) builds the whole mod, adds the plugin, its start list, the compiled scripts and the pictures of the signs to Skyrim's Data folder and switches the plugin on. [The guide](../docs/BRANCH.md#install-update-remove) says what a player has to know about it. A plugin that is on already keeps its place in the load order. The optional weight of coin stays out. It keeps a checksum of each file in `.local/installed.json`, so an update replaces only its own files and `--remove` deletes only those. If a file of the same name came from somewhere else, it stops before it changes anything. It also refuses a version that would take something out of the saves of the installed one. To go back to an older version on purpose, use `--remove` first. After an interruption, repeat the command or remove the mod before anybody plays. `--status` lists the files of an update that was cut short.
+[install.py](install.py) builds the whole mod, adds the plugin, its start list, the compiled scripts and the pictures of the signs to Skyrim's Data folder and switches the plugin on. [The guide](../docs/BRANCH.md#install-update-remove) says what a player has to know about it. A plugin that is on already keeps its place in the load order. It keeps a checksum of each file in `.local/installed.json`, so an update replaces only its own files and `--remove` deletes only those. If a file of the same name came from somewhere else, it stops before it changes anything. It also refuses a version that would take something out of the saves of the installed one. To go back to an older version on purpose, use `--remove` first. After an interruption, repeat the command or remove the mod before anybody plays. `--status` lists the files of an update that was cut short.
 
 `--rare` adds [rare gear](../docs/RARE.md), an optional plugin of its own, and `--no-rare` takes it out again. Without either word an update leaves it as it is. [rare.py](rare.py) builds it out of the installed lists and the numbers in [rare.json](rare.json). `python -B -m integration.rare` packs it into `build/branch/SIRare.zip` and needs no Creation Kit. The mod itself is the same with and without it.
+
+`--heavy` adds the weight of coin, 0.01 each, and `--no-heavy` takes it out again. Without either word an update leaves it as it is. It changes one stock record and no save. Skyrim weighs every purse anew with the next load.
 
 # M0 · One account at the test counter
 

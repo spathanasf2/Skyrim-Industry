@@ -21,6 +21,15 @@ def finished():
     return assembly.build(creation_kit() / "Data", rehearse.compiled(SCRIPTS))
 
 
+@functools.lru_cache(maxsize=1)
+def asleep():
+    """The same with a clock that never begins, so the land stands still. A test can say what its evenings bring."""
+    contents = esp.load(finished()[NAME])
+    altered("SIFabricClock", b"DNAM", lambda data: bytes([data[0] & ~esp.START]) + data[1:])(
+        {row.name: row for row in contents.records})
+    return {**finished(), NAME: esp.dump(contents)}
+
+
 def world(**options):
     """The finished mod in a simulated game, before the first script has run. It is eight unless hour says otherwise."""
     return rehearse.world(finished(), rehearse.compiled(SCRIPTS), creation_kit() / "Data" / "Skyrim.esm",

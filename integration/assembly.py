@@ -14,7 +14,8 @@ import re
 import sys
 
 from integration import (
-    branch_plugin, crew, esp, guests, house, land, law, mine, people, rooms, shops, story, talk, wares)
+    branch_plugin, crew, esp, guests, heap, house, land, law, lodging, mine, payday, people, rooms, shops, story, talk,
+    wares)
 from integration.branch_plugin import MASTER, NAME, SCRIPTS, VALUES, check_scripts, stock, textures
 from integration.build_counter import installed_game
 from integration.rehearse import compiled
@@ -38,14 +39,15 @@ def assemble(data):
     site, pit, folk, words = plan("site.json"), plan("mine.json"), plan("people.json"), plan("talk.json")
     home, inns = plan("house.json"), plan("inns.json")
     wanted = {**mine.WANTED, **crew.WANTED, **story.WANTED, **law.WANTED, **house.wanted(home), **rooms.WANTED,
-              **guests.wanted(inns)}
+              **guests.wanted(inns), **payday.WANTED, **lodging.WANTED}
     builder = branch_plugin.Builder(site, stock(data, site, {**people.wanted(folk), **talk.wanted(words), **wanted}))
     builder.learn([{"name": name, "cell": f"{number:06X}"} for name, (number, _) in wanted.items()
                    if not re.fullmatch("[0-9A-F]{6}", name)])
     parts = [house.House(builder, home, plan(home["walk"])), mine.Mine(builder, pit, data),
              people.People(builder, folk), crew.Crew(builder, folk), story.Story(builder), law.Law(builder),
              shops.Shops(builder, data), talk.Talk(builder, words), land.Land(builder, land.start_land()),
-             wares.Wares(builder, data), rooms.Rooms(builder, plan("rooms.json")), guests.Guests(builder, inns)]
+             wares.Wares(builder, data), rooms.Rooms(builder, plan("rooms.json")), guests.Guests(builder, inns),
+             payday.Payday(builder, plan("payday.json"), inns), lodging.Lodging(builder), heap.Heap(builder, data)]
     builder.build()
     for part in parts:
         part.add()

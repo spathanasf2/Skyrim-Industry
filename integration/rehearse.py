@@ -149,7 +149,10 @@ class World:
         """plugins are the bytes of each file by name, in load order. skyrim is the path of Skyrim.esm. Without it
         nobody knows where stock things are and what stock people and packages are like. It takes seconds to read, so
         it stays closed if nobody lives or speaks in the plugins."""
-        self.game = FakeGame(scripts.values(), **{"classes": CLASSES, **options})
+        classes = options.pop("classes", CLASSES)  # A test can bring one of its own in place of ours
+        named = {kind.__name__ for kind in classes}
+        self.game = FakeGame(scripts.values(), classes=(*classes, *(kind for kind in CLASSES if kind.__name__ not in named)),
+                             **options)
         self.game.add(GlobalVariable("Survival_PlayerHasBeenPrompted"), 0x8DF, "ccqdrsse001-survivalmode.esl")
         self.forms = {("skyrim.esm", thing.id): thing for thing in self.game.forms.values()}
         self.files = {name.lower(): esp.load(data) for name, data in plugins.items()}
@@ -488,8 +491,9 @@ def prepared(test, files, scripts, **options):
     return made
 
 
-def play(name, **options):
-    """Run a live test with the simulated game in place of Skyrim. Returns its exit code and its log."""
+def play(name, choices=None, **options):
+    """Run a live test with the simulated game in place of Skyrim. Returns its exit code and its log. choices are those
+    that the builder of its files takes."""
     test, logs = live.find(name), []
     scripts = compiled(test.scripts)
 
@@ -499,7 +503,7 @@ def play(name, **options):
         done = bool(lines) and spec.sentinel in lines[-1].lower()
         return session.Result(spec.name, Path("simulated"), "finished" if done else "ended early", lines=lines)
 
-    return live.play(name, run, lambda test: test.files(scripts)), logs[0]
+    return live.play(name, run, lambda test: test.files(scripts, **(choices or {}))), logs[0]
 
 
 def main():
@@ -510,12 +514,21 @@ def main():
                         help="time that passes twice in every call to the engine, for example 1/60")
     parser.add_argument("--frame", type=Fraction, default=0, metavar="SECONDS",
                         help="time of a call that has to wait for the next frame, 0.016 in the live probe")
+    parser.add_argument("--light", action="store_true", help="let coin weigh nothing in the weeks")
     args = parser.parse_args()
+    if args.light and args.test != "weeks":
+        parser.error("only the weeks can do without the weight of coin")
     try:
-        return play(args.test, seed=args.seed, pace=args.pace, frame=args.frame)[0]
+        return play(args.test, {"weight": 0} if args.light else None, seed=args.seed, pace=args.pace, frame=args.frame)[0]
     except ValueError as error:
         parser.error(str(error))
 
 
+# They teach the classes above what gold on the ground, beds for rent and people whom a quest calls away need
+from integration import fake_ground, fake_inns, fake_payday  # noqa: E402, F401
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    from integration import rehearse  # The one that has been taught, and not this copy of it
+
+    sys.exit(rehearse.main())

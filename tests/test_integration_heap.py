@@ -20,36 +20,18 @@ from integration.build_counter import installed_game
 from integration.market import linger
 from integration.vm import Fault
 from records import archived, headers, iter_records
+from tests import whole_mod
 from tests.test_integration_compile import creation_kit
 
 
-ALL_SCRIPTS = tuple(dict.fromkeys((*SCRIPTS, *heap.SCRIPTS, *(  # Also those that branch_plugin.py does not know yet
-    name for part in vars(assembly).values() if part is not branch_plugin for name in getattr(part, "SCRIPTS", ())))))
 MIDDLE, GROUND = (25000.0, -7720.0), -3392.0  # Of the market of Whiterun
 FORTUNE = 10_002_412  # Helga's
 MOST = 128
 
 
-class Together:
-    """Several parts in the place of one, for as long as assembly.py does not know the heap."""
-
-    def __init__(self, *parts):
-        self.parts = parts
-
-    def add(self):
-        for part in self.parts:
-            part.add()
-
-
-@functools.lru_cache(maxsize=1)
 def built():
-    """The whole mod with the heap, and its scripts by name."""
-    data, scripts, last = creation_kit() / "Data", rehearse.compiled(ALL_SCRIPTS), assembly.guests.Guests
-    if hasattr(assembly, "heap"):
-        return assembly.build(data, scripts), scripts
-    with patch.object(assembly.guests, "Guests", lambda builder, inns: Together(
-            last(builder, inns), heap.Heap(builder, data))):
-        return assembly.build(data, scripts), scripts
+    """The whole mod without its scripts, and those by name."""
+    return whole_mod.finished(), rehearse.compiled(SCRIPTS)
 
 
 @functools.lru_cache(maxsize=1)

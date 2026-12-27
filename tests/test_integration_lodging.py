@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from integration import assembly, esp, fake_inns, guests, land, lodging, rehearse, takeover
-from integration.branch_plugin import NAME, SCRIPTS
+from integration.branch_plugin import NAME
 from integration.fake_talk import speak_to
 from integration.people import borrows_face
 from integration.talk import RECORDING
@@ -24,7 +24,6 @@ from tests.test_integration_guests import DOORS, Floor, rooms
 from tests.test_integration_house import package
 
 
-OURS = tuple(dict.fromkeys((*SCRIPTS, *land.SCRIPTS, *guests.SCRIPTS, *lodging.SCRIPTS)))
 NUMBERS, INNS = lodging.names(), assembly.plan("inns.json")["inns"]
 MARE, BEE = 0, 1
 TOWNS = [land.TOWNS[inn.town] for inn in lodging.INNS]
@@ -34,39 +33,13 @@ INSIDE = (-128, -1060, 74), (-205, -590, 70)
 RENT, BED, LIES_THERE = "I'd like to rent a room. ({})", "Would you give me your bed? ({} gold)", 3
 
 
-def assembled(data, real=assembly.assemble):
-    """The Builder with the lodging. Until assembly.py knows it, it joins here, right behind the guests."""
-    if "lodging" in vars(assembly):
-        return real(data)
-    stock, known = assembly.stock, guests.Guests
-
-    def both(builder, plan):
-        first, second = known(builder, plan), lodging.Lodging(builder)
-        add = first.add
-        first.add = lambda: (add(), second.add())
-        return first
-
-    with patch.object(assembly, "stock", lambda data, site, more: stock(data, site, {**more, **lodging.WANTED})), \
-            patch.object(guests, "Guests", both):
-        return real(data)
-
-
-@functools.lru_cache(maxsize=1)
-def finished():
-    """The finished mod without its scripts."""
-    with patch.object(assembly, "assemble", assembled):
-        return assembly.build(creation_kit() / "Data", rehearse.compiled(OURS))
-
-
 def world(**options):
-    return rehearse.world(finished(), rehearse.compiled(OURS), creation_kit() / "Data" / "Skyrim.esm",
-                          **{"clamp": True, **options})
+    return whole_mod.world(**options)
 
 
 def play(*changes, **options):
-    """The live session with the simulated game in place of Skyrim, as in whole_mod.py."""
-    with patch.object(whole_mod, "finished", finished):
-        return whole_mod.play("lodging", *changes, **options)
+    """The live session with the simulated game in place of Skyrim."""
+    return whole_mod.play("lodging", *changes, **options)
 
 
 class Evening:
@@ -201,7 +174,7 @@ def first(hour):
 class RecordTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.rows = {row.id: row for row in esp.load(finished()[NAME]).records}
+        cls.rows = {row.id: row for row in esp.load(whole_mod.finished()[NAME]).records}
         cls.ours = {number & 0xFFFFFF: row for number, row in cls.rows.items() if number >> 24}
         wanted = {int(inn.keeper, 16) for inn in lodging.INNS} | {
             int(face, 16) for person in lodging.PEOPLE for face in person.faces}

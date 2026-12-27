@@ -9,7 +9,8 @@ import sliced  # noqa: F401  Before the others, because it puts its own game int
 from integration import market, rehearse, session_days  # noqa: E402
 from integration.build_counter import installed_game  # noqa: E402
 from integration.fake_talk import Talk  # noqa: E402
-from tests import test_integration_land as mod  # noqa: E402
+from integration.branch_plugin import SCRIPTS  # noqa: E402
+from tests import whole_mod  # noqa: E402
 
 
 def rest(game, seconds):
@@ -20,7 +21,7 @@ def rest(game, seconds):
 
 def shelves(files, moments):
     """How many seconds the shelf takes at each moment after a jump of three days."""
-    world = rehearse.world(files, rehearse.compiled(mod.SCRIPTS), installed_game() / "Data" / "Skyrim.esm", clamp=True, frame=Fraction(1, 60))
+    world = rehearse.world(files, rehearse.compiled(SCRIPTS), installed_game() / "Data" / "Skyrim.esm", clamp=True, frame=Fraction(1, 60))
     market.open_shops(world, installed_game() / "Data" / "Skyrim.esm", ("Iron Ingot",))
     game, took = world.game, []
     rest(game, 60)
@@ -45,5 +46,5 @@ def shelves(files, moments):
 
 
 if __name__ == "__main__":
-    for name, files in (("awake", mod.finished()), ("asleep", mod.asleep())):
+    for name, files in (("awake", whole_mod.finished()), ("asleep", whole_mod.asleep())):
         print(f"the land is {name}: the shelf after {{}} s, the land on day {{}}".format(*shelves(files, sys.argv[1:] or ("0.25", "1", "3"))), flush=True)

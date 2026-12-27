@@ -2,13 +2,9 @@
 
 A session takes nearly a minute here, so each class plays one."""
 
-import functools
 import unittest
-from unittest.mock import patch
 
-from integration import (assembly, esp, fake_ground, fake_inns, fake_payday, fake_pockets, guests, heap, land,  # noqa: F401
-                         live, lodging, payday, rehearse, session_land, session_rooms, session_weeks)
-from integration.build_counter import installed_game
+from integration import esp, live, session_land, session_rooms, session_weeks
 from integration.session_weeks import FARMS, FULL, PICTURES, PLAN, RAIN, TOWNS, boards, met, shut, signs_of
 from tests import whole_mod
 from tests.test_integration_compile import creation_kit
@@ -32,43 +28,8 @@ def poor_streets(log):
             if kind in TOWNS and 0 not in shown[TOWNS.index(kind), stops[i]]]
 
 
-class Together:
-    """Several parts of the mod in the place of one, for as long as assembly.py does not know them."""
-
-    def __init__(self, *parts):
-        self.parts = parts
-
-    def add(self):
-        for part in self.parts:
-            part.add()
-
-
-NAMES = tuple(dict.fromkeys((*session_weeks.TEST.scripts, *land.SCRIPTS, *guests.SCRIPTS, *payday.SCRIPTS, *heap.SCRIPTS,
-                             *lodging.SCRIPTS)))
-
-
-@functools.lru_cache(maxsize=1)
-def finished():
-    """The mod with the paydays, the heap and the lodging, whether assembly.py knows them already or not."""
-    data, stock, last = installed_game() / "Data", assembly.stock, guests.Guests
-
-    def late(builder, inns):
-        more = []
-        if not hasattr(assembly, "payday"):
-            builder.learn([{"name": name, "cell": f"{number:06X}"} for name, (number, _) in payday.WANTED.items()])
-            more.append(payday.Payday(builder, assembly.plan("payday.json"), inns))
-        more += [] if hasattr(assembly, "heap") else [heap.Heap(builder, data)]
-        more += [] if hasattr(assembly, "lodging") else [lodging.Lodging(builder)]
-        return Together(last(builder, inns), *more)
-
-    with patch.object(guests, "Guests", late), patch.object(assembly, "stock", lambda data, site, more: stock(
-            data, site, {**more, **payday.WANTED, **lodging.WANTED})):
-        return assembly.build(data, rehearse.compiled(NAMES))
-
-
 def play(*changes):
-    with patch.object(whole_mod, "finished", finished), patch.object(session_weeks.TEST, "scripts", NAMES):
-        return whole_mod.play("weeks", *changes)
+    return whole_mod.play("weeks", *changes)
 
 
 class RuleTests(unittest.TestCase):
@@ -158,14 +119,14 @@ class SessionTests(unittest.TestCase):
             return session_weeks.title(at(kind, nth))
 
         inn, street = at("Mare", 1), at("Whiterun")
-        guest, first = (next(row for row in lines if row.startswith(f"weeks,guest,{i},{look},") and row.split(",")[5] == "1")
-                        for i, look in ((inn, 2), (at("Mare"), 0)))
-        guest, first = (",".join(row.split(",")[1:5]) + "," for row in (guest, first))
+        guest = next(row for row in lines if row.startswith(f"weeks,guest,{inn},2,") and row.split(",")[5] == "1")
+        guest = ",".join(guest.split(",")[1:5]) + ","
+        thin = line(f"stop,{at('Mare')},")  # An evening on which nobody has coin, and somebody is there all the same
         lies = f"rooms,{street},"
         for (old, new), complaint in (
                 (other("land,", (4, "0")), "The land has joined on the first day"),
                 (other("evening,7,", (2, "9")), "The player has seen every evening"),
-                (other("evening,7,", (3, "20.5")), "No evening takes longer"),
+                (other("evening,7,", (3, "60.5")), "No evening takes longer"),
                 (other("evening,7,", (4, "0.03")), "Meanwhile the game runs smoothly"),
                 (other("evening,7,", (6, "0")), "The guests have heard"),
                 (other("purse,7,", (3, "999")), "After every evening each pocket"),
@@ -174,7 +135,7 @@ class SessionTests(unittest.TestCase):
                 (other(f"stop,{inn},", (6, "0.03"), ), "At every stop the next picture"),
                 (other(f"stop,{at('Hulda')},", (11, "12")), "The bank is always on the same day"),
                 (other(guest, (8, "2000.0")), f"{name('Mare', 1)}: Mare"),
-                (other(first, (5, "0")), f"{name('Mare')}: Mare"),
+                ((thin, f"{thin}\nweeks,guest,{at('Mare')},0,5,1,0,0,0.0,0.0,0.0"), f"{name('Mare')}: Mare"),
                 (other(f"loaded,{at('again')},", (3, "0")), f"{name('again')}: a save"),
                 (other(lies, (3, "9"), (4, "9"), (5, "3"), (6, "3")), f"{name('Whiterun')}: as many"),
                 (other(f"window,{at('Hulda')},", (4, "0")), f"{name('Hulda')}: the window opened"),

@@ -153,10 +153,13 @@ def main():
     parser.add_argument("--build", action="store_true", help="only compile and build, without starting the game")
     parser.add_argument("--judge", type=Path, metavar="FOLDER", help="only judge what an earlier session wrote")
     parser.add_argument("--read", choices=tour.PAGES, help="the page that the tour opens at the end")
+    parser.add_argument("--light", action="store_true", help="let coin weigh nothing in the weeks")
     args = parser.parse_args()
     if args.read and args.test != "tour":
         parser.error("only the tour opens a page")
-    choices = {"read": args.read} if args.read else {}
+    if args.light and args.test != "weeks":
+        parser.error("only the weeks can do without the weight of coin")
+    choices = {"read": args.read} if args.read else {"weight": 0} if args.light else {}
     try:
         if args.judge:
             return judge_again(args.test, args.judge)

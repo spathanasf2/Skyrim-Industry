@@ -895,6 +895,9 @@ class GiftTests(unittest.TestCase):
 
     def test_a_pickaxe_goes_to_whom_it_belongs(self):
         """Hallbera has sold hers, and two more have been stolen. Each gets one piece, and she gets her own."""
+        def things(made):  # On the way the player meets Severio, whose bag of pay becomes real coin only then
+            return {thing: n for thing, n in made.items() if thing is not self.v.game.gold}
+
         v = self.v
         v.until(5, 13.2)
         for name in ("Asgrim", "Flavian"):
@@ -903,13 +906,13 @@ class GiftTests(unittest.TestCase):
         self.buy_her_pickaxe(v)
         self.assertEqual((purse - v.held("Gold"), v.held("Gold", "Belethor") - his), (16, 16))
         self.assertEqual((v.held("Pickaxe"), v.held("HerPickaxe"), v.held("Tools", "Belethor")), (2, 1, 0))
-        made = v.game.audit()
+        made = things(v.game.audit())
         only_hers = v.copy()
         v.ask("Flavian", self.TAKE)
         self.assertEqual((v.held("Pickaxe", "Flavian"), v.held("HerPickaxe", "Flavian")), (1, 0))
         self.assertEqual(v.ask("Hallbera", "This is yours, I think."), ["SIGiftText"])
         self.assertEqual((v.held("Pickaxe", "Hallbera"), v.held("HerPickaxe", "Hallbera")), (0, 1))
-        self.assertEqual(v.game.audit(), made)
+        self.assertEqual(things(v.game.audit()), made)
         only_hers.lose("Pickaxe")
         only_hers.ask("Asgrim", self.TAKE)  # The player has no other
         self.assertEqual((only_hers.held("HerPickaxe", "Asgrim"), only_hers.held("Tools")), (1, 0))

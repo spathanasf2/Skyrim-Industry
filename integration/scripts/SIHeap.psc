@@ -246,6 +246,10 @@ EndFunction
 ; --- One worker for everything that takes time
 
 Event OnUpdate()
+    If Lies.Length == 0 ; In a save that gets all this only now the land can have news before OnInit() is done
+        RegisterForSingleUpdate(0.5)
+        Return
+    EndIf
     If Busy || taking
         ; If nothing has moved for half a minute, whoever was at work will not come back
         If beat != last

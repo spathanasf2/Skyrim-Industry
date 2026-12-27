@@ -370,7 +370,7 @@ FUNCTIONS = {name: (number, kinds) for name, number, kinds in _words(f"""
     GetInFaction:71=FACT GetFactionRank:73=FACT GetCrimeGold:459=FACT| GetCrimeGoldViolent:375=FACT|
     GetCrimeGoldNonviolent:376=FACT| GetInCell:67=CELL GetInCurrentLoc:359=LCTN GetInWorldspace:310=WRLD|FLST
     LocationHasKeyword:562=KYWD GetQuestRunning:56=QUST GetQuestCompleted:543=QUST GetStage:58=QUST
-    GetStageDone:59=QUST""")}
+    GetStageDone:59=QUST GetSitting:159 IsSwimming:185 IsRidingMount:327 IsInScene:590""")}
 
 
 def condition(function, first=0, compare="==", value=1, second=None, of=0, either=False):

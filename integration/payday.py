@@ -39,7 +39,6 @@ from integration.talk import FLAGS, answer_fields, topic_fields
 # plugin they are there for scripts at any time
 WANTED = {"Wilmuth": (0x09CCDA, b"ACHR"), "WilmuthsHouse": (0x016204, b"CELL")}
 SCRIPTS = ("SIPart", "SIPayday", "SIPayBag", "SIPayline", "SIPayer", "SICoinBag")
-mod.HOLDS.setdefault("idle", (b"IDLE",))  # Until branch_plugin.py has it. A gesture as the value of a property
 
 # 1E00 to 1EFF belong to the paydays. Each farm has a block of its own, and there is room for a third
 IDS = {"SIPaydayQuest": 0x1E00, "PaydayTill": 0x1E01, "SICoinBagSmall": 0x1E02, "SICoinBagMed": 0x1E03,

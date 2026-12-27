@@ -2,7 +2,7 @@
 
 A bank in Whiterun, a mine below the city walls and the smithy between them. They share one supply of real coin and real iron. Keep your savings there, work for them, trade with them or rob them. What you do has consequences. Some take a week to arrive, and nobody announces them.
 
-**Status** · This is the second release, with the bank in a house of its own. Skyrim has run the second release, its repairs included, and a trial of the house. Both together have only been played offline so far. [STATUS.md](STATUS.md) has the evidence.
+**Status** · Skyrim has run the bank, its house and [the land around it](#the-land-around-it). New are paydays that one can watch, rooms with a price, purses on the ground and coin that can weigh. Skyrim has tried their parts one by one. All together they have only been played offline so far. [STATUS.md](STATUS.md) has the evidence.
 
 **This page has two parts.** The first says what you can do and gives nothing else away. [The second](#for-developers) explains how the town works, day by day. Leave it for later if you want to find out for yourself.
 
@@ -60,16 +60,25 @@ On an ordinary day you will find
 
 Behind the bank a whole land goes on living: 240 households in ten towns, with purses, trades and choices of their own. Nobody announces anything. In Whiterun and Riften one can see it:
 
-- **At the counters.** Bread, ale, mead and iron ingots cost what the land asks for them at the moment, and the same reason decides how many lie there. In a bad year a loaf costs many times as much, and there is one.
-- **At the inns.** On the evening of a payday the Bannered Mare and the Bee and Barb are full, on others whole benches stay empty. While the street door of the Mare is locked, as during the battle for Whiterun, no guests come.
+- **At the counters.** Bread, ale, mead and iron ingots cost what the land asks for them at the moment, and the same reason decides how many lie there. In a bad year a loaf costs many times as much, and there is one. What you pay there goes to those who baked, brewed or dug it. They buy from you as well, for no more than the thing is worth there today, and only with coin that they can spare. What they cannot pay for you take home again. In Riften one smith stands behind Balimund's counter. Bring him iron every day, and his heap grows before your eyes. In Whiterun ingots still go to our own smithy.
+- **At the inns.** On some evenings the Bannered Mare and the Bee and Barb are full, on others whole benches stay empty. No calendar says when. At the Mare people come because there is coin for a mug in their pocket. Take it and they get up. Slip them some and they come. While the street door of the Mare is locked, as during the battle for Whiterun, no guests come.
+- **Payday.** The masters of the land choose the day themselves, and at two farms before Whiterun you can watch it. In the morning Wilmuth of Chillfurrow Farm and Severio of Pelagia Farm walk to the bank, and before eleven they are back with the bag. At half past five the hands come from the fields, at six they line up before the barrel, and one after the other gets real septims. The coin can be taken from a pocket from nine on, and the bag from the barrel before everybody's eyes. Whoever dies with it has it on them until the evening. Coin that you slip into that pocket reaches the hands. Whoever gets nothing stays and grumbles until late. While the battle for Whiterun lasts, or when Wilmuth or Severio is dead or the farm belongs to another home, nobody stands there.
+- **Rooms.** The Mare has three for rent, the Bee and Barb four, and strangers take them in the evening. Before seven you pay the price of the day, later more, the fewer are left. None is kept for you. If all are gone, somebody lies in the very bed that you know, and sells it for about twice as much, until noon. Whoever found none sleeps in the hall. All other inns of Skyrim are as before.
+- **Gold on the ground.** From 50 coins on, gold that you drop lies there in purses of 500, from 120,000 on in sacks, and above 1,200,000 as a heap. Where there is no room for that, all of it lies in very full purses. Take it up piece by piece, as much as you can carry. On a town's market or by the roads people find it in the evening and carry it home. In the wilds, in dungeons, in a house of your own and in our bank it stays yours for ever. Sixteen places at one time. What is dropped after that stays one coin of the stock game.
 - **In the windows at night.** Rooms over the shops empty when people leave and fill when they come. Empty ones are boarded up.
 
-What you do in the bank and at the mine does not reach the land yet, and what you buy at these counters is only counted. [The fabric](FABRIC.md) explains the rules, and [the roadmap](ROADMAP.md#the-fabric-enters-the-game-in-seven-steps) what follows.
+What you do in the bank and at the mine does not reach the land yet. Everything else does: what you buy, sell, drop, take, slip into a pocket or pay for a bed is in its books before the next evening. [The fabric](FABRIC.md) explains the rules, and [the roadmap](ROADMAP.md#the-fabric-enters-the-game-in-seven-steps) what follows.
 
 ## Good to know
 
 - The swords in your hands stay yours when you deliver swords. Put away any other iron sword that you have improved before you deliver all.
 - Your account is a promise. If somebody empties the strongbox, you may have to wait for a part of your coin.
+
+## The weight of coin
+
+`python -B -m integration.install --heavy` lets every coin weigh 0.01, so a hundred weigh one, a purse of 500 weighs five and a full strongbox about 14. `--no-heavy` takes that back. Without either word an update leaves it as it is. The build also writes it as `build/branch/SIHeavyCoin.zip` for a mod manager. Nothing else needs it.
+
+Nobody's gold is moved: whoever has a million carries 10,000 from the next load on. As in the stock game an overloaded player walks and cannot travel fast. With more than three times their limit, and more than one full load of it in coin, they stand still but for a few steps until they have dropped enough. That ends by itself within a second or two. It holds nobody who rides, sits, swims, acts in a scene or has the body of a beast. Nobody helps to carry.
 
 ## Install, update, remove
 
@@ -93,7 +102,7 @@ The mod joins a new game or one in progress, and suits a beginner as well as a v
 
 Save, close Skyrim and run the same command again, or build the zip again and let your mod manager replace the old one. Your account, the coin in the boxes and whatever is going on in town go on. That is also true for the first release: people are at work now, and a courier has a letter for you.
 
-**The land joins your game** a few seconds after you have loaded it. It begins in an ordinary week, so nothing jumps, and goes its own way from there. No two games get the same years.
+**The land joins your game** a few seconds after you have loaded it. It begins in an ordinary week, so nothing jumps, and goes its own way from there. No two games get the same years. A land that lives in your game already stays the same one, with its people and their coin, and goes on by the new rules. Whoever sits at the Mare while you update stays that evening.
 
 **The bank has moved.** In the first two releases it was in the arch between the market and the Gildergreen. Its strongbox, its people and everything that is going on there move into the house when you load your save, and a sheet in the arch says where. If you saved inside the old rooms, you stand before the new door. The floor of those rooms stays behind, with whatever you had put down there and with everybody who has died there. So pick up your things and search the dead before the update.
 
@@ -105,7 +114,7 @@ Take no other mod out in the same step. If one of its scripts was at work when y
 
 Best remove the mod while an iron sword costs its usual price at Warmaiden's. Ulfberth then has nothing to complain about. If the courier has not found you yet, wait for him or look in at the bank once. Else he comes later with empty hands.
 
-1. Fetch what is yours: your coin from the bank, and what you had once left with Severio from the small chest at Pelagia Farm. Both go with the mod.
+1. Fetch what is yours: your coin from the bank, what you had once left with Severio from the small chest at Pelagia Farm, and gold that lies on the ground in purses, sacks or a heap. All of it goes with the mod.
 2. Walk a few streets away from the bank and save after a quarter past eight in the evening. The bank is closed then, and Severio's house is private again, as in the stock game. By day it would stay open to everybody. Close Skyrim.
 3. Take the mod out:
 
@@ -128,9 +137,7 @@ Do the same for `001051DA`, `001051D8`, `001051D9`, `001051DC` and `001051DB`.
 
 ### Other mods
 
-None has been tried together with this one yet. Open Cities moves the streets of Whiterun into another world, so our things would stay behind in a city that nobody enters. Mods that change Severio Pelagia's house, inside or outside, cannot be used together with this one. Those that rebuild the yard of Warmaiden's or the street below the house may cover our things. The battle for Whiterun does not harm the bank's house. Mods that refurnish the Bannered Mare or the Bee and Barb may collide with a new table and benches there. If a mod moves the houses of Whiterun or Riften, boards before their windows may hang in the air: `set SIRoomsBoards to 0` in the console takes them away by the next evening.
-
-The build also writes `build/branch/SIHeavyCoin.zip`. It gives every coin a weight of 0.01, so a full strongbox weighs about 14. Nothing else needs it.
+None has been tried together with this one yet. Open Cities moves the streets of Whiterun into another world, so our things would stay behind in a city that nobody enters. Mods that change Severio Pelagia's house, inside or outside, cannot be used together with this one. Those that rebuild the yard of Warmaiden's or the street below the house may cover our things. The battle for Whiterun does not harm the bank's house. Mods that refurnish the Bannered Mare or the Bee and Barb may collide with a new table, benches and bedrolls there. Mods that replace how rooms are rented, or give `RoomCost` a value of their own as a constant, win over ours. The sentence about the room is English in every language, because our record replaces it. If a mod moves the houses of Whiterun or Riften, boards before their windows may hang in the air: `set SIRoomsBoards to 0` in the console takes them away by the next evening.
 
 [Rare gear](RARE.md) is another add-on that nothing else needs. With it enchanted weapons, armour and jewellery are about ten times rarer in most chests and shops. `python -B -m integration.install --rare` adds it.
 

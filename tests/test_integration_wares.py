@@ -28,7 +28,6 @@ from records import iter_records
 from tests.test_integration_compile import creation_kit
 
 
-ALL_SCRIPTS = tuple(dict.fromkeys((*SCRIPTS, *wares.SCRIPTS, *land.SCRIPTS)))
 TITLES = [good.title for good in wares.GOODS]
 FRAME = Fraction(16, 1000)  # What a call to the engine takes
 # Bread, ale and iron on some days, in percent of the usual
@@ -48,37 +47,26 @@ class StandIn:
         self.builder = builder
         self.signs = {land.NAMED(town, what): (land.SIGN(number, i), land.USUAL.get(what.lower(), 0))
                       for town, number in land.TOWNS.items() for i, what in enumerate(land.WHAT)}
-        builder.learn([{"name": "SIFabricBooks", "id": "1700"}, *(
+        builder.learn([{"name": "SIFabricBooks", "id": "1700"}, {"name": "SIFabricClock", "id": "1701"},
+                       {"name": "SIStreetQuest", "id": "1702"}, *(
             {"name": name, "id": f"{number:X}"} for name, (number, _) in self.signs.items())])
 
     def add(self):
         for name, (number, value) in self.signs.items():
             self.builder.figure(name, f"{number:X}", value, "l")
         self.builder.plugin.quest(0x1700, "SIFabricBooks", start=True, once=True, scripts=[esp.Script("SIFabric")])
-
-
-class Together:
-    """Several parts in the place of one, for as long as assembly.py does not know the wares."""
-
-    def __init__(self, *parts):
-        self.parts = parts
-
-    def add(self):
-        for part in self.parts:
-            part.add()
+        self.builder.plugin.quest(0x1702, "SIStreetQuest", once=True, scripts=[esp.Script("SIStreet")])  # Both asleep
+        self.builder.plugin.quest(0x1701, "SIFabricClock", once=True, scripts=[self.builder.script(
+            "SIFabricClock", Books="SIFabricBooks", Crier="SIStreetQuest", Street=list(self.signs), Shown=[0] * len(self.signs),
+            Roads=list(self.signs)[:1], Ways=[0])])
 
 
 @functools.lru_cache(maxsize=2)
 def built(ground=StandIn):
     """The mod with the stand-in for the land or with the real one, and with its scripts."""
-    data, scripts, last = creation_kit() / "Data", rehearse.compiled(ALL_SCRIPTS), assembly.talk.Talk
-    if hasattr(assembly, "wares"):
-        change = patch.object(land, "Land", ground)
-    else:
-        change = patch.object(assembly.talk, "Talk", lambda builder, words: Together(
-            ground(builder, land.start_land()), wares.Wares(builder, data), last(builder, words)))
-    with change:
-        return assembly.build(data, scripts), scripts
+    scripts = rehearse.compiled(SCRIPTS)
+    with patch.object(land, "Land", ground):
+        return assembly.build(creation_kit() / "Data", scripts), scripts
 
 
 class Town:

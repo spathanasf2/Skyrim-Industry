@@ -198,8 +198,9 @@ class Save:
         new.settle()
 
         def words(value):
-            return value.name if isinstance(value, Thing) else list(map(words, value)) if isinstance(
-                value, Array) else None  # Figures may differ
+            if isinstance(value, Array):
+                return found if any(found := list(map(words, value))) else None
+            return value.name if isinstance(value, Thing) else None  # Figures may differ, and whole rows of them
 
         for name, wanted in new.names.items():
             there = self.game.names.get(name)

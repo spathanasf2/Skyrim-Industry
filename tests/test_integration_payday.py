@@ -15,45 +15,21 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from integration import (assembly, fake_payday, guests, land, navmesh, payday, pex, rehearse,  # noqa: F401
-                         releases, session_payday, takeover)
+from integration import assembly, navmesh, payday, pex, rehearse, releases, session_payday, takeover
 from integration.branch_plugin import SCRIPTS
 from integration.fake_talk import speak_to
 from records import iter_records
+from tests import whole_mod
 from tests.test_integration_compile import creation_kit
 
 
 PLAN = assembly.plan("payday.json")
-OURS = tuple(dict.fromkeys((*SCRIPTS, *land.SCRIPTS, *guests.SCRIPTS, *payday.SCRIPTS)))
 CHILL, PELAGIA, HOME0, PLAYER = 18, 17, 224, 510
 
 
-class Together:
-    """Several parts in the place of one, for as long as assembly.py does not know the paydays."""
-
-    def __init__(self, *parts):
-        self.parts = parts
-
-    def add(self):
-        for part in self.parts:
-            part.add()
-
-
-@functools.lru_cache(maxsize=1)
 def built():
-    """The whole mod with the paydays, without its scripts, and those by name."""
-    data, scripts, last = creation_kit() / "Data", rehearse.compiled(OURS), guests.Guests
-    if hasattr(assembly, "payday"):
-        return assembly.build(data, scripts), scripts
-    stock = assembly.stock
-
-    def late(builder, inns):
-        builder.learn([{"name": name, "cell": f"{number:06X}"} for name, (number, _) in payday.WANTED.items()])
-        return Together(last(builder, inns), payday.Payday(builder, PLAN, inns))
-
-    with patch.object(assembly.guests, "Guests", late), patch.object(
-            assembly, "stock", lambda data, site, more: stock(data, site, {**more, **payday.WANTED})):
-        return assembly.build(data, scripts), scripts
+    """The whole mod without its scripts, and those by name."""
+    return whole_mod.finished(), rehearse.compiled(SCRIPTS)
 
 
 class Books:

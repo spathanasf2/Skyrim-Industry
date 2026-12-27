@@ -1,6 +1,6 @@
 """The land joins a save of the first release and lives there for more than two weeks.
 
-    python -B -m integration.live land       about eight minutes
+    python -B -m integration.live land       about twelve minutes
     python -B -m integration.rehearse land   the same with a save that the simulated game makes
 
 SILandTest begins in a new game and lets it save. swap() of session_takeover.py puts the kept save of the first release
@@ -290,5 +290,5 @@ def judge(log):
 
 
 TEST = live.Test(files, tuple(dict.fromkeys(("SILandTest", "SILandPart", "SIAlone", *land.SCRIPTS, *SCRIPTS))),
-                 (NAME, PLUGIN), "SILandTest", "land,done", judge, 900, during=session_takeover.during, prepare=prepare,
+                 (NAME, PLUGIN), "SILandTest", "land,done", judge, 1080, during=session_takeover.during, prepare=prepare,
                  simulated=dict(clamp=True, frame=Fraction(1, 60), classes=instead(simulated)))

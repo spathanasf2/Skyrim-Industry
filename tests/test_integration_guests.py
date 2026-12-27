@@ -12,8 +12,7 @@ import struct
 import unittest
 from unittest.mock import patch
 
-from integration import (assembly, branch_plugin, esp, fake_pockets, guests, land, live, navmesh, people, rehearse,
-                         session_guests, takeover)
+from integration import assembly, esp, guests, land, live, navmesh, people, rehearse, session_guests, takeover
 from integration.branch_plugin import NAME, SCRIPTS
 from integration.fake_people import Actor
 from records import iter_records
@@ -27,9 +26,7 @@ INNS, RANKS, EACH = PLAN["inns"], PLAN["ranks"], len(PLAN["ranks"])
 HANDS = [i for i, guest in enumerate(INNS[0]["guests"]) if guest["called"] == guests.HAND]
 HOME0 = 224  # The first home in the books
 WAGE, MUGS = 20, 60  # Coins
-OURS = tuple(dict.fromkeys((*SCRIPTS, *land.SCRIPTS, *guests.SCRIPTS)))
 WHITERUN, WILDS, MARKET, STABLES = 0x01A270, 0x000D74, (25097, -7875, -3380), (19000, -7600, -3400)
-KNOWN = {"worldspace": (b"WRLD",)}  # Until branch_plugin.py has it
 # Where people of stock scenes in the Bee and Barb stand or go: Maramal, who preaches there when the player first comes
 # in, the two whom he scolds, and Brynjolf in the evening
 SCENES = 0x05CE28, 0x05CE2D, 0x05CE2C, 0x020F18
@@ -42,46 +39,13 @@ OTHERS = {0x0BEB0B: 1, 0x0BEB0C: 2, 0x0BEB0F: 1, 0x0BEC2E: 0}
 SITS = 0x40  # The highest byte of MNAM: people sit there, and do not lean or sleep
 
 
-def assembled(data, real=assembly.assemble):
-    """The Builder with the land and the guests. Until assembly.py knows them, they come last."""
-    if "guests" in vars(assembly):
-        return real(data)
-    stock = assembly.stock
-    with patch.object(assembly, "stock", lambda data, site, more: stock(data, site, {**more, **guests.wanted(PLAN)})):
-        builder = real(data)
-    country = [] if "SIFabricBooks" in builder.plan else [land.Land(builder, land.start_land())]
-    for part in (*country, guests.Guests(builder, PLAN)):
-        part.add()
-    return builder
-
-
-@functools.lru_cache(maxsize=1)
-def living():
-    """The finished mod without its scripts."""
-    with patch.object(assembly, "assemble", assembled), patch.dict(branch_plugin.HOLDS, KNOWN):
-        return assembly.build(creation_kit() / "Data", rehearse.compiled(OURS))
-
-
-@functools.lru_cache(maxsize=1)
-def finished():
-    """The same with a land that never works off a day, so that a test can say how many sit at the inns."""
-    contents = esp.load(living()[NAME])
-    for row in contents.records:
-        if row.name == "SIFabricClock":
-            row.fields = [(tag, data) for tag, data in row.fields if tag != b"VMAD"]
-    return {**living(), NAME: esp.dump(contents)}
-
-
 def play(*changes, **options):
-    """The live session with the simulated game in place of Skyrim, as in whole_mod.py, and with the real land."""
-    scripts = tuple(dict.fromkeys((*session_guests.TEST.scripts, *land.SCRIPTS)))
-    with patch.object(whole_mod, "finished", living), patch.dict(branch_plugin.HOLDS, KNOWN), \
-            patch.object(session_guests.TEST, "scripts", scripts):
-        return whole_mod.play("guests", *changes, **options)
+    """The live session with the simulated game in place of Skyrim."""
+    return whole_mod.play("guests", *changes, **options)
 
 
 def world(files=None, **options):
-    return rehearse.world(files or finished(), rehearse.compiled(OURS), creation_kit() / "Data" / "Skyrim.esm",
+    return rehearse.world(files or whole_mod.asleep(), rehearse.compiled(SCRIPTS), creation_kit() / "Data" / "Skyrim.esm",
                           clamp=True, **options)
 
 
@@ -330,7 +294,7 @@ class Evenings:
 class RecordTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.rows = {row.id: row for row in esp.load(finished()[NAME]).records}
+        cls.rows = {row.id: row for row in esp.load(whole_mod.finished()[NAME]).records}
         cls.names = {row.name: row for row in cls.rows.values() if row.name}
         cls.mine = {form: row for form, row in cls.rows.items() if form >> 24 and 0x1D00 <= form & 0xFFFFFF < 0x1E00}
         cls.skyrim = creation_kit() / "Data" / "Skyrim.esm"
@@ -413,10 +377,9 @@ class RecordTests(unittest.TestCase):
     def test_a_face_that_the_game_would_not_show_is_refused(self):
         plan, real = assembly.plan("inns.json"), assembly.plan
         plan["inns"][0]["guests"][3]["faces"][1] = "0EA0A2"  # A guard, whose own face is borrowed
-        with patch.dict(globals(), PLAN=plan), patch.object(
-                assembly, "plan", lambda name: plan if name == "inns.json" else real(name)):
+        with patch.object(assembly, "plan", lambda name: plan if name == "inns.json" else real(name)):
             with self.assertRaisesRegex(ValueError, "Mare04 cannot have the face 0EA0A2"):
-                assembled(creation_kit() / "Data")
+                assembly.assemble(creation_kit() / "Data")
 
     def test_the_script_asks_the_street_door_of_each_inn(self):
         """The two of the Mare are those that the stock game locks while the city is under attack."""
@@ -538,7 +501,7 @@ class RoomTests(unittest.TestCase):
                 self.assertFalse(any(guests.within(row, *guest["at"][:2]) for row in inn["furniture"]), guest)
 
     def test_only_the_guests_sit_on_their_furniture_and_people_walk_around_what_is_cut_out_of_the_walk_map(self):
-        rows = {row.id & 0xFFFFFF: row for row in esp.load(finished()[NAME]).records if row.id >> 24}
+        rows = {row.id & 0xFFFFFF: row for row in esp.load(whole_mod.finished()[NAME]).records if row.id >> 24}
         for t, inn in enumerate(INNS):
             for i, row in enumerate(inn["furniture"]):
                 piece = rows[guests.number("furniture", t, i)]
@@ -582,7 +545,7 @@ class EveningTests(unittest.TestCase):
 
     def test_the_real_land_fills_the_inns(self):
         """Eight evenings in a game in which it works off its days. Each town has its own payday."""
-        inns, seen = Evenings(world(living()).game, news=None), []
+        inns, seen = Evenings(whole_mod.world().game, news=None), []
         for _ in range(8):
             inns.at(21.5)
             sign = int(inns.game.find(land.NAMED("Riften", "Inn")).value)
@@ -1198,13 +1161,13 @@ class PocketTests(unittest.TestCase):
 
     def test_a_gold_rain_in_midweek_fills_the_room(self):
         """Sixty coins for every home of Whiterun just before a thin evening. The real land, with the calendar's days."""
-        inns = Evenings(world(living()).game, news=None)
+        inns = Evenings(whole_mod.world().game, news=None)
         seen = []
         for day in range(9):
             inns.at(21)
             seen.append(inns.inside()[0])
         thin = min(range(3, 9), key=lambda day: seen[day]) - 1
-        inns = Evenings(world(living()).game, news=None)
+        inns = Evenings(whole_mod.world().game, news=None)
         for day in range(thin):
             inns.at(21)
         inns.at(18)
@@ -1303,7 +1266,7 @@ class OldSaveTests(unittest.TestCase):
             if before > 9:
                 break
         self.assertGreater(before, 9)
-        inns = Evenings(takeover.take_over(old, old.game.save(), world(living())).load(), news=None)
+        inns = Evenings(takeover.take_over(old, old.game.save(), whole_mod.world()).load(), news=None)
         inns.game.play(0.4)
         self.assertEqual(inns.inside()[0], before)
         inns.enter(0)
@@ -1332,6 +1295,8 @@ class OldSaveTests(unittest.TestCase):
                 held = {thing.name: dict(thing.items) for thing in old.game.living}
                 game = takeover.take_over(old, old.game.save(), world()).load()
                 inns = Evenings(game)
+                if clock := game.names.get("SIFabricClock"):  # It runs in a save that has the land. Here the test says all
+                    clock.UnregisterForUpdateGameTime(game)
                 inns.at(19.3)
                 inns.news(17, 34)
                 inns.at(21)  # Here nobody has called Renew(), so the price of a mug is any number

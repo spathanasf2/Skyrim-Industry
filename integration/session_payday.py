@@ -1,6 +1,6 @@
 """Pay in person at both farms before Whiterun, in the finished mod with the real land, with nobody at the keyboard.
 
-    python -B -m integration.live payday         about thirteen minutes
+    python -B -m integration.live payday         about seventeen minutes
     python -B -m integration.rehearse payday     the same in the simulated game
 
 SIPaydayLineTest gives both farms hands and coin, because the land may have few of both there. On the next evening they
@@ -157,4 +157,4 @@ def judge(log):
 TEST = live.Test(
     files, tuple(dict.fromkeys((PLUGIN, "SIAlone", *payday.SCRIPTS, *guests.SCRIPTS, *land.SCRIPTS,
                                 *branch_plugin.SCRIPTS))),
-    (branch_plugin.NAME, f"{PLUGIN}.esp"), LOG, "payday,done", judge, 1300, simulated=dict(clamp=True))
+    (branch_plugin.NAME, f"{PLUGIN}.esp"), LOG, "payday,done", judge, 1500, simulated=dict(clamp=True))

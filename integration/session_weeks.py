@@ -1,7 +1,8 @@
 """Some weeks in Whiterun and Riften with everything that the land shows, with nobody at the keyboard.
 
-    python -B -m integration.live weeks         about sixteen minutes
+    python -B -m integration.live weeks         about twenty-four minutes
     python -B -m integration.rehearse weeks     the same in the simulated game
+    ... weeks --light                           the same with coin that weighs nothing, as without install.py --heavy
 
 The other sessions of the land look at one part each and mostly set its numbers themselves. Here a new game begins, and
 the land's own numbers decide. SIWeeksTest only lets the clock go on, as somebody does who waits, and follows PLAN. The
@@ -60,7 +61,7 @@ VIEWS = (-128, -1075, 72, 0), (-205, -590, 70, 40)  # From the door of each inn,
 SPOTS = "in the market", "north side of the market"  # Of session_rooms.SPOTS, one in each town
 COACHES = 0x108D8D, 0x0B0A00  # Where the carriages stop at Whiterun and Riften. The first is 480 from a piece of road
 SEVERIO = 0x02C927
-SLOW, SMOOTH = 20, 0.025  # Seconds that an evening may take, and from picture to picture
+SLOW, SMOOTH = 60, 0.025  # Seconds that an evening may take, so that all pockets are full long before eight, and from picture to picture
 CACHE, RAIN, FULL = 20000, 60, 12  # Coins by the road, for each home, and how many guests make a full room
 
 
@@ -77,8 +78,9 @@ def title(i):
 
 # --- The plugin
 
-def files(scripts):
-    """The finished mod, the plugin that spends these weeks in it, and the window that buys by itself."""
+def files(scripts, weight=branch_plugin.COIN_WEIGHT):
+    """The finished mod, the plugin that spends these weeks in it, and the window that buys by itself. weight is that of a
+    coin. With 0 it is the game of somebody who has not asked for it."""
     whole, contents, shop, form = session_days.beside(
         f"{PLUGIN}.esp", "Some weeks in Whiterun and Riften. Not part of the mod.", scripts, named=False)
     plugin = shop.plugin
@@ -114,7 +116,7 @@ def files(scripts):
         Talkers=list(map(form, session_wares.TALKERS)), Errand=errand, Gold=form(0xF),
         GameHour=form(CLOCK["GameHour"]))))
     known = headers(installed_game() / "Data" / branch_plugin.MASTER, foreign(plugin.records.values()))
-    return {**whole, **branch_plugin.heavy_coin(branch_plugin.gold_coin(installed_game() / "Data")),
+    return {**whole, **branch_plugin.heavy_coin(branch_plugin.gold_coin(installed_game() / "Data"), weight),
             **shop.finish(scripts, kinds={form: kind for form, (kind, _) in known.items()}, master=contents),
             "Interface/bartermenu.swf": robot.window(names=tuple(ERRANDS.values()))}
 
@@ -378,5 +380,5 @@ def judge(log):
 
 
 TEST = live.Test(files, tuple(dict.fromkeys((PLUGIN, "SIAlone", *branch_plugin.SCRIPTS))),
-                 (branch_plugin.NAME, branch_plugin.HEAVY_COIN, f"{PLUGIN}.esp"), LOG, "weeks,done", judge, 1260,
+                 (branch_plugin.NAME, branch_plugin.HEAVY_COIN, f"{PLUGIN}.esp"), LOG, "weeks,done", judge, 1800,
                  simulated=dict(clamp=True), prepare=prepare)

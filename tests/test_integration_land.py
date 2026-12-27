@@ -18,41 +18,23 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from integration import assembly, branch_plugin, esp, guests, land, pex, rehearse, session_land, session_renew, takeover, wares
-from integration.branch_plugin import NAME
+from integration import esp, land, pex, rehearse, session_land, session_renew, takeover
+from integration.branch_plugin import NAME, SCRIPTS
 from integration.compile import SOURCES
 from integration.fake_game import FakeGame, GlobalVariable, Quest
 from integration.session_land import checksum, rules
 from tests import whole_mod
 from tests.test_integration_compile import creation_kit
 from tests.test_integration_house import package
-from tests.whole_mod import altered, rewritten
+from tests.whole_mod import rewritten
 
 
-# The scripts of the parts that the assembly has, also of those that branch_plugin.py does not name yet
-SCRIPTS = tuple(dict.fromkeys((*branch_plugin.SCRIPTS, *land.SCRIPTS, *(
-    name for part in (guests, wares) for name in getattr(part, "SCRIPTS", ())))))
 OURS = range(0x1700, 0x1B00)
 MOMENT = 0.05  # Hours
 
 
-@functools.lru_cache(maxsize=1)
-def finished():
-    """The finished mod. As long as the assembly does not know the land, it is added here."""
-    plain = assembly.assemble
-
-    def assemble(data):
-        builder = plain(data)
-        if "SIFabricBooks" not in builder.plan:
-            land.Land(builder, land.start_land()).add()
-        return builder
-
-    with patch.object(assembly, "assemble", assemble):
-        return assembly.build(creation_kit() / "Data", rehearse.compiled(SCRIPTS))
-
-
 def world(files=None, **options):
-    return rehearse.world(files or finished(), rehearse.compiled(SCRIPTS), creation_kit() / "Data" / "Skyrim.esm",
+    return rehearse.world(files or whole_mod.finished(), rehearse.compiled(SCRIPTS), creation_kit() / "Data" / "Skyrim.esm",
                           clamp=True, **options)
 
 
@@ -534,7 +516,7 @@ class BrokenTests(unittest.TestCase):
 class RecordTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.rows = [row for row in esp.load(finished()[NAME]).records if row.id >> 24 == 1]
+        cls.rows = [row for row in esp.load(whole_mod.finished()[NAME]).records if row.id >> 24 == 1]
         cls.names = {row.name: row for row in cls.rows if row.name}
 
     def test_it_keeps_to_its_own_numbers(self):
@@ -580,12 +562,13 @@ class RecordTests(unittest.TestCase):
 
     def test_whoever_has_news_to_hear_is_told(self):
         """SIStreet does not say itself when a part is forgotten, because its properties are Hidden. Nor when one has
-        deeds that it never asks for. A part may tell others of its own, as the lodgers their usher."""
+        deeds that it never asks for. A part may tell others of its own, as the lodgers their usher and the paydays each farm."""
         scripts, told, waiting, known = rehearse.compiled(SCRIPTS), set(), set(), {}
         for row in self.rows:
             if row.kind == b"QUST" and row.first(b"VMAD"):
                 for item in esp.read_scripts(row.kind, row.first(b"VMAD")).scripts:
-                    forms = {int(value) for value in item.properties.values() if isinstance(value, esp.Form)}
+                    forms = {int(form) for value in item.properties.values()
+                             for form in (value if isinstance(value, list) else [value]) if isinstance(form, esp.Form)}
                     if item.name == "SIStreet":
                         told = forms
                     elif item.name != "SIFabricClock" and any(map(scripts[item.name].function, ("news", "before"))):
@@ -593,7 +576,9 @@ class RecordTests(unittest.TestCase):
                         known[row.id] = forms
         self.assertEqual(told, {self.names[name].id for name in land.NEWS.values() if name in self.names})
         self.assertLessEqual(told, waiting)
-        self.assertLessEqual(waiting - told, set().union(*(known[quest] for quest in told)))
+        while more := waiting & set().union(*(known[quest] for quest in told)) - told:
+            told |= more
+        self.assertEqual(waiting - told, set())
 
 
 @unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
@@ -655,7 +640,7 @@ class NewGameTests(unittest.TestCase):
     def test_the_bank_does_not_notice_it(self):
         """Not one coin of the town is different from a game in which the land sleeps."""
         towns = []
-        for files in (finished(), asleep()):
+        for files in (whole_mod.finished(), whole_mod.asleep()):
             game = world(files).game
             game.settle()
             for _ in range(8):
@@ -668,14 +653,6 @@ class NewGameTests(unittest.TestCase):
 def figures(game):
     """Every figure in the books of the town."""
     return {name: value for name, value in takeover.books(game).items() if name != "::people_var"}
-
-
-def asleep():
-    """The finished mod with a clock that never begins, so the land stands still."""
-    contents = esp.load(finished()[NAME])
-    altered("SIFabricClock", b"DNAM", lambda data: bytes([data[0] & ~esp.START]) + data[1:])(
-        {row.name: row for row in contents.records})
-    return {**finished(), NAME: esp.dump(contents)}
 
 
 @unittest.skipUnless(creation_kit(), "needs Skyrim SE with its Creation Kit")
@@ -696,7 +673,7 @@ class OldSaveTests(unittest.TestCase):
         for release, days in (("town-1", 6), ("town-2", 11), ("town-3", 16)):
             with self.subTest(release):
                 old, towns = self.grown(release, days), []
-                for files in (finished(), asleep()):
+                for files in (whole_mod.finished(), whole_mod.asleep()):
                     game = takeover.take_over(old, old.game.save(), world(files)).load()
                     game.settle()
                     game.play(MOMENT)
@@ -732,20 +709,10 @@ class OldSaveTests(unittest.TestCase):
                 game.audit()
 
 
-@contextmanager
-def with_the_land():
-    """whole_mod.play() with the mod above."""
-    scripts = tuple(dict.fromkeys((*session_land.TEST.scripts, *SCRIPTS)))
-    with patch.object(whole_mod, "finished", finished), patch.object(session_land.TEST, "scripts", scripts), \
-            patch.object(session_renew.TEST, "scripts", scripts):
-        yield
-
-
 @unittest.skipUnless(creation_kit() and session_land.RELEASE.is_dir(), "needs the Creation Kit and the first package")
 class SessionTests(unittest.TestCase):
     def test_the_session_holds(self):
-        with with_the_land():
-            failed, log, _ = whole_mod.play("land")
+        failed, log, _ = whole_mod.play("land")
         self.assertEqual(failed, [])
         self.assertEqual(log.lower().count("land,day,"), len(session_land.STEPS))
         self.assertEqual(log.lower().count("|picture|"), len(session_land.SHOWS))
@@ -753,8 +720,8 @@ class SessionTests(unittest.TestCase):
     def test_a_smith_without_his_rest_is_slow_whatever_the_land_does(self):
         """As in the first two live sessions, where Skyrim's five seconds after a talk looked like the work of the land.
         Now the same talk with the land asleep is just as slow, so only the missing rest is reported."""
-        finished()  # The change is only for the session's own script
-        with with_the_land(), rewritten(lambda scripts: scripts["SILandTest"].function("Depart"), 8.0, 1.0):
+        whole_mod.finished()  # The change is only for the session's own script
+        with rewritten(lambda scripts: scripts["SILandTest"].function("Depart"), 8.0, 1.0):
             failed, log, _ = whole_mod.play("land")
         self.assertEqual(failed, ["He had his rest before each talk but one"])
         said = dict(re.findall(r"land,talk,(\w+),([\d.]+)", log.lower()))
@@ -762,7 +729,7 @@ class SessionTests(unittest.TestCase):
 
     def test_a_land_that_joins_on_a_wrong_day_is_noticed(self):
         """Its people would remember other days than those of the calendar, and paydays would fall on another weekday."""
-        with with_the_land(), rewritten(lambda scripts: scripts["SIFabricClock"].function("Join"), 7, 5):
+        with rewritten(lambda scripts: scripts["SIFabricClock"].function("Join"), 7, 5):
             failed, *_ = whole_mod.play("land")
         self.assertTrue(any("last Sundas" in claim for claim in failed), failed)
 
@@ -770,14 +737,13 @@ class SessionTests(unittest.TestCase):
 @unittest.skipUnless(creation_kit() and session_renew.RELEASE.is_dir(), "needs the Creation Kit and the fourth package")
 class RenewSessionTests(unittest.TestCase):
     def test_the_session_holds(self):
-        with with_the_land():
-            failed, *_ = whole_mod.play("renew")
+        failed, *_ = whole_mod.play("renew")
         self.assertEqual(failed, [])
 
     def test_rows_of_another_land_are_noticed(self):
         """Without the step in Migrate() the masters would pay on the days of other people, and most of them never."""
         scripts = rehearse.compiled
-        with with_the_land(), patch.object(rehearse, "compiled", lambda names: {
+        with patch.object(rehearse, "compiled", lambda names: {
                 **scripts(names), **({"SIFabric": still(scripts(("SIFabric",))["SIFabric"])} if "SIFabric" in names else {})}):
             failed, *_ = whole_mod.play("renew")
         self.assertIn("Every master has a payday before them, none behind them", failed)

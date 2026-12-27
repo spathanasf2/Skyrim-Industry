@@ -159,8 +159,9 @@ def _records(old, new):
         for key in before.keys() & after.keys():
             for name, value in after[key].items():
                 if before[key].get(name, value) != value:
+                    own = key[1] == "sifabric" and name[0] in "ms"  # Of the land of a new game. An old save keeps its own
                     brought = f"{key[1]}.{name}" in BROUGHT and "sihouse" in new.scripts
-                    yield (NOTE if brought else STEP), what, f"gives {key[1]}.{name} another value, but " + (
+                    yield (NOTE if own or brought else STEP), what, f"gives {key[1]}.{name} another value, but " + (
                         "SIHouse does so in old saves" if brought else "not in old saves")
     for number in new.records.keys() - old.records.keys():
         yield NOTE, f"{new.records[number].kind.decode()} {number:X} {new.records[number].name}".rstrip(), "is new"

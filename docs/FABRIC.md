@@ -1,10 +1,10 @@
 # The fabric
 
-27 December 2026. The second version, after two teams attacked the first, and since then [ships from other lands](#a-visitor-with-ten-million-coins). One set of rules for 240 households in ten towns. Nearly everything below is a model in Python, and the same rules as a compiled Papyrus script in the project's simulated game.
+27 December 2026. The third version. Two teams attacked the first one, then [ships from other lands](#a-visitor-with-ten-million-coins) came in, and now [paydays that people choose, evenings from the purse, beds, gold on the ground and other strongrooms](#what-has-changed-for-step-2). One set of rules for 240 households in ten towns. Nearly everything below is a model in Python, and the same rules as a compiled Papyrus script in the project's simulated game.
 
-**Skyrim has run it twice, before and after the ships came in.** In the night to 27 December a land of five years lived there for another 42 days each time, beside the bank's house. Coin, work, homes, prices, shelves and what the street is told were compared after fourteen steps and never differed from the model: after eleven single evenings, a theft, a save with a death and a load in the middle of the reckoning, and a month at once. An evening took 4 to 14 seconds in the background and the month 221 and 225. The game drew a picture every 16 milliseconds all the while, as it does without the fabric. Nothing of it can be seen in the streets yet.
+**Skyrim has run it twice, before and after the ships came in.** In the night to 27 December a land of five years lived there for another 42 days each time, beside the bank's house. Coin, work, homes, prices, shelves and what the street is told were compared after fourteen steps and never differed from the model: after eleven single evenings, a theft, a save with a death and a load in the middle of the reckoning, and a month at once. An evening took 4 to 14 seconds in the background and the month 221 and 225. The game drew a picture every 16 milliseconds all the while, as it does without the fabric. Since then Skyrim has shown it in the streets as well, see [STATUS.md](STATUS.md). The third version has not run there yet.
 
-**The tables are older than the ships** where they do not say otherwise. Side by side, ordinary worlds hardly differ with and without them: 5.2 and 5.4 of 100 homes hungry, 34 and 33 people without a master, bread moving by 15 percent in four weeks in both, 2.8 and 2.6 strongrooms. The yardstick gives 34 and 34 of 38 checks instead of 33 and 34 in two new batches. **[measured]**
+**The tables are older than the third version** unless they name it, and older than the ships where they do not say otherwise. Side by side, ordinary worlds hardly differ with and without them: 5.2 and 5.4 of 100 homes hungry, 34 and 33 people without a master, bread moving by 15 percent in four weeks in both, 2.8 and 2.6 strongrooms. The yardstick gives 34 and 34 of 38 checks instead of 33 and 34 in two new batches. **[measured]**
 
 Marks: **[measured]** by the scripts in [`fabric/`](../fabric/core.py), **[read]** in the installed files by an earlier team, **[chosen]** by us, **[guess]**.
 
@@ -12,12 +12,27 @@ Marks: **[measured]** by the scripts in [`fabric/`](../fabric/core.py), **[read]
 
 - **It lives by itself, and it is calmer.** Bread in a large town moves by 15 percent in four weeks. It was 50. A deed can now be told from chance for about half a year. **[measured]**
 - **It grows out of the weight of coin.** There is a strongroom somewhere in 96 of 100 weeks, it was about 75. Without weight there is none, 19 people are out of work instead of 32, and 18 carts travel instead of 12. **[measured]**
-- **A payday is seen.** All places of a town pay on the same day. That evening 19 seats at the inn are taken, on others 5. If the largest place cannot pay, three of them stay empty. **[measured]**
+- **A payday is seen, and nobody writes it down.** Masters drift to a common day by themselves. That evening 20 homes of Whiterun sit at the inn. After a payday without pay it is 2, and 34 when 60 coins rain on every home in midweek. **[measured, third version, 32 worlds]**
 - **The poor starve, not the rich.** 14 of 100 homes of the poorest tenth, 3 of the richest. It used to be 14 and 8. **[measured]**
 - **The peoples stay who they are.** After ten years 70 of 100 homes in Stormcloak holds are for the Stormcloaks and 30 in the Empire's. It used to end at 44 and 48. **[measured]**
 - **Script and model are the same** on all 800 days compared, this time with everything that the model does and 300 deeds of a visitor out of fourteen kinds. **[measured]**
-- **The yardstick likes it a little less:** 33 of 38 checks in each of six batches, the first version had 34 to 35. Calmer prices push people less, so demand 3 is the weakest now. **[measured]**
+- **The yardstick likes it a little less:** 32, 33, 32 and 34 of 38 checks with the third version, 33 in each of six batches with the second, 34 to 35 with the first. Calmer prices push people less, so demand 3 is the weakest now. **[measured]**
 - **Not solved:** loot money that the player spends makes a town dear, a single pair of hands is not seen even in a village, a workshop or a strongroom that you only pay for loses your coin, and nobody can tell which thief moved a price. See [Weak points](#weak-points).
+
+## What has changed for step 2
+
+| | Before | Now | Measured |
+| --- | --- | --- | --- |
+| Payday | One day of the week for the whole town, written down | Each master has a day of his own. On the evening before, he counts out what his hands have earned. If it does not reach, he puts them off, three days at most. He moves his day towards the evening on which most sat at the inn lately | 96 of 100 coins of pay in Whiterun and Riften are paid on the town's commonest day. A year after all days were shuffled it is 91 and 90 |
+| The evening | A line in the rules sent people out on payday | Every evening each home asks its purse. If there is more in it than it is used to, wherever it comes from, a part goes on ale | 60 coins for every home of Whiterun on a dull day fill 34 seats, a payday 20, a payday without pay 2 |
+| A bed at the inn | None | Three in Whiterun, four in Riften, five in other cities, three in small towns. Carters, foreign crews and newcomers take them, each pays more than the one before, and the last guest sells theirs for twice that | With three beds 23 of 100 nights in Whiterun are full |
+| Gold on the ground | None | It goes piece by piece to whoever comes by, as much as somebody can carry in three ways home | 2,640 coins on the market bring 5 homes to the inn on a dull day in the middle case, 10,000 bring 19 and 100,000 bring 36. Hardly anything is left after three days |
+| Strongrooms | A keeper paid himself whatever the box held, and lent without asking what he could take back | He looks at the pledge, pays himself less when he owns less, and keeps coin in boxes of 8,000. A larger hoard costs less for each coin | In 12 worlds 81 closed in three years instead of 274. A bank like ours lived a year in 136 of 216 lives instead of 7 |
+| Borrowers | Whoever got no pay begged | He asks for a loan first. A quarter of the homes are careless and pay only the interest, by the nature of a home and never of a people | The owner wants it harsh |
+| Robbers | One alone, 250 coins | What the whole town talks about several of them plan together, 4,000 coins each. A master pays tribute, frightened homes and halls buy weapons | A fortune in sight is hunted |
+| Whom people live from | Nobody knew | Everybody remembers one name and one number | A robbed place keeps its people for a week or two. A digger is known to one smith |
+
+The gold on the market was measured with the start land, eight lives of four weeks. A rain on every home does more than the same coins in one place, because those who come first take most of it.
 
 ## What the attackers found, and what became of it
 
@@ -79,11 +94,11 @@ Whoever can own something has one number: a hall, a place of work, a household, 
 
 ### A person's week
 
-7. **Payday.** All places of a town pay on the same day of the week, as far as the till reaches. Whoever got too little looks for something better.
+7. **Payday.** Each place has a day of its own, and its master moves it towards the evening on which most sit at the inn. The evening before, he counts out what his hands have earned, as far as till and strongroom reach. What is counted out is no longer his. Whoever got too little looks for something better.
 8. **Without a master** people grow and gather 4 to 8 pieces of food a week. A home needs 7.
-9. **Bread first,** for one to three weeks, more if the purse is full, and half as much again while it is cheap. A hungry home spends all it has, then takes from the poor box, then borrows.
+9. **Bread first,** for one to three weeks, more if the purse is full, and half as much again while it is cheap. A hungry home spends all it has, then takes from the poor box, then borrows. Whoever was not paid asks for a loan at almost any price before he begs.
 10. **A fire,** more in the north and in winter.
-11. **Wishes.** On payday a third of the pay goes on pleasure once there is bread, and slowly what somebody owns beyond some weeks of safety. Whoever does not know what the next week brings keeps four times as much. The fuller the purse, the more is open: ale, clothes, wood for the house, household iron, fine things, weapons. He takes what is cheaper than people are wont to pay. Whoever has time on his hands thinks of company first.
+11. **Wishes.** Every evening somebody who finds more in the purse than usual takes a part of it to the inn, and gets used to the rest. Once a week a third of what is new goes on pleasure once there is bread, and slowly what somebody owns beyond some weeks of safety. Whoever does not know what the next week brings keeps four times as much. The fuller the purse, the more is open: ale, clothes, wood for the house, household iron, fine things, weapons. He takes what is cheaper than people are wont to pay. Whoever has time on his hands thinks of company first.
 12. **A safe place.** Coin that cannot be hidden goes to a strongroom if its fee is lower than what thieves are likely to take, and if the box looks full enough. The same for a till. If not, he pays for a guard.
 13. **A better hiding place.** An owner may put his coin behind an inner door or into a cellar. That costs three weeks' wages once. The careful do it earlier.
 14. **Temptation.** Whoever has other people's coin before him weighs what he would get against what he would lose, and against his peace of mind. One rule for the hand at the till, the guard at the box and the keeper.
@@ -103,15 +118,19 @@ Whoever can own something has one number: a hall, a place of work, a household, 
 ### What grows out of danger
 
 24. **Fear.** Each town remembers attempts on homes, tills and roads for about two months.
-25. **Strongrooms.** The fee covers what thieves take, and the keeper's days as far as people would pay for that. Half of what debtors bring goes to the savers. The keeper lends what he dares.
-26. **Loans.** The cheapest lender takes what the second cheapest would have asked. If there is no second one, he takes what the other can bear. Unpaid pledges go.
+25. **Strongrooms.** The fee covers what thieves take, and the keeper's days as far as people would pay for that. Half of what debtors bring goes to the savers. The keeper lends what he dares, looks at what he could take from the debtor, and pays himself less when he owns less. A box holds 8,000, and further boxes stand beside the first.
+26. **Loans.** The cheapest lender takes what the second cheapest would have asked. If there is no second one, he takes what the other can bear. The careful pay back as soon as they can, a quarter of the homes only the interest. Unpaid pledges go.
 27. **Guards** sell weeks of watching like bread. The hall buys rounds while thieves take more than they cost.
 28. **Carts** know from talk where a thing is dearest and cheapest, up to two weeks late. They mind the carts that stand there already.
 29. **The way out of the land** leads from Solitude, Windhelm, Dawnstar, Riften, Markarth and Falkreath to a far harbour with prices of its own. One journey in twelve fails.
 30. **Merchants of other lands** hear late and roughly what things cost in the towns with a way out. If everything that is dear and cheap there pays a crew for both ways in the coin of their own land, they come, at most eight ships together. They ask what the place pays and less if little sells. Before they sail they fill their holds with what is cheap here, with coin from home if need be, and take the rest of the coin along. One voyage in twelve is lost.
-31. **Bands** strike where most can be had for the fewest eyes. From a master they first ask for coin to be left alone.
+31. **Bands** strike where most can be had for the fewest eyes. From a master they first ask for coin to be left alone. If a town talks of somebody's fortune, several of them watch it for a week and then go there together.
 32. **War.** A hall that hates the other side may pay five men to live in the enemy's land.
 33. **News, hall, sky.** Travellers tell what things cost and what they think of others. The hall pays people who mend roads. Two slow numbers for the whole land, wet and warm, decide rain and crops together with the month.
+
+34. **A bed.** The inn with most hands lets a few. The price rises by an eighth after a full night and falls by an eighth after a half empty one. Whoever comes later pays more.
+35. **Coin on the ground** belongs to whoever comes by, first to those who have time, and nobody goes twice before all others have been there.
+36. **Whom somebody lives from.** Everybody keeps one name and one number, of whoever has brought most lately.
 
 **Said openly:** the ten kinds of business are a list, each with its own reckoning. Only place, time, owner and fate are free. "Whoever has had trouble goes to the temple" is a line as well.
 
@@ -123,6 +142,8 @@ Seventeen numbers stand in one table (`NUMBERS` in model.py). I halved and doubl
 | --- | --- | --- | --- |
 | weight | 100% | ten coins weigh as much as a loaf | at 0 no strongroom, no guard, no robber |
 | pocket, sack | 20, 250 coins | what one hides, what a thief carries | little |
+| load, trips | 30,000 coins, 3 | what somebody carries home from the ground in one way, and how many ways an evening has | not tried |
+| haul, box | 4,000, 8,000 coins | what one of several robbers carries off when it is planned, and what a strongbox holds | not tried |
 | croft | 4 | food that people without a master find | hunger 7% or 3% |
 | slow | 20 | how fast people learn | at 10 lower wages, at 40 a third less hunger and calmer bread |
 | spend, tax | 4, 16 | how fast wealth is spent, the hall's part | strongrooms |
@@ -151,7 +172,8 @@ On top come the tables of land.py: people, roads and the share of rain and snow 
 | Demand | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | checks of 38 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | first version | o | + | + | + | + | + | o | + | 34, 35, 35, 35 |
-| now | **+** in five of six | o | o | + in five of six | + | + | o | + | 33, 33, 33, 33, 33, 33 |
+| second version | **+** in five of six | o | o | + in five of six | + | + | o | + | 33, 33, 33, 33, 33, 33 |
+| now, batches 0, 12, 7000 and 7006 | | | | | | | | | 32, 33, 32, 34 |
 
 - **Demand 2** fails one check: the tale has three links in only a third of the cases. It now stops where nothing is proven.
 - **Demand 3** finds in four of six batches only one thing or none, instead of two, by which macro foretells the many (prices foretell hunger, work or people), and in all of them one or none the other way round. Calmer prices push people less. This is the price of deeds that can be seen.
@@ -223,25 +245,25 @@ Hauling by signs with 400 coins loses in 55% of the cases. In the best tenth it 
 
 | | |
 | --- | --- |
-| Instructions a game day | 77,000 to 91,000, busiest day 162,000 |
-| Time, one thread, 60 frames | 6 to 8 seconds of a game day that lasts 72 minutes, 17 on the longest evening with its pauses |
-| Thirty days in jail at once | 225 seconds in the background, 450 at 30 frames |
+| Instructions a game day | 90,000 to 110,000, on a payday of both towns 250,000. The second version had 77,000 to 91,000 and 162,000 |
+| Time with the whole mod, 60 frames, the first 22 evenings of a new game | 11 seconds in the middle, 5 on a dull evening, 27 on a payday of both towns. The street is asked within half a second before, and all pockets are full three seconds after. 36 seconds are the most that was ever seen, in an old save |
+| Thirty days in jail at once | 318 seconds in the background with the third version before the bank rules, 225 with the second |
 | A theft in the middle of a day's reckoning | waits 0.05 seconds in the middle, 0.23 at most. Books right in 24 of 24 tries, 8 with a save and a load at that moment |
 | In a save | about 30,000 whole numbers, 150 KB. The longest row has 512 places, which is what the live test has proven |
 
-All **[measured]** on the compiled script in the simulated game with the engine's speed limit. The first version needed 60,000. The engine team calls 99,000 a day safe: the usual day is below that, the busiest is not. Nobody has to wait for it, but a day like that has to be tried in the real game first.
+All **[measured]** on the compiled script in the simulated game with the engine's speed limit. The first version needed 60,000. The engine team calls 99,000 a day safe, and a payday is far above that. Nobody has to wait for it: guests set out at eight, 48 game minutes after it has begun, and that is more than two minutes. But a day like that has to be tried in the real game first.
 
 **How the script is made.** `core.py` holds the rules in a small part of Python that means the same in Papyrus. `build_script.py` turns it into `SIFabric.psc` line by line and compiles it. `same.py` compares every number every day with **the very day of the model** with which everything else was measured. `dialect.py` watches for divisions, sizes and places below nought that Papyrus would treat differently.
 
-**How the game drives it.** `SIFabricClock` is the only one who turns the days. Its own timer wakes it at seven every evening, and a load wakes it too. It reckons from the calendar how many days are missing. A second caller goes away, a dead one is replaced where he stopped. The street sees only the last day. Boxes are filled, and deeds go into the books, only while no more than today is missing. After a month in jail that takes about three and a half minutes at 60 frames, and until then the town stays as it was.
+**How the game drives it.** `SIFabricClock` is the only one who turns the days. Its own timer wakes it at seven every evening, and a load wakes it too. It reckons from the calendar how many days are missing. A second caller goes away, a dead one is replaced where he stopped. The street sees only the last day. Boxes are filled, and deeds go into the books, only while no more than today is missing. After a month in jail that takes about five minutes at 60 frames, and until then the town stays as it was.
 
-**Later versions.** Rows have their full length from the first day (512 numbers: 15 towns, 64 grounds, 144 other places, 286 homes, the visitor). A changed table is a new property and so gets its new values from the plugin. `Newcomer()` fills an empty number with a new home. `Migrate()` is there and has nothing to do yet.
+**Later versions.** Rows have their full length from the first day (512 numbers: 15 towns, 64 grounds, 144 other places, 286 homes, the visitor). A changed table is a new property and so gets its new values from the plugin. `Newcomer()` fills an empty number with a new home. `Migrate()` calls `Renew()` once for a land of the second version, which fills the 20 new rows for the people who live there. Two functions and three tables of the second version stay in the script under their old names, because a save can hold somebody in the middle of an evening who still calls them.
 
 ## The stock game's coin
 
 **[read]** The 93 stock counters hold at least 41,650 coins and refill about every two days. The whole fabric has about 69,000. So the stock game makes more coin in two days than the fabric can take.
 
-**Decision proposed, not built:** the stock counters are a second far harbour. They buy loot and sell what the fabric does not know (potions, spells, enchanted gear), and their coin is not in the books. Bread, ale, wood, ore, plain iron, cloth and jewels are sold only at counters with a real till behind them. Then only what the player spends there enters the land.
+**Built for bread, ale, mead and iron ingots since step 2, proposed for the rest:** the stock counters are a second far harbour. They buy loot and sell what the fabric does not know (potions, spells, enchanted gear), and their coin is not in the books. Bread, ale, wood, ore, plain iron, cloth and jewels are sold only at counters with a real till behind them. Then only what the player spends there enters the land.
 
 An ordinary adventurer was let into Whiterun as a sixth life. **[measured]** in 12 worlds, middle case against the twin, after half a year:
 
@@ -270,9 +292,11 @@ One visible head stands for one home in a city, for two or three people in a tow
 
 | What happens | What one sees | The number (`mSign`, or as named) | State |
 | --- | --- | --- | --- |
-| Payday | the inn is full on one evening of the week. If a place could not pay, its table stays empty | 5 seats, and for each place with a face `mGave`: all, some, nothing | live with four people |
-| An empty or full town | dark or lit houses | **16 homes**, new, for step 1 | bedrolls live |
-| Bread, ale or iron gets dear | the price in the barter window. **Each of the three needs its own copies at each price step,** as release 2 does with swords. One price line for a whole inn is wrong on every second visit | 10 to 12 | live for swords |
+| Payday | the inn is full on that evening. At two farms the hands line up and get real coin, and whoever got nothing stays there | 5 seats, `mTonight` for each home, `mPayon`, `mLaid` and `Pay_due()` for each farm | live as parts |
+| An empty or full town | dark or lit rooms over the shops | **16 homes** | live |
+| Strangers in town | rooms at the inn cost more or are gone, and somebody sleeps in the hall | `mBeds`, `mSlept`, `Asks()`, `mOutside` | live as parts |
+| Gold without an owner | purses, sacks or a heap, and every evening less of it | `mLies` | live as parts |
+| Bread, ale or iron gets dear | the price in the barter window. **Each of the three needs its own copies at each price step,** as release 2 does with swords. One price line for a whole inn is wrong on every second visit | 10 to 12 | live |
 | Hunger | beggars, only for homes that are hungry **and** cannot pay | 19 | built, not live |
 | Work, or none | hands in field, wood and mine, people at the gate | 7 to 9, 2 | live as absence |
 | Carts | people on foot with a beast on the road between two towns, stalls on the market | `mGoing` for each road, `mFreight` what they carry, 17 | live for one porter |
@@ -291,7 +315,7 @@ Release 2 keeps its places, faces, boxes and words. What goes are the rules that
 | --- | --- |
 | The Gildergate Bank | a strongroom of Whiterun with an owner who can fail, lend, hide his box and be robbed |
 | Stillhammer with Brokk, Asgrim, Flavian and Hallbera | the mine of Whiterun, its master and three homes with fixed numbers |
-| Wages every fourth day, all or nothing | the payday of the whole town every seventh day, as far as the till reaches |
+| Wages every fourth day, all or nothing | a payday that the master chooses, once a week, as far as the till reaches |
 | Hunting, begging, the pickaxe for five coins | rules 7 to 9 and 26. The present scenes stay as pictures of them |
 | Ketil the porter | the hand of a cart |
 | Warmaiden's, the captain, the Bannered Mare | a smithy, the hall, an inn |
@@ -316,7 +340,8 @@ Release 2 keeps its places, faces, boxes and words. What goes are the rules that
 | --- | --- | --- |
 | **0. Before** | `start_values.py` writes an ordinary land that has lived seven years. The 39 stock foremen who pay out of nothing get a purse. The counters are split as above. Names of farms and mines are checked | |
 | **1. The land breathes** | Release 2 as it is, and behind it the whole land. In **Whiterun and Riften** bread, ale and iron move, houses are dark or lit, and the inn has one full evening a week | A day of this size runs beside a customer at the counter, through saves and a week in jail. An old save takes it over |
-| **2. Payday for everybody** | Bank, mine, smithy, inn and hall of Whiterun hand over to the fabric. Stolen pay empties a table at the inn | The four faces, the real boxes and the player's account agree with the books |
+| **2. Paydays, purses and weight** | Pay in person at two farms, guests with coin, rooms with a price, gold on the ground, coin that can weigh | What happens in the street is in the books before the evening, once |
+| **The hand-over** | Bank, mine, smithy and hall of Whiterun hand over to the fabric | The four faces, the real boxes and the player's account agree with the books |
 | **3. The many of Whiterun** | Field hands, idle people, beggars, clothes, rain that also falls on the harvest | Somebody who does not know the mod walks through a good, a usual and a bad day and says what is wrong with the town |
 | **4. The road** | Riverwood as a town of its own. Loads to buy and sell at a stall, a book of old prices and of needs, carts, camps that come and go | Somebody who reads the signs can earn by hauling and lose it all in one night |
 | **5. Your own business** | First a farm or a mill, which pay even if you stay away. Then an inn or a smithy in which you work yourself. A strongroom in Severio's house, hidden as well as you like | A need that can be seen is worth coin to whoever meets it |
@@ -326,18 +351,22 @@ Release 2 keeps its places, faces, boxes and words. What goes are the rules that
 ## Weak points
 
 1. **Loot money.** Whoever spends 1,400 coins a week at real counters doubles the price of bread in his town within half a year, with ships or without. See [The stock game's coin](#the-stock-games-coin).
-2. **The digger and the owner of one smithy are not seen,** even in a village. A village of eight to ten homes changes so much by itself that one pair of hands is lost in it. We found no honest remedy.
+2. **The digger and the owner of one smithy are not seen,** even in a village. A village of eight to ten homes changes so much by itself that one pair of hands is lost in it. We found no honest remedy for the town. Since step 2 one smith feels a digger: after a month of five ingots a day at most, the smith in Riften shows 37 instead of 11.
 3. **A business that somebody only pays for loses,** except farms and mills, and even those lose in one case of three. Strangers without skill work there half of the time, and nobody at the other. An own strongroom fails in three of four cases, probably because savers want to see more coin than a beginner has **[guess]**.
 4. **The many push macro less than before,** by the yardstick.
 5. **Nobody can tell who moved a price.** The tale names shelves, places and hands, and a thief only at the place that he robbed.
 6. **Selling below a rival's price hardly kills him.** After five months 60 percent of the smithies are left instead of 68, inns do not feel it at all.
 7. **Few hired guards,** about one in the whole land. Strongrooms and cellars do their work more cheaply. The stock guards of Skyrim are far more.
 8. **Lending does not follow people or faith.** Robbers do spare their own a little.
-9. **Letters instead of coin** between two strongrooms, and with them shipments of coin, are not built. That would tie roads, keepers and robbers together.
+9. **Letters instead of coin** between two strongrooms are thought through and not built. Only 2 of 100 cart trips go from one town with a strongroom to another, so they are not worth it yet. Nor does a strongroom ever pay for deposits, because good debtors are scarce and coin is not.
 10. **Famines can be long.** In the coldest year up to 135 of 240 homes were hungry. Nobody dies in the model.
 11. **Not in the model:** deaths and births, children, priests as a power, food for robbers' camps, a price for a share, the sale of used things. No hold changes its lord.
 12. **Faith is a guess,** and so are richness of the ground, degrees and all amounts that a hand makes. Some names of farms and woods may not be on the map.
-13. The rules were changed while looking at the attackers' proofs and at some of the worlds in these tables. Two batches of the yardstick, the second lines of the table about weight and the two thousand worlds are new. The questions are not.
+13. **Taps run dry.** On 3 to 6 of 100 dull evenings Whiterun has next to no ale, and then no gold in the world fills its inn. The start land was chosen so that a rain of gold fails there on about 3 of 100 evenings only.
+14. **The third version passes the yardstick narrowly,** with a mean of 32.75 where 32.5 was asked. Single batches differ by up to three checks. Hunting for a living was tried and left out, because it brought nothing there.
+15. **One "usual" for both towns.** In the long run ale stands at 72 percent of it in Whiterun and at 115 in Riften, so Whiterun looks cheap most of the time.
+16. **Warmaiden's fails like any other smithy** in the books: 38 of 216 last a year. That matters with the hand-over.
+17. The rules were changed while looking at the attackers' proofs and at some of the worlds in these tables. Two batches of the yardstick, the second lines of the table about weight and the two thousand worlds are new. The questions are not.
 
 ## What killed it on the way
 
@@ -390,4 +419,4 @@ All in [`fabric/`](../fabric/core.py). Python 3.10, no packages. The first versi
 | sliced.py | the simulated game with the engine's speed limit |
 | measure.py, lives.py | the yardstick with its eight demands, and the lives of a player |
 | gauge.py, rich_visitor.py, tides.py | one page about a version, the visitor above, and coin that comes and goes. Begin with these after every change |
-| [test_fabric.py](../tests/test_fabric.py) | 18 tests, a minute |
+| [test_fabric.py](../tests/test_fabric.py) | 34 tests, six minutes |

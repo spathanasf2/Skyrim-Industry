@@ -1,4 +1,4 @@
-# Current work | The land breathes
+# Current work | Paydays, purses and weight
 
 **The second release is whole, and on 26 December 2026 Skyrim ran all of its parts together.** Ten towns lived twelve days without a difference to the rules, a save of the first release went on, and the robbery ran its course for 54 days. Some claims failed. Their causes were repaired, and so was what six reviewers found. The repaired version has run there again the same morning, and it is installed and ready to play. [The guide](BRANCH.md) says what a player can do and how the town works.
 
@@ -6,9 +6,38 @@
 
 **After that the strongroom has moved out of sight**, into a [cellar below the office](#the-cellar). Skyrim has run that too. Since the evening of 26 December the bank's house is installed in the owner's game. Nobody has played it by hand yet.
 
-**Behind all of it a whole land lives now.** That is [step 1 of the seven](ROADMAP.md#the-fabric-enters-the-game-in-seven-steps): 240 households in ten towns, described in [FABRIC.md](FABRIC.md). In Whiterun and Riften one can see it at the counters, in the inns and in the windows at night. It is built, joined and [played in Skyrim](#the-land-breathes). It is not installed in the owner's game yet.
+**Behind all of it a whole land lives now.** That is [step 1 of the seven](ROADMAP.md#the-fabric-enters-the-game-in-seven-steps): 240 households in ten towns, described in [FABRIC.md](FABRIC.md). In Whiterun and Riften one can see it at the counters, in the inns and in the windows at night. It is built, joined and [played in Skyrim](#the-land-breathes).
+
+**Now the land pays, sleeps, drops and weighs its coin before one's eyes.** That is the first half of step 2: paydays in person at two farms, guests with real coin, rooms with a price, gold on the ground, purchases that somebody earns from, and coin that weighs as an option. It is [built and joined](#paydays-purses-and-weight) since 27 December 2026. Skyrim has tried its parts in four trials, but not the finished ones, and not all together.
 
 This page keeps three kinds of evidence apart: what was [simulated](#simulated), what was [read in the installed files](#read-in-the-installed-files) and what was [seen in the running game](#seen-in-the-running-game). What the game has not shown yet has [its own list](#not-seen-in-the-game-yet).
+
+## Paydays, purses and weight
+
+Seven parts were built side by side and are one mod now: [the new rules](FABRIC.md#what-has-changed-for-step-2), [the clock that asks the street before each evening](../integration/scripts/SIStreet.psc), [paydays](../integration/payday.py), [guests with pockets](../integration/guests.py), [rooms for rent](../integration/lodging.py), [gold on the ground and its weight](../integration/heap.py) and [counters whose coin counts](../integration/wares.py). The plugin has 1,652 records and 46 scripts. [The guide](BRANCH.md#the-land-around-it) says what a player sees of it.
+
+| Kind of evidence | What it says |
+| --- | --- |
+| Seen in the running game, morning of 27 December 2026, private trial `land-payday`, twice | People come from the fields within 7 seconds and stand in line, at least 63 units apart. The line moves up in 2 to 3 seconds a head, nobody is passed over, and the unpaid stay at the desk and grumble. 200 coins stayed 200 through a robbery, a death with a load, a day's wait, a payday that nobody saw and eleven days. Exactly those with coin in the pocket are at the inn. All 34 gestures were accepted. **Coin given to somebody before the game has loaded them for the first time is lost.** |
+| The same morning, trial `land-lodging`, twice | The keepers' list shows the price of the day and "none left tonight", which takes no coin and lets nothing. A lodger climbs the stairs of the Mare, sleeps in the bed for rent, sells it for 70 and lies down on the floor. A rented bed is safe for a day. 22 claims held and 3 failed: Hulda stopped 304 units before the bed, probably because she waits for a player who follows, one picture came after the talk had ended, and somebody lay 37 units off. |
+| The same morning, trial `land-heap` | Purses, sacks and a heap of ten million lie there, and nothing vanishes before the player's eyes, through a save and a month away. The models of the stock purses 09DA9C to 09DA9E are in no archive, so ours are plants' coin bags. **Skyrim froze when the test put 700 more things on one spot and saved.** The mod shows 128 at most. |
+| Session `guests` with the new bench | All 41 claims held, before pockets had coin. |
+| Simulated, all parts together | Every live session of this step holds in the rehearsal, `land`, `renew`, `payday`, `guests`, `lodging`, `heap`, `wares`, `rooms` and `weeks`, also at the engine's speed limit for scripts. `weeks` holds with and without the weight of coin. In a [test of all parts at once](../tests/test_integration_together.py) one player drops, lifts, buys, rents, robs and slips coin for four busy days, with saves in between, and afterwards every coin is there once. |
+| Simulated, old saves | Packages of `town-1`, `town-2`, `town-3`, `town-4` and `town-4b` get everything and lose nothing. A land that lives in a save already is taken to the new rules once, also from the middle of an evening. |
+| Measured offline | [The rules](FABRIC.md#what-has-changed-for-step-2). Yardstick in the batches 0, 12, 7000 and 7006: 32, 33, 32 and 34 of 38 with the bank rules, a mean of 32.75. Without them 32, 31, 34 and 34. Hunting for a living gave 32, 34, 33 and 31 where the rules of that hour gave 33, 33, 33 and 34 without it, so it stays out. |
+| What an evening costs now, simulated with the engine's speed limit at 60 frames | 11 seconds in the middle of the first 22 evenings, 5 on a dull one, 27 on a payday of both towns. The street is asked within half a second. Three seconds after the books all pockets are filled, one second after them the keepers know tonight's price, and 20 seconds after them everybody at the inns is where they want to be. Nothing has to wait for it, because guests set out at eight, more than two minutes after the evening has begun. In Skyrim an evening of step 1 took up to twice as long as foretold. |
+
+### What only showed when all parts were together
+
+| Fault | Cause and repair |
+| --- | --- |
+| A save of an older release stopped the heap with an error at its first news. | The land told the street before the heap had made its own rows. It waits for them now. |
+| Five sessions, `land` among them, did not know what a gesture is. | They brought their own list of what the simulated game knows. Now it always gets the whole one. |
+| `weeks` would have ended before its last stop, and would have called every payday too slow. | Evenings are longer than when it was written. It has 30 minutes now, and an evening may take 60 seconds. |
+
+### GAP: the live sessions of this step
+
+**Nothing of the finished parts has been seen in Skyrim yet.** What the sessions of [the next action](#next-action) show belongs here.
 
 ## The bank's house
 
@@ -100,12 +129,40 @@ What was open here has been answered [since](#the-land-breathes): nobody waits w
 
 ## Next action
 
-1. **Install step 1 in the owner's game**, after a yes, and hear what a player notices without being told.
-2. **Step 2, payday for everybody.** Bank, mine, smithy, inn and hall of Whiterun hand over to the fabric, so what a player does there reaches the land.
-3. Two lives leave too little behind: the honest digger and the owner of a single workshop. That needs an idea.
-4. Somebody plays the bank's house by hand.
+1. **Let Skyrim play the sessions of step 2**, one at a time and in this order. The first two protect every save.
+2. **Install it in the owner's game** after a yes, and switch the weight of coin on with `--heavy` after a yes of its own.
+3. **The hand-over, the other half of step 2.** Bank, mine, smithy and hall of Whiterun hand over to the fabric, so what a player does there reaches the land.
+4. Somebody plays by hand what no session can: picking a pocket with one's own fingers, and the bank's house.
 
-These are all sessions. They need the game, but nobody at the keyboard. Play them one at a time, in this order. **The first five protect every save.** They take about twenty minutes. The others can follow at any time. After the change of the cellar only the three above have to come before an installation, because the other scripts and places have stayed as they were.
+| Session | Minutes | What it shows | If it fails |
+| --- | ---: | --- | --- |
+| `renew` | 5 | A kept save of town-4 goes on with the new rules. Its rows are filled once, and every master pays within ten evenings. | No release without it. |
+| `land` | 12 | The land joins a save of the first release, with somebody in the street who does not answer in time. | No release without it. Start with the first row that differs. |
+| `heap` | 10 | Purses, sacks and a heap, what the land takes of them, a month away, and somebody who carries far too much. 7 pictures. | Before `--heavy`: whether Skyrim slows the player at once. |
+| `payday` | 17 | The bag from the bank, two lines, a robbery in the middle, a death with a load, who is at the Mare, a dead payer. 9 pictures. | Look for somebody in a bush, and for the bag on the barrel. |
+| `guests` | 14 | Pockets that are filled, emptied and robbed, on top of what it asked before. 21 pictures. | Whether the coin is back before somebody gets up. |
+| `lodging` | 7 | Rooms, prices, a lodger in the bed, bedrolls. 12 pictures. | Bedrolls and seats at their new places have never been seen. |
+| `wares` | 9 | What is bought and sold at eleven counters is in the books after the evening. 17 pictures. | Visits 6 and 15: does the window show the merchant's gold anew? |
+| `rooms` | 9 | As before, with the new land. 37 pictures. | |
+| `weeks` | 24 | Three weeks with everything together. 21 pictures. | Last, because it needs all the others. |
+
+The minutes come from the rehearsal at the engine's speed limit, with one more for the start of the game.
+
+```powershell
+python -B -m integration.live renew
+python -B -m integration.live land
+python -B -m integration.live heap
+python -B -m integration.live payday
+python -B -m integration.live guests
+python -B -m integration.live lodging
+python -B -m integration.live wares
+python -B -m integration.live rooms
+python -B -m integration.live weeks
+```
+
+The older ones follow below. They look at the bank, whose own rules have stayed as they were, so they can come at any time.
+
+All of them need the game, but nobody at the keyboard. Of these older ones the first five protect the bank in every save. They take about twenty minutes.
 
 | Session | Minutes | What it shows | If it fails |
 | --- | ---: | --- | --- |
@@ -280,7 +337,7 @@ if ($LASTEXITCODE) { throw 'Something is missing in the finished mod' }
 python -B branch.py 1370 --days 30
 ```
 
-On 27 December 2026 1,710 of 1,734 tests passed on a PC with the game, the Creation Kit and the packages of the earlier releases. 23 were skipped. One about the runner of the live sessions failed while the PC was busy with all others, and passed three times alone. 20 of the skipped ones wait until [the older test counter is built](../integration/README.md#local-preparation).
+On 27 December 2026, with all parts of step 2 joined, 1,882 of 1,905 tests passed on a PC with the game, the Creation Kit and the packages of the earlier releases. 23 were skipped, and none failed. It took ten minutes with 13 at a time. 20 of the skipped ones wait until [the older test counter is built](../integration/README.md#local-preparation).
 
 Every live session can be rehearsed in the same way, for example with `python -B -m integration.rehearse days`. `python -B -m integration.live days --build` compiles and builds it without starting the game.
 

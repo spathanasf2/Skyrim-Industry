@@ -24,7 +24,7 @@ SIStreet calls Before() of SIHeap before the clock turns the day, and News() aft
 from pathlib import Path
 
 from integration import branch_plugin as mod
-from integration.esp import ANYHOW, FUNCTIONS, Alias, AliasOf, bounds, condition, model, numbers, text
+from integration.esp import ANYHOW, Alias, AliasOf, bounds, condition, model, numbers, text
 from records import iter_records
 
 
@@ -65,9 +65,7 @@ FIXED_COST, NO_RESISTANCE, NO_ABSORBING = 0x1, 0x100000, 0x200000
 EITHER_HAND = "013F44"
 PERSON = "013794"  # ActorTypeNPC. Werewolves and vampire lords do not bear it
 # Nobody else is slowed. As conditions of the spell they hold even if a script is late
-ONLY = {"IsRidingMount": 327, "GetSitting": 159, "IsSwimming": 185, "IsInScene": 590}  # With their numbers. None may hold
-for _name, _number in ONLY.items():
-    FUNCTIONS.setdefault(_name, (_number, ()))  # Until esp.py has them
+ONLY = "IsRidingMount", "GetSitting", "IsSwimming", "IsInScene"  # None may hold
 
 
 def roads(data):

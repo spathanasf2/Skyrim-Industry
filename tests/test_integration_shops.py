@@ -931,6 +931,7 @@ class WholeModTests(unittest.TestCase):
         town.leave()
         self.assertEqual(town.held(HERS), 1)
         self.assertNotIn("Hallbera's Pickaxe", town.visit("Belethor"))
+        linger(town.game, 1)  # The player is somewhere else now, and the inns hear of that
         self.assertEqual(town.faults(), [])
 
     def test_no_sword_of_the_stock_game_is_left_in_the_worst_of_times(self):

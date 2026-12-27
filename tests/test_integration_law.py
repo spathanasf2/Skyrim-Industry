@@ -125,7 +125,8 @@ class RecordTests(unittest.TestCase):
 
         ours = set(law.SCRIPTS)
         for script in SCRIPTS:
-            if script != "SIHouse":  # It moves the bank, and tells the watch once where that is now
+            # SIHouse tells the watch once where the bank is now, and SIPayline that somebody has taken a bag off a barrel
+            if script not in ("SIHouse", "SIPayline"):
                 self.assertFalse(names(script) - ours if script in ours else names(script) & ours, script)
 
 

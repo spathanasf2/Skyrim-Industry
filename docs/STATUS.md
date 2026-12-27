@@ -4,7 +4,9 @@
 
 **On top of it the bank has moved into a real house.** That is the next release. In the afternoon of 26 December Skyrim played all eleven sessions with it. Seven held completely, and four showed faults. Their causes are repaired and proven offline.
 
-**After that the strongroom has moved out of sight**, into a [cellar below the office](#the-cellar). Skyrim has run that too, and the bank's house is ready to be installed.
+**After that the strongroom has moved out of sight**, into a [cellar below the office](#the-cellar). Skyrim has run that too. Since the evening of 26 December the bank's house is installed in the owner's game. Nobody has played it by hand yet.
+
+**The fabric has lived in Skyrim for the first time.** It is the next large step: 240 households in ten towns under one set of rules, described in [FABRIC.md](FABRIC.md). It is not part of the installed mod yet, and nothing of it can be seen. [What the game has shown](#the-fabric)
 
 This page keeps three kinds of evidence apart: what was [simulated](#simulated), what was [read in the installed files](#read-in-the-installed-files) and what was [seen in the running game](#seen-in-the-running-game). What the game has not shown yet has [its own list](#not-seen-in-the-game-yet).
 
@@ -52,11 +54,24 @@ A trapdoor in the floor of the office leads down to a stone cellar. Bars with a 
 
 **Seen in the running game, the same evening** (`house`, `moved`, `heist`, `tour`, `siege`, `takeover`, `battery` with commit 0fafe9d). The trapdoor leads down, the ladder leads up, both share one lock, and whoever is below after closing gets out. Five of the seven sessions held without exception. In `house` two distances and the wait for the opening box were judged too strictly, which is corrected: its last picture shows the open box, and a person at the keyboard has opened it and taken 1,120 septims without a witness. In `moved` Sigga was once late at her bench in the morning. The game did not crash again.
 
+## The fabric
+
+| Kind of evidence | What it says |
+| --- | --- |
+| Seen in the running game, night of 26 December 2026, private session `fabric-days`, played beside the bank's house of commit a8b0892 | A land that had lived five years went on for 42 days. The clock woke by itself every evening. After every step the checksums of six rows (coin, masters, homes, prices, shelves, signs for the street) equaled the model, and all 40 numbers for the street had arrived. In between came a theft of 250 coins from a till, a save with a death and a load in the middle of the reckoning, and 30 days at once. |
+| Its cost there | 6.2 to 13.9 seconds for an evening, 221 for the month. 16.0 milliseconds from picture to picture with and without it, 17 at most. The simulated game had foretold 6 to 8 seconds for a usual evening and 225 for the month. |
+| Two earlier tries that night | The first stopped at the question about Survival Mode, because the test had left out SIAlone. The second lived eleven days without a difference. Then the runner ended it, because the month at once writes no line for two minutes. |
+| Simulated | [FABRIC.md](FABRIC.md). Four of its tables were repeated in worlds that nobody had seen before: paydays at the inn, strongrooms with and without the weight of coin, hidden boxes, and where the peoples live. The figures were close, except that 47 instead of 59 of 100 workers buy ale on a full payday. |
+| Found by a visitor with ten million coins, and repaired | Two sums did not fit into a script's whole numbers. |
+
+**Only the game can tell** whether a day of this size disturbs somebody who trades or talks at that moment, how it runs on a weaker PC and at 30 pictures a second, and whether an old save takes the fabric over. The step that hands an existing town to it is not written.
+
 ## Next action
 
-1. The bank's house, with its cellar, may be installed. All sessions that protect saves have held.
-2. Somebody installs the update and plays.
-3. **The fabric comes before any other release.** The present town is one chain, and a clockwork: the same theft on day 0, 4 or 8 gives exactly the same 28 dear days, and an untouched town stands still for ever. The owner wants many people, firms and towns whose choices move each other in ways that nobody can foresee. Four models of a whole province are being compared offline, and the winner decides [the order of the roadmap](ROADMAP.md).
+1. **Give coin a way out of the land.** Whatever a player brings in stays there for ever, so an ordinary adventurer who spends 1,400 coins a week doubles the price of bread within half a year. Foreign ships that come when prices are high are being tried in a copy of the model.
+2. **Build step 1 of [the seven steps](ROADMAP.md#the-fabric-enters-the-game-in-seven-steps): the land breathes.** The fabric goes into the mod behind the present release. Whiterun and Riften show bread, ale and iron at moving prices, dark and lit houses, and one full evening a week at the inn. A save of the present release has to take it over.
+3. Two lives leave too little behind: the honest digger and the owner of a single workshop. That needs an idea.
+4. Somebody plays the bank's house by hand.
 
 These are all sessions. They need the game, but nobody at the keyboard. Play them one at a time, in this order. **The first five protect every save.** They take about twenty minutes. The others can follow at any time. After the change of the cellar only the three above have to come before an installation, because the other scripts and places have stayed as they were.
 
@@ -233,7 +248,7 @@ if ($LASTEXITCODE) { throw 'Something is missing in the finished mod' }
 python -B branch.py 1370 --days 30
 ```
 
-On 26 December 2026 1,567 of 1,590 tests passed on a PC with the game, the Creation Kit and the packages of both earlier releases. 23 were skipped, 20 of them until [the older test counter is built](../integration/README.md#local-preparation).
+On 26 December 2026 1,608 of 1,609 tests passed on a PC with the game, the Creation Kit and the packages of the earlier releases, and one was skipped. 20 more are skipped until [the older test counter is built](../integration/README.md#local-preparation).
 
 Every live session can be rehearsed in the same way, for example with `python -B -m integration.rehearse days`. `python -B -m integration.live days --build` compiles and builds it without starting the game.
 

@@ -86,6 +86,7 @@ This earlier tool checks Arcadia’s vendor gold list and Caravan B’s direct c
 
 - [Current task and evidence](docs/STATUS.md)
 - [The Gildergate Bank: what a player can do, and how the town works](docs/BRANCH.md)
+- [The fabric: 240 households in ten towns, the rules of the next steps](docs/FABRIC.md)
 - [The Skyrim side: plugin, rehearsal, live tests and installation](integration/README.md)
 - [Design and open questions](docs/DESIGN.md)
 - [Vanilla currency audit](docs/CURRENCY_AUDIT.md)

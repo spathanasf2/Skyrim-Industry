@@ -42,7 +42,25 @@ Budget roughly 11–18 weeks for this pilot at 10–15 focused hours a week. Tre
 
 ### The fabric comes before the stories
 
-Decided on 26 December 2026. The aim is an economy in which the masses react to large trends that shape one another, in ways that nobody can foresee or write down. The present town is rule-based but predictable: one chain, four people with reactions made by hand, and nothing happens unless a player acts. So the next large step is a fabric of many holders in several towns, with purses, stocks and choices of their own. Prices, wages, credit, work and migration have to come out of what they do. The root is physical: coin has weight, takes room and can be taken. So deposits, strongholds, guards, shipments, robbers, lending, usury, corruption, speculation and books have to grow as answers that pay, and wither where nobody needs them. The many are peoples, not extras. They seek chances, migrate, flee from war, grow rich and poor, and hold together by people, faith, side, trade and town. Their day is a choice under a budget. A player walks in with one question: what kind of economy do I want to encourage? Five lives test the fabric: the honest digger, the robber, the owner of an industry, the hoarder and the giver. Each has to leave another land behind, at a price of its own, and the mod rewards none of them. Single stories, such as a pawned pickaxe or a pawnbroker from Riften, may turn up in it. They are no longer goals of their own. The releases listed below keep their ideas but not their order. A comparison of four models decides it.
+Decided on 26 December 2026. The aim is an economy in which the masses react to large trends that shape one another, in ways that nobody can foresee or write down. The present town is rule-based but predictable: one chain, four people with reactions made by hand, and nothing happens unless a player acts. So the next large step is a fabric of many holders in several towns, with purses, stocks and choices of their own. Prices, wages, credit, work and migration have to come out of what they do. The root is physical: coin has weight, takes room and can be taken. So deposits, strongholds, guards, shipments, robbers, lending, usury, corruption, speculation and books have to grow as answers that pay, and wither where nobody needs them. The many are peoples, not extras. They seek chances, migrate, flee from war, grow rich and poor, and hold together by people, faith, side, trade and town. Their day is a choice under a budget. A player walks in with one question: what kind of economy do I want to encourage? Five lives test the fabric: the honest digger, the robber, the owner of an industry, the hoarder and the giver. Each has to leave another land behind, at a price of its own, and the mod rewards none of them. Single stories, such as a pawned pickaxe or a pawnbroker from Riften, may turn up in it. They are no longer goals of their own. The releases listed below keep their ideas but not their order.
+
+Five models competed, with layers for peoples, greed and weather. Judges and two teams of attackers took them apart, and the best parts became one set of rules for 240 households in ten towns. [FABRIC.md](FABRIC.md) describes it, with what it does by itself, what it costs and where it is weak.
+
+### The fabric enters the game in seven steps
+
+Each step is playable, and each settles one doubt in the running game before the next one builds on it.
+
+| Step | What the player gets | What it has to prove |
+| --- | --- | --- |
+| **1. The land breathes** | The present release, with the whole land behind it. In Whiterun and Riften bread, ale and iron move in the ordinary shops, houses are dark or lit, and the inn has one full evening a week. | A day of this size runs beside ordinary play, through saves and a month in jail. (Seen in the running game on 26 December 2026, with nothing in the streets yet.) An old save takes it over. |
+| **2. Payday for everybody** | Bank, mine, smithy, inn and hall of Whiterun hand over to the fabric. Stolen pay empties a table at the inn. | Faces, real boxes and the player's account agree with the books. |
+| **3. The many of Whiterun** | Hands in the fields, idle people, beggars, clothes, and rain that also falls on the harvest. | Somebody who does not know the mod walks through a good, a usual and a bad day and says what is wrong with the town. |
+| **4. The road** | Riverwood as a town of its own, loads to buy and sell, a book of old prices and of what people ask for in vain, carts, and camps that come and go. | Somebody who reads the signs can earn by hauling, and can lose it all in one night. |
+| **5. Your own business** | A farm or a mill first, then an inn or a smithy in which you work yourself, and a strongroom in the bank's house, hidden as well as you like. Coin begins to weigh in your own purse. | A need that can be seen is worth coin to whoever meets it. |
+| **6. All ten towns** | Villages that empty and fill, people who follow work and come home, bands paid by the other side. | The whole land in one save, thirty hours of play. |
+| **7. Names on things** | Makers, grades, and masterworks with a history. | Something sold in Whiterun turns up in another hold under its maker's name. |
+
+What the pawnbroker, the second market, the own bank, freight, the broker and the shares were meant to show belongs to steps 3 to 7. They become places, goods and faces of the fabric and get no rules of their own.
 
 ### Where the milestones stand
 
@@ -90,7 +108,7 @@ The rescue deposit creates a new 200-septim claim on the bank. It restores liqui
 
 ## After the second release
 
-The second release left these things out on purpose. Later releases take them up, in this order.
+The second release left these things out on purpose. This list is older than [the seven steps](#the-fabric-enters-the-game-in-seven-steps), which decide the order now. It stays as a collection of ideas and of what is ready for them.
 
 **The first of them is built:** the bank has left the arch and lives in Severio Pelagia's house above the market, also in a game that is already running, and the battle for Whiterun does not burn it down. A stranger finds it from the street, and the outside fits the inside. The house has a second counter and an office, which a broker or an owner can use. [STATUS.md](STATUS.md#the-banks-house) says what Skyrim has shown of it and what not.
 

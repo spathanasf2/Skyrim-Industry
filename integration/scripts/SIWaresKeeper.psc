@@ -18,8 +18,35 @@ SIWaresKeeper Property Partner Auto Hidden
 Int Property Day = -1 Auto Hidden
 Int[] Property Rest Auto Hidden
 
+; What was in their own pocket after the last talk, for each of the ordinary things, and whether the game had put one of
+; them there by itself
+Int[] Property Pocket Auto Hidden
+Bool[] Property Filled Auto Hidden
+
+Function Learn()
+    If !Pocket
+        Pocket = new Int[8]
+        Filled = new Bool[8]
+    EndIf
+EndFunction
+
 Event OnActivate(ObjectReference akActionRef)
     If akActionRef == Game.GetPlayer() && !GetActorReference().IsDead() ; The dead keep what they carried
         Wares.Attend(Self)
+    EndIf
+EndEvent
+
+; What somebody slips into their pocket is theirs, and no sign that the game has filled it. For that nobody is named as
+; the giver.
+Event OnItemAdded(Form akBaseItem, Int aiItemCount, ObjectReference akItemReference, ObjectReference akSourceContainer)
+    If akSourceContainer && akSourceContainer != Wares.Desk
+        Int k = Wares.Kinds.Length
+        While k > 0
+            k -= 1
+            If Wares.Plain.GetAt(k) == akBaseItem
+                Learn()
+                Pocket[k] = Pocket[k] + aiItemCount
+            EndIf
+        EndWhile
     EndIf
 EndEvent

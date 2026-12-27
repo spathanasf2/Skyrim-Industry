@@ -438,6 +438,74 @@ class SecondPriceTests(Played):
             self.assertEqual(town.faults(), [], f"visit {visit}, {name}")
 
 
+class PocketTests(Played):
+    """In the running game some pockets had one bottle more after each talk. The game fills them again now and then, and
+    it no longer took for its own what had been on our desk."""
+
+    def fill(self, *names):
+        """From now on the game puts a drink into these pockets, and mostly a loaf."""
+        rows = [[self.town.thing(what) if what else None for what in row]
+                for row in ((ALE, ALE, MEAD, None), (BREAD, OTHER_BREAD, None))]
+        for name in names:
+            self.town.game.stock_pocket(self.town.person(name), *rows)
+
+    def pocket(self, name):
+        return {what: self.town.held(what, self.town.person(name)) for what in (ALE, MEAD, BREAD, OTHER_BREAD)}
+
+    def slip(self, name, what, count=1):
+        self.town.give(what, count)
+        self.town.game.move(self.town.thing(what), count, self.town.game.player, self.town.person(name))
+        linger(self.town.game, 1)
+
+    def test_a_hundred_talks_and_nothing_gathers_and_nothing_of_theirs_is_lost(self):
+        dice, town, names = random.Random(8), self.town, ("Hulda", "Talen-Jei")
+        self.fill(*names)
+        theirs = {name: dict.fromkeys((ALE, MEAD, BREAD, OTHER_BREAD), 0) for name in names}
+        for talk in range(100):
+            name = names[talk % 2]
+            person, own = town.person(name), theirs[name]
+            if dice.random() < 0.6:
+                town.game.fill_pocket(person)
+            if dice.random() < 0.1:
+                what = dice.choice(list(own))
+                self.slip(name, what)
+                own[what] += 1
+            before = self.pocket(name)
+            town.speak(name)
+            if talk % 10 < 2:  # With a window, which takes longer to play
+                self.assertEqual({len(rows) for rows in town.rows(town.look(name)).values()} - {1}, set())
+            self.assertEqual(set(self.pocket(name).values()), {0}, f"talk {talk}, {name}")
+            town.leave()
+            after = self.pocket(name)
+            with self.subTest(talk=talk, name=name, theirs=own, before=before, after=after):
+                self.assertTrue(all(own[what] <= after[what] <= before[what] for what in own))
+                self.assertLessEqual(after[ALE] + after[MEAD] - own[ALE] - own[MEAD], 1)
+                self.assertLessEqual(after[BREAD] + after[OTHER_BREAD] - own[BREAD] - own[OTHER_BREAD], 1)
+        self.assertEqual(town.faults(), [])
+        self.assertGreater(sum(map(sum, (own.values() for own in theirs.values()))), 4)
+
+    def test_talk_after_talk_the_pocket_stays_as_it_is(self):
+        self.fill("Keerava")
+        self.slip("Keerava", ALE, 3)
+        before = self.pocket("Keerava")
+        for _ in range(3):
+            self.town.visit("Keerava")
+            self.assertEqual(self.pocket("Keerava"), before)
+
+    def test_what_a_thief_leaves_is_theirs(self):
+        """Nobody can tell the game's bottle from the one that somebody else put there."""
+        town = self.town
+        town.game.stock_pocket(town.person("Hulda"), [town.thing(ALE)])
+        self.slip("Hulda", ALE)
+        town.visit("Hulda")
+        self.assertEqual(town.game.rob(town.person("Hulda"), town.thing(ALE), 1), 1)
+        for _ in range(3):
+            town.visit("Hulda")
+            self.assertLessEqual(self.pocket("Hulda")[ALE], 2)
+            self.assertGreaterEqual(self.pocket("Hulda")[ALE], 1)
+            town.game.fill_pocket(town.person("Hulda"))
+
+
 class OwnershipTests(Played):
     def test_what_he_buys_becomes_the_ordinary_thing_and_what_he_owns_never_changes(self):
         town = self.town.evening(Whiterun=DEAR, Riften=DEAR)
@@ -617,6 +685,12 @@ BROKEN = {
     "she never gets it back": (
         ("        Desk.RemoveItem(Plain, 99999, True, guest)\n", ""),
         SecondPriceTests, "test_the_bottle_in_her_own_pocket_is_not_for_sale"),
+    "bottles gather in her pocket": (
+        ("            Renew(owner.Pocket, owner.Filled)\n", ""),
+        PocketTests, "test_a_hundred_talks_and_nothing_gathers_and_nothing_of_theirs_is_lost"),
+    "what the player has slipped her goes with the old bottle": (
+        ("            filled[k] = now[k] > pocket[k]\n", "            filled[k] = True\n"),
+        PocketTests, "test_a_hundred_talks_and_nothing_gathers_and_nothing_of_theirs_is_lost"),
     "what he sells keeps the stock price": (
         ("                Exchange()\n                TakeIn()\n", "                Exchange()\n"),
         SecondPriceTests, "test_what_the_player_sells_goes_to_the_rest"),
@@ -692,7 +766,14 @@ class SessionTests(unittest.TestCase):
         """The fault that the running game has shown."""
         found = self.failed(BROKEN["she sells her own bottle"][0])
         self.assertTrue([claim for claim in found if "Ale for" in claim], found)
-        self.assertTrue([claim for claim in found if "the bottles in the pocket" in claim], found)
+        self.assertTrue([claim for claim in found if "is put away during the talk" in claim], found)
+
+    def test_it_notices_a_pocket_that_fills_up(self):
+        """That is what the running game has shown."""
+        found = self.failed(BROKEN["bottles gather in her pocket"][0])
+        self.assertTrue(found)
+        self.assertEqual({claim.split(": ")[1] for claim in found},
+                         {"and no more of the game's own than one drink and one loaf"})
 
 
 if __name__ == "__main__":

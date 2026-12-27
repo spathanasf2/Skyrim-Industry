@@ -1,13 +1,22 @@
 """The land with which every game begins: one that has already lived for years, on 17 Last Seed. All players get the same one. When it joins a
-game it gets a luck of its own (SIFabricClock.psc), so it has to be an ordinary land, or everybody would begin with the same dearth.
+game it gets a luck of its own (SIFabricClock.psc). So it has to be ordinary twice: on its first day, or everybody would begin with the same
+dearth, and in its ground and its people, or one town would be dear for years whatever happens there. A dear town tells nobody anything.
 
    python -B start_values.py [write] [file]         the land for the plugin, {property of SIFabric: number or row}. integration/land.py asks for it
    python -B start_values.py usual [lands]          what the two towns show in the long run, for USUAL and USUAL_HOMES in integration/land.py
-   python -B start_values.py search [first] [lands] which lands would do. After a change of the rules another one may have to be chosen
+   python -B start_values.py search [first] [lands] which lands have an ordinary first day. After a change of the rules another one may have to be chosen
+   python -B start_values.py year [lives] [day] [seed luck]   what the first year of many lives of a start land shows, in percent of the usual.
+                                                    day is the one on which it joins the calendar, as in a game that has gone on
 
 It is seven years old, because 7 x 365 days are whole weeks. With another number the paydays would fall on another day of the week as soon as the
-years before count as days below nought, and the first week would have two or none. Only one land in a thousand is ordinary in everything
-at once, so the search gives each land several last years, with other dice.
+years before count as days below nought, and the first week would have two or none.
+
+HOW THIS ONE WAS FOUND. 283 lands were asked for the middle of each price in four last years and the years after them. They differ for good: of
+ten lands one has its bread in Whiterun at 50 in the long run and one at 104. The 46 whose six prices all lay nearest to the usual got 3,786 last
+years with other dice, and about one in 100 of them ended on a day without complaints(). 63 start lands had 20 first years each and the best seven
+60 more. In land 12 with the luck 213 the six middles lie between 92 and 115 percent of the usual in 80 lives, and between 77 and 123 if it joins
+in another season. The one before it, 149 with the luck 9, had a fine first day, but in the middle of its first year bread in Riften stood at 148
+and ale at 138.
 """
 import json
 import os
@@ -21,7 +30,7 @@ import model
 sys.path.append(str(build_script.HERE.parent))
 from integration.land import ALE, BREAD, HOMES, INN, IRON, TOWNS, USUAL, USUAL_HOMES  # noqa: E402
 
-SEED, LUCK, YEARS = 149, 9, 7  # The dice of all years but the last, those of the last one, and how many
+SEED, LUCK, YEARS = 12, 213, 7  # The dice of all years but the last, those of the last one, and how many
 LAST_YEARS = 12
 STAMPS = "seen away shame coat armed neat when until shut owing patrol".split()  # Rows of days. eta is one as well, but there 0 is no day
 WORKERS = min(5, os.cpu_count() or 1)
@@ -78,13 +87,14 @@ def evenings(world, weeks=4):
 
 
 def complaints(world):
-    """What is not ordinary about this land, as sentences. None if a game can begin with it."""
+    """What is not ordinary about this day, as sentences. None if a game can begin with it. A price within a third is one step of a loaf or a
+    bottle away from the usual at most, so nothing jumps to the double or to half on the first load."""
     found = []
     for town, t in TOWNS.items():
         for good, number in (("bread", BREAD), ("ale", ALE), ("iron", IRON)):
-            if abs(sign(world, t, number) - USUAL[good]) * 5 > USUAL[good]:
+            if abs(sign(world, t, number) - USUAL[good]) * 3 > USUAL[good]:
                 found.append(f"{good} in {town} stands at {sign(world, t, number)}, usual are {USUAL[good]}")
-        if abs(sign(world, t, HOMES) - USUAL_HOMES[town]) * 10 > USUAL_HOMES[town]:
+        if abs(sign(world, t, HOMES) - USUAL_HOMES[town]) * 6 > USUAL_HOMES[town]:
             found.append(f"{sign(world, t, HOMES)} homes in {town}, usual are {USUAL_HOMES[town]}")
     hungry = sum(hunger > 0 for hunger in world.hunger)
     if hungry * 20 > model.FOLKS:
@@ -117,6 +127,46 @@ def _live(seed):
     return rows
 
 
+def _first_year(job):
+    """What bread, ale, iron and homes show on every day of one first year, the day of joining before them."""
+    world, day, seed = job
+    world, rows = moved(world, day, seed), []
+    for _ in range(366):
+        rows.append([[sign(world, t, i) for i in (BREAD, ALE, IRON, HOMES)] for t in TOWNS.values()])
+        world.day()
+    return rows
+
+
+def first_years(lives, day=0, seed=SEED, luck=LUCK):
+    """{(town, good): percent of the usual on every day, one row for each life}. The homes are numbers, not percent."""
+    before = start(seed, luck)
+    with Pool(WORKERS) as pool:
+        years = pool.map(_first_year, [(before, day, 7919 * life + day + 1) for life in range(lives)], 1)
+    names = (*USUAL, "homes")
+    return {(town, name): [[look[j][i] * 100 // USUAL.get(name, 100) for look in rows] for rows in years]
+            for j, town in enumerate(TOWNS) for i, name in enumerate(names)}
+
+
+def part(rows, share):
+    """What so great a share of all days stays below."""
+    days = sorted(value for row in rows for value in row[1:])
+    return days[int(share * (len(days) - 1))]
+
+
+def year(lives, day=0, *land):
+    """A line for each town and good."""
+    from integration.wares import GOODS, nearest  # The prices that somebody in a shop sees
+    goods = {"bread": GOODS[0], "ale": GOODS[1], "iron": GOODS[3]}
+    for (town, name), rows in first_years(lives, day, *land).items():
+        line = f"{town:8} {name:5} middle {part(rows, 0.5):3}, one day in ten below {part(rows, 0.1):3} and one above {part(rows, 0.9):3}"
+        if name in goods:
+            above, below = (sum(test(value) for row in rows for value in row[1:]) / lives for test in (lambda x: x > 150, lambda x: x < 67))
+            steps = [[nearest(goods[name], value) for value in row[:31]] for row in rows]
+            seen = [sum(a != b for a, b in zip(row, row[1:])) for row in steps]
+            line += f". Days of the year above 150: {above:.0f}, below 67: {below:.0f}. Another price on {sum(seen) / lives:.1f} of the first 30 days, in {sum(map(bool, seen))} of {lives} lives"
+        print(line, flush=True)
+
+
 def usual(lands):
     """The middle of bread, ale and iron over both towns, and of the homes in each of them."""
     with Pool(WORKERS) as pool:
@@ -142,6 +192,8 @@ def main():
         print(*usual(int(more[0]) if more else 60))
     elif what == "search":
         search(*map(int, more or (1, 60)))
+    elif what == "year":
+        year(*map(int, more or (20,)))
     else:
         world = start()
         world.check()

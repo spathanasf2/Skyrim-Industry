@@ -6,12 +6,14 @@ the releases, which are kept outside the repository."""
 
 from contextlib import contextmanager
 import functools
+import re
 import struct
 import unittest
 from unittest.mock import patch
 
 from integration import assembly, branch_plugin, esp, land, rehearse, session_land, takeover
 from integration.branch_plugin import NAME
+from integration.compile import SOURCES
 from integration.fake_game import FakeGame
 from integration.session_land import checksum, rules
 from tests import whole_mod
@@ -97,6 +99,24 @@ class RecordTests(unittest.TestCase):
             for i, what in enumerate(land.WHAT):
                 value, = struct.unpack("<f", self.names[land.NAMED(town, what)].first(b"FLTV"))
                 self.assertEqual(value, begins().sign[20 * t + i], (town, what))
+
+    def test_nobody_asks_the_books_while_somebody_waits_for_an_answer(self):
+        """A script is locked while another one is inside, and one part of a day can take half a second. So between the
+        first word of a talk and the open window everybody reads globals. Only SIWares asks for the day, in the timer
+        that follows its News(). Conditions could ask a script as well."""
+        asking = set()
+        for name in set(SCRIPTS) - set(land.SCRIPTS):
+            text = (SOURCES / f"{name}.psc").read_text(encoding="ascii")
+            books = re.findall(r"(?im)^(?:SIFabric|SIFabricClock)\s+Property\s+(\w+)", text)
+            inside = None
+            for row in text.splitlines():
+                inside = (re.match(r"(?i)(?:\w+(?:\[\])?\s+)?(?:Function|Event)\s+(\w+)", row) or [None, inside])[1]
+                if inside and any(re.search(rf"(?i)\b{book}\.", row.split(";")[0]) for book in books):
+                    asking.add((name, inside))
+        self.assertLessEqual(asking, {("SIWares", "OnUpdate")})
+        asked = {esp.read_condition(data)[0] for row in self.rows for tag, data in row.fields if tag == b"CTDA"}
+        self.assertTrue(asked)
+        self.assertFalse(asked & {"GetVMQuestVariable", "GetVMScriptVariable", 629, 630})
 
     def test_whoever_has_news_to_hear_is_told(self):
         """SIStreet does not say itself when a part is forgotten, because its properties are Hidden."""
@@ -243,6 +263,16 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(log.lower().count("land,day,"), len(session_land.STEPS))
         self.assertEqual(log.lower().count("|picture|"), len(session_land.SHOWS))
 
+    def test_a_smith_without_his_rest_is_slow_whatever_the_land_does(self):
+        """As in the first two live sessions, where Skyrim's five seconds after a talk looked like the work of the land.
+        Now the same talk with the land asleep is just as slow, so only the missing rest is reported."""
+        finished()  # The change is only for the session's own script
+        with with_the_land(), rewritten(lambda scripts: scripts["SILandTest"].function("Depart"), 8.0, 1.0):
+            failed, log, _ = whole_mod.play("land")
+        self.assertEqual(failed, ["He had his rest before each talk but one"])
+        said = dict(re.findall(r"land,talk,(\w+),([\d.]+)", log.lower()))
+        self.assertGreater(min(float(said[name]) for name in ("reckoning", "alone", "away")), 1.5)
+
     def test_a_land_that_joins_on_a_wrong_day_is_noticed(self):
         """Its people would remember other days than those of the calendar, and paydays would fall on another weekday."""
         with with_the_land(), rewritten(lambda scripts: scripts["SIFabricClock"].function("Join"), 7, 5):
@@ -256,6 +286,15 @@ class RuleTests(unittest.TestCase):
     def test_the_first_day_is_an_ordinary_one(self):
         self.assertEqual(rules().complaints(begins()), [])
         begins().check()
+
+    def test_no_town_is_dear_or_cheap_for_the_whole_first_year(self):
+        """Twenty games with a luck of their own. The land before this one had an ordinary first day, and then bread in
+        Riften stood at half as dear again on half of all days. A steady difference of a fifth between the towns is
+        welcome. If this fails after a change of the rules: python -B fabric/start_values.py search 1 60"""
+        for (town, name), rows in rules().first_years(20).items():
+            middle, usual = rules().part(rows, 0.5), 100 if name in land.USUAL else land.USUAL_HOMES[town]
+            with self.subTest(town=town, name=name, middle=middle):
+                self.assertLessEqual(abs(middle - usual), usual * (0.25 if name in land.USUAL else 0.1))
 
     def test_a_land_in_trouble_would_be_noticed(self):
         poor = begins().copy()

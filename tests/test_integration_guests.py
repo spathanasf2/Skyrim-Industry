@@ -513,7 +513,9 @@ class SessionTests(unittest.TestCase):
                 ("guests,frame,1,34,0.0", "guests,frame,1,34,0.9", "Bee: nineteen guests cost less"),
                 (guest, guest + "\nguests,scene,17,0,0,0,75.0,-273.0,64.0", "And at the next visit he has"),
                 ("guests,home,37", "guests,home,36", "All but the dead one"),
-                ("guests,came,", "guests,came,0,0,9,9,", "Whoever waits at the Mare"),
+                ("guests,first,1,0,", "guests,first,1,3,", "Whoever waits at the Mare"),
+                ("guests,first,1,0,", "guests,first,1,0,-345.0,-430.0,64.0,", "Whoever waits at the Mare"),
+                ("guests,first,1,0,", "guests,first,0,0,", "And everybody comes in"),
                 ("guests,life,a day later,1,1", "guests,life,a day later,1,0", "The dead one lies there"),
                 ("guests,done,20", "guests,done,19", "The session reached its end")):
             with self.subTest(complaint):

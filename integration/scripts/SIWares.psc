@@ -55,7 +55,8 @@ Int today = 0
 Bool attending = False
 SIWaresKeeper next
 Int beat = 0
-Actor guest ; Whose own goods wait on the desk
+Actor guest ; Whose own goods wait on the desk,
+SIWaresKeeper owner ; and what we know about their pocket
 
 ; The shelf in hand, from the first word of a talk to its end, whatever the land does meanwhile
 ObjectReference chest
@@ -171,6 +172,8 @@ EndFunction
 Function Serve(SIWaresKeeper speaker)
     GiveBack() ; From a talk that was lost, for example to a crash
     guest = speaker.GetActorReference()
+    owner = speaker
+    owner.Learn()
     PutAway()
     SIWaresKeeper keeper = speaker
     If keeper.Partner
@@ -225,9 +228,45 @@ EndFunction
 
 Function GiveBack()
     If guest
+        If owner
+            Renew(owner.Pocket, owner.Filled)
+        EndIf
         Desk.RemoveItem(Plain, 99999, True, guest)
         guest = None
     EndIf
+EndFunction
+
+; The game fills their pocket by itself: at most one drink and one thing to eat. It does so again when the player rises
+; a level, when nobody has been in a room for long and when somebody is shown again, and first takes out what it had put
+; there. But it knows its own things by a mark, and whatever has been on this desk has lost it. So the old bottle would
+; stay beside the new one, and there would be one more each time. If there is more now than we gave back, the game has
+; filled the pocket again, and we take the old one out in its place. Everything else in there is theirs.
+Function Renew(Int[] pocket, Bool[] filled)
+    Int[] now = new Int[8]
+    Bool more = False
+    Int k = 0
+    While k < Kinds.Length
+        beat += 1
+        now[k] = Desk.GetItemCount(Plain.GetAt(k))
+        If now[k] > pocket[k]
+            more = True
+        EndIf
+        k += 1
+    EndWhile
+    While k > 0
+        k -= 1
+        If now[k] < pocket[k]
+            filled[k] = False ; Somebody has picked their pocket. What is left counts as theirs
+        ElseIf more
+            Bool old = filled[k]
+            filled[k] = now[k] > pocket[k]
+            If old
+                Desk.RemoveItem(Plain.GetAt(k), 1, True)
+                now[k] = now[k] - 1
+            EndIf
+        EndIf
+        pocket[k] = now[k]
+    EndWhile
 EndFunction
 
 ; Fresh goods come once a day, with the news of the evening. What is left of them stays until the next day.

@@ -53,6 +53,14 @@ AT_ONCE = frozenset("""
     ReferenceAlias.ForceRefTo ReferenceAlias.GetActorReference ReferenceAlias.GetReference""".split())
 
 
+class Pocket:
+    """What the game puts into somebody's pocket by itself: one of each row, where None is nothing. own is what it still
+    knows as its own."""
+
+    def __init__(self, rows, away):
+        self.rows, self.away, self.own = rows, away, Counter()
+
+
 class Shared(list):
     """A list that a game has in common with its saves."""
 
@@ -271,6 +279,7 @@ class FakeGame(Machine):
         self.safe = False  # The player is in god mode
         self.unseen, self.living, self.talk = unseen, [], None
         self.doors = None  # A fake_people.Doors
+        self.pockets = {}  # Of whom the game fills them: a Pocket. See stock_pocket
         self.lived = None  # The clocks when everybody in living was asked last
         self.names, self.forms, self.files = {}, {}, []
         self.journal, self.choices, self.shown = [], [], []
@@ -414,11 +423,32 @@ class FakeGame(Machine):
             source.items[item] -= count
             if not source.items[item]:
                 del source.items[item]
+            if source in self.pockets:  # The program takes its own first, and its mark does not go with them
+                self.pockets[source].own[item] = max(0, self.pockets[source].own[item] - count)
             self.tell(source, "OnItemRemoved", item, count, None, target)
         if target:
             target.items[item] = target.items.get(item, 0) + count
             self.tell(target, "OnItemAdded", item, count, None, source)
         self.journal.append(Move(source, item, count, target))
+
+    def stock_pocket(self, person, *rows):
+        """From now on the game fills this pocket, one thing of each row. rows are those of the leveled lists."""
+        self.pockets[person] = Pocket(rows, person.disabled)
+        self.fill_pocket(person)
+
+    def fill_pocket(self, person):
+        """What the program does when somebody is shown again, when the player rises a level and when a room has long
+        been empty (SkyrimSE.exe 2F2840, 785A00, 2CF9D0): it takes out what it still knows as its own and rolls again.
+        Whether scripts hear of that is not known. Here they do, and nobody is named as the giver."""
+        pocket = self.pockets[person]
+        for item, count in list(pocket.own.items()):
+            if count:
+                self.move(item, count, person, None)
+        pocket.own.clear()
+        for row in pocket.rows:
+            if item := self.dice.choice(row):
+                self.move(item, 1, None, person)
+                pocket.own[item] += 1
 
     def rob(self, holder, item=None, count=None):
         """The player takes things out of a pocket or a box, gold unless told otherwise. Returns how many
@@ -610,6 +640,10 @@ class FakeGame(Machine):
             self.lived = self.clocks["play"], self.clocks["game"]
             for one in list(self.living):
                 one.live(self)
+        for person, pocket in self.pockets.items():
+            if pocket.away and not person.disabled:
+                self.fill_pocket(person)
+            pocket.away = person.disabled
         super().wake()
         now = *self.clocks.values(), self.menu_until
         if now == self.asked:  # A timer is always set for later, and at one moment there can be very many turns

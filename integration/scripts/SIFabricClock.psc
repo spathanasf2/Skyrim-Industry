@@ -115,8 +115,13 @@ Function CatchUp()
         EndIf
         While holder == me && Books.Part() > 0
             beat += 1
-            If near ; An ordinary evening has time, and stands still while a window is open. A long absence has none
+            ; Whoever asks the books for something waits outside while this script or another one is in there, and Skyrim
+            ; looks only once in each picture whether the door is open. Without a pause here somebody stood outside for five
+            ; seconds of a long absence. An ordinary evening stands still while a window is open. An absence goes on
+            If near
                 Utility.Wait(0.001)
+            Else
+                Utility.WaitMenuMode(0.001)
             EndIf
         EndWhile
     EndWhile

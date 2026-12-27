@@ -7,7 +7,7 @@ First the guests stand in rows in a bright room, for somebody to look at their f
 evening, and as many have to be at the inns as the land says. After that SIGuestsTest sets the number itself. It visits
 both inns with each of three numbers. The first visit is to the full Bee and Barb, because then the priest Maramal
 preaches there. At midnight that inn has to empty. On the next day the player waits at the Mare until half past eight,
-and people have to come in by the door. One guest has died, and after a week somebody else has to have the place.
+and people have to come in by a door. One guest has died, and after a week somebody else has to have the place.
 
 Simulated people know every stock door and never get into each other's way. So seats, jams, faces and the time of a
 picture are for the running game.
@@ -35,6 +35,8 @@ BRYNJOLF, CITY = 0x020545, 0x01A26F
 PICTURES = 4 + 4 * len(STEPS) + 4
 NUMBER = re.compile(r"-?\d{1,9}(\.\d+)?")  # And not a row of nineteen places
 TABLE = 35, 25  # Half of what nobody can stand in, a little less than it is
+# Where the street door of the Mare leads, and the one behind the kitchen. And how far one gets before a look
+ENTRANCES, STEPS_IN = ((-125, -1102), (-1152, -576)), 350
 
 
 def come(number):
@@ -122,8 +124,7 @@ def met(log):
     yield ("All but the dead one are in the closed room after hours that nobody saw",
            told.get("home") == [[2 * EACH - 1]], "")
     mare, bee, *inside = (told.get("came") or [[0, 0, -1, -1]])[0]
-    yield ("Whoever waits at the Mare sees nobody appear on a seat", 0 <= inside[0] <= 2,
-           f"{inside[0]:g} of {come(mare)}")
+    yield from entrances(told.get("first", []), come(mare))
     yield ("At the Bee as many are there at once as the land says", inside[1] == come(bee) - (bee >= RANKS[2]),
            f"{inside[1]:g}, the land says {bee:g}")
     ways = told.get("way", [])
@@ -139,6 +140,20 @@ def met(log):
     yield "LOOK, without the names first: which evening was the full one?", None, "with 4 the long table is empty"
     yield ("LOOK: the last picture and the first of the Bee's rows", None,
            "the third guest of the Bee may be somebody else now")
+
+
+def entrances(rows, few):
+    """The player waits at the Mare. rows says of each guest where in the room they are first seen, about a second at
+    most after they came. People whom nobody has loaded cross the whole city in a moment, so it says nothing how soon
+    they are there."""
+    first = {int(i): (sits, min(dist(at[:2], door) for door in ENTRANCES)) for i, sits, *at in rows}
+    wrong = [f"guest {i + 1} {'sits' if sits >= 3 else 'stands'} {far:.0f} from it"
+             for i, (sits, far) in first.items() if sits >= 3 or far > STEPS_IN]
+    farthest = max((far for _, far in first.values()), default=0)
+    yield ("Whoever waits at the Mare sees nobody appear on a seat: all are first seen at a door",
+           bool(first) and not wrong, "; ".join(wrong) or f"{len(first)} people, at most {farthest:.0f} from it")
+    missing = [i + 1 for i in range(few) if i not in first]
+    yield "And everybody comes in whom the land wants there that evening", not missing, f"{few}, but not {missing}"
 
 
 def sermon(rows, looks):

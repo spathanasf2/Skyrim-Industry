@@ -159,11 +159,8 @@ Function Visit(Int turn, Int who, Int number)
     player.RemoveItem(Errand, 99, True)
     player.AddItem(Errand, number, True)
     Approach(person, Stalls[who])
-    ; What the game itself has put into their pocket. Then a bottle of each kind, so that nothing is left to luck
-    String pocket = person.GetItemCount(Plain.GetAt(2)) + "," + person.GetItemCount(Plain.GetAt(3))
-    person.AddItem(Plain.GetAt(2), 1, True)
-    person.AddItem(Plain.GetAt(3), 1, True)
-    Int carried = person.GetItemCount(Plain)
+    String pocket = turn + "," + Names[who] + "," + Pocket(person)
+    pocket += "," + Slip(person, Plain.GetAt(2)) + "," + Slip(person, Plain.GetAt(3))
     Float speech = player.GetActorValue("Speechcraft") ; Trade teaches, and a better speaker pays less
     Int coin = player.GetItemCount(Gold)
     Int[] had = new Int[5]
@@ -193,8 +190,14 @@ Function Visit(Int turn, Int who, Int number)
     Utility.Wait(1.0)
     person.Disable() ; A speaker who is gone ends the talk
     Utility.Wait(1.0)
-    person.Enable()
+    patience = Utility.GetCurrentRealTime() + 6.0
+    While Desk.GetItemCount(Plain) > 0 && Utility.GetCurrentRealTime() < patience
+        Utility.Wait(0.1)
+    EndWhile
+    pocket += "," + Pocket(person)
+    person.Enable() ; Now the game fills the pocket again
     Utility.Wait(3.0)
+    Say("pocket," + pocket + "," + Pocket(person))
     String row = turn + "," + Names[who] + "," + number
     row += "," + (talking as Int) + "," + (opened as Int) + "," + (closed as Int)
     row += "," + shelves + "," + speech + "," + (player.GetItemCount(Gold) - coin)
@@ -205,10 +208,24 @@ Function Visit(Int turn, Int who, Int number)
     EndWhile
     row += "," + (chest.GetItemCount(Copies) + chest.GetItemCount(Older))
     row += "," + (player.GetItemCount(Copies) + player.GetItemCount(Older))
-    row += "," + (person.GetItemCount(Plain) - carried) + "," + pocket
     Say("visit," + row)
-    person.RemoveItem(Plain.GetAt(2), 1, True)
-    person.RemoveItem(Plain.GetAt(3), 1, True)
+EndFunction
+
+; Bread of both kinds, ale and mead in somebody's own pocket.
+String Function Pocket(Actor person)
+    Int bread = person.GetItemCount(Plain.GetAt(0)) + person.GetItemCount(Plain.GetAt(1))
+    Return bread + "," + person.GetItemCount(Plain.GetAt(2)) + "," + person.GetItemCount(Plain.GetAt(3))
+EndFunction
+
+; The player slips a bottle into a pocket that has none of its kind, as a pickpocket can. So the window has something to
+; hide in every pocket, and it is theirs from then on.
+Int Function Slip(Actor person, Form thing)
+    If person.GetItemCount(thing) > 0
+        Return 0
+    EndIf
+    player.AddItem(thing, 1, True)
+    player.RemoveItem(thing, 1, True, person)
+    Return 1
 EndFunction
 
 Function Shoot(String title)

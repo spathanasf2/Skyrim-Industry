@@ -1,16 +1,22 @@
-"""The land joins a save of the first release and lives there for ten days.
+"""The land joins a save of the first release and lives there for two weeks.
 
     python -B -m integration.live land       about six minutes
     python -B -m integration.rehearse land   the same with a save that the simulated game makes
 
 SILandTest begins in a new game and lets it save. swap() of session_takeover.py puts the kept save of the first release
 in that place, the player dies, and Skyrim loads the old game with the new files. The land joins it on the last Sundas
-before that day, with a luck of its own. Then come a quiet evening, one with an open barter window, one with a talk, four
-days at once behind an open window, and a save, a death and a load in the middle of a day.
+before that day, with a luck of its own. Then come a quiet evening, one with an open barter window, one with a talk, a week
+at once behind an open window, and a save, a death and a load in the middle of a day.
 
 After each step the script writes a checksum of six rows of the land. fabric/model.py lives the same days with the same
 luck, so a single coin in another pocket would be noticed. Everybody may wait only as long as without the land: the smith
 for his answer and his shelf, the player for the window and an ingot, the counter of the bank.
+
+Skyrim gives a person five seconds after a talk with the player. Whoever speaks to them again before that is put on a list
+and gets their answer when the five seconds are over [read in SkyrimSE.exe 1.7.104: 1405F0AD0 ends the talk, 1406F3576 sets
+the five seconds, 1403C0EC1 looks whether it is the same person, 140704FB7 counts]. In two sessions the smith took 2.3 s
+to answer while a day was reckoned, 3.1 s after his last talk, and that looked like the work of the land. So now he has
+rested before every talk but one, and that one, called soon, shows the five seconds with nothing to reckon.
 """
 
 from fractions import Fraction
@@ -20,8 +26,10 @@ from integration import journal, land, live, market, rehearse, robot, session_da
 from integration.branch_plugin import MASTER, NAME, SCRIPTS
 from integration.build_counter import installed_game
 from integration.esp import Script, bounds, foreign, model, numbers, text
+from integration.fake_talk import Talk
 from integration.session_takeover import KEPT, RELEASE, instead, week
 from integration.test_plugins import CLOCK
+from integration.vm import native
 from records import headers
 
 
@@ -29,6 +37,8 @@ PLUGIN, WARE = "SILandTest.esp", "Iron Ingot"
 STEPS = "joined", "today", "evening", "window", "talk", "absence", "life", "last"
 ROWS = "coin", "boss", "town", "talk", "stock", "sign"  # Of the land, in the order of the script
 WINDOWS = "quiet", "reckoning", "absence"
+TALKS = "quiet", "before", "soon", "reckoning", "alone", "away", "absence"  # The land is asleep in alone and away
+REST = 5  # Seconds that Skyrim gives a person after a talk
 SHOWS = {"the window quiet": "it opens, sells one iron ingot and shuts by itself", "the window reckoning": "the same",
          "the smith talks while a day is reckoned": "a talk goes on", "the window absence": "the same"}
 
@@ -57,6 +67,43 @@ def prepare(made):
     market.open_shops(made, installed_game() / "Data" / MASTER, (WARE,))
 
 
+class Pending:
+    """Somebody has spoken to a person who still has their five seconds."""
+
+    def __init__(self, person, until):
+        self.person, self.until = person, until
+
+    def stops(self, game):
+        return [("real", self.until)]
+
+    def live(self, game):
+        if game.clocks["real"] >= self.until:
+            game.living.remove(self)
+            if not game.talk and not self.person.disabled:
+                Talk(game, self.person)
+
+
+def needs_rest(person):
+    """Teach somebody in the simulated game the five seconds after a talk. fake_people.py does not know them."""
+    class Tired(type(person)):
+        parted = -REST
+
+        def appear(self, game, there):
+            if not there and game.talk and game.talk.person is self:
+                self.parted = game.clocks["real"]
+            super().appear(game, there)
+
+        @native
+        def Activate(self, game, who: "ObjectReference", default_only: "Bool" = False) -> "Bool":
+            if game.clocks["real"] >= self.parted + REST:
+                return super().Activate(game, who, default_only)
+            game.tell(self, "OnActivate", who)
+            game.living.append(Pending(self, self.parted + REST))
+            return True
+
+    person.__class__ = Tired
+
+
 def simulated():
     """The game that the player's death loads in the simulated game."""
     old, scripts = week(), rehearse.compiled(TEST.scripts)
@@ -64,6 +111,7 @@ def simulated():
     new = rehearse.world(files(scripts), scripts, installed_game() / "Data" / "Skyrim.esm", clamp=True)
     prepare(new)
     game = takeover.take_over(old, old.game.save(), new)
+    needs_rest(game.forms[session_days.ULFBERTH])
     game.frame = TEST.simulated["frame"]  # The week before needs no pictures, but this script counts them
     return game
 
@@ -168,20 +216,26 @@ def met(log):
         yield ("An ordinary evening stands still behind the window", stood[0] == stood[3] and 0 <= after - before < 5,
                f"{after - before} parts of the day while it was open")
 
-    talks = {name: line("talk", name) for name in ("quiet", "before", "alone", "reckoning", "absence")}
+    talks = {name: line("talk", name) for name in TALKS}
     if all(talks.values()):
-        slow = [max(talks[name][i] for name in ("quiet", "before", "alone")) for i in (0, 1)]
-        for name in ("reckoning", "absence"):
-            answer, shelf = talks[name]
+        rested = {name: row for name, row in talks.items() if name != "soon"}
+        yield ("He had his rest before each talk but one", all(row[2] > REST + 1 for row in rested.values()),
+               ", ".join(f"{name} {row[2]:.1f} s" for name, row in rested.items() if name != "quiet"))
+        for name, asleep in (("reckoning", "alone"), ("absence", "away")):
+            slow = [max(talks[other][i] for other in ("quiet", "before", asleep)) for i in (0, 1)]
+            answer, shelf, _ = talks[name]
             yield (f"{name}: the smith answers and lays his shelf as soon as without the land",
-                   0 <= answer <= slow[0] + 0.5 and 0 <= shelf <= slow[1] + 0.75, f"{answer:.2f} s, {shelf:.2f} s")
-        yield ("How long he takes at the same moment after a jump, with the land asleep", None,
-               f"{talks['alone'][0]:.2f} s, and {talks['quiet'][0]:.2f} s on a quiet day")
+                   0 <= answer <= slow[0] + 0.5 and 0 <= shelf <= slow[1] + 0.75, f"{answer:.2f} s, {shelf:.2f} s. "
+                   f"With the land asleep {talks[asleep][0]:.2f} s, {talks[asleep][1]:.2f} s")
+        answer, _, since = talks["soon"]
+        yield ("Whoever speaks to him again at once waits for the rest of Skyrim's five seconds, with nothing to reckon",
+               since < REST - 1 and answer >= 0 and REST - 0.5 <= since + answer <= REST + 1.5,
+               f"{answer:.2f} s, {since:.2f} s after the talk before")
     else:
         yield "The smith answered each time", False, f"{talks}"
-    counters = {name: line("counter", name) for name in ("quiet", "reckoning", "alone", "absence")}
+    counters = {name: line("counter", name) for name in ("quiet", "reckoning", "alone", "away", "absence")}
     if all(counters.values()):
-        slow = max(counters["quiet"][1], counters["alone"][1])
+        slow = max(counters[name][1] for name in ("quiet", "alone", "away"))
         for name in ("reckoning", "absence"):
             all_, took = counters[name]
             yield (f"{name}: the counter of the bank is as fast", all_ == 1 and took <= slow + 0.5,

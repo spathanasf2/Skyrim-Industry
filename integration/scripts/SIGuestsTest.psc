@@ -31,6 +31,8 @@ Bool started = False
 Bool land = False ; Whether it is part of this build,
 Bool silent = False ; and whether it has once kept silent when it had to speak
 Int shot = 0
+Bool[] met ; Who has been seen at the Mare, while the player waits there. Otherwise there is no such list
+Bool shown = False ; Whether there is a picture of them
 
 Event OnInit()
     If !started
@@ -130,7 +132,7 @@ EndFunction
 Function Word(Int before)
     Float since = Utility.GetCurrentRealTime()
     While land && Usher.Heard <= before && Utility.GetCurrentRealTime() - since < 90.0
-        Utility.Wait(1.0)
+        Pass(1.0)
     EndWhile
     If Usher.Heard <= before
         silent = True
@@ -139,7 +141,37 @@ Function Word(Int before)
     Int looks = -1
     While looks != Usher.Looks ; A look takes up to six seconds
         looks = Usher.Looks
-        Utility.Wait(8.0)
+        Pass(8.0)
+    EndWhile
+EndFunction
+
+; Waits. If the player waits for people at the Mare, it says where in the room each of them is first seen. A round takes
+; a third of a second, or a second and a half if all come at once. Nobody gets far from a door in that time. The picture
+; is for the street door. Some come in through the kitchen.
+Function Pass(Float seconds)
+    If !met
+        Utility.Wait(seconds)
+        Return
+    EndIf
+    Actor[] people = Usher.People
+    Cell inn = Rooms[0].GetParentCell()
+    Float since = Utility.GetCurrentRealTime()
+    While Utility.GetCurrentRealTime() - since < seconds
+        Bool enters = False
+        Int i = 0
+        While i < Each
+            If !met[i] && people[i].GetParentCell() == inn
+                Say("guests,first," + i + "," + Spot(people[i]))
+                met[i] = True
+                enters = enters || people[i].GetDistance(Rooms[0]) < 400.0
+            EndIf
+            i += 1
+        EndWhile
+        If enters && !shown
+            shown = True
+            Shoot("people come into the Mare") ; Without a pause, for others may be on their heels
+        EndIf
+        Utility.Wait(0.1)
     EndWhile
 EndFunction
 
@@ -269,12 +301,13 @@ Function Closing()
     Say("guests,home," + home)
 EndFunction
 
-; The next day the player waits at the Mare until half past eight. Whoever belongs there has to come in by the door. At
-; the Bee and Barb nobody sees it, so all are there. Then the evening becomes a full one, and nineteen set out: some
-; from the gate, some from the temple.
+; The next day the player waits at the Mare until half past eight, with the street door in view. Whoever belongs there
+; has to come in by a door. At the Bee and Barb nobody sees it, so all are there. Then the evening becomes a full one,
+; and nineteen set out: some from the gate, some from the temple.
 Function Waiting()
     player.MoveTo(Rooms[0])
-    Stand(150.0, -560.0, 72.0, 300.0)
+    Stand(150.0, -560.0, 72.0, 207.0)
+    met = new Bool[32]
     Hour(0, 20.5)
     Say("guests,came," + Sign(0) + "," + Sign(1) + "," + Inside(0) + "," + Inside(1))
     Signs[0].SetValue(Steps[0] as Float)
@@ -284,7 +317,7 @@ Function Waiting()
     Int round = 0
     Int there = 0
     While round < 28 && there < Each - 1 ; From the gate it can take two minutes and a half
-        Utility.Wait(6.0)
+        Pass(6.0)
         String row = ""
         there = 0
         Int i = 0
@@ -303,11 +336,13 @@ Function Waiting()
             i += 1
         EndWhile
         Say("guests,way," + (Utility.GetCurrentRealTime() - since) + "," + row)
-        If round == 9
-            Picture("people come into the Mare")
-        EndIf
         round += 1
     EndWhile
+    Pass(1.0) ; Whoever has come in the meantime
+    met = None
+    If !shown
+        Picture("nobody has come in by the street door")
+    EndIf
     Stand(-128.0, -1075.0, 72.0, 0.0)
     Picture("the Mare when all have come")
 EndFunction
@@ -347,9 +382,13 @@ EndFunction
 
 Function Picture(String title)
     Utility.Wait(0.5)
+    Shoot(title)
+    Utility.Wait(1.5)
+EndFunction
+
+Function Shoot(String title)
     Say(shot + "|picture|" + title)
     shot += 1
-    Utility.Wait(1.5)
 EndFunction
 
 Function Say(String line)

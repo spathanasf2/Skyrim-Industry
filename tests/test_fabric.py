@@ -225,6 +225,7 @@ class Compiled(unittest.TestCase):
         told(begun("build_script.py"))
         # They take a minute together and do not need each other
         cls.same, cls.clock, cls.update = begun("same.py", "80", "61", "1", "deeds"), begun("clock.py", "3"), begun("update.py", "34")
+        cls.smith = begun("smith.py")
 
     def test_it_lives_the_same_life_whatever_the_visitor_does(self):
         said = told(self.same)
@@ -240,6 +241,15 @@ class Compiled(unittest.TestCase):
         self.assertEqual(said.count("model"), 17, said)  # Thirty evenings, three days of joining, a year, eight turned back, three late, one update
         self.assertIn("280 days never happened", said)
         self.assertIn("up to date 0.0 s after", said)  # An old save does not finish its day with the old rows
+        # A script is locked while somebody is inside. Without a pause between the parts of a long absence it was 4.0 s, and 5.5 in Skyrim
+        self.assertLess(max(map(float, re.findall(r"the longest wait ([\d.]+) s", said))), 0.6, said)
+
+    def test_the_smith_lays_his_shelf_as_soon_with_the_land_as_without_it(self):
+        """During an absence. What he waits for is the bank, which works off the same days."""
+        awake, asleep = (list(map(float, row.split(", "))) for row in re.findall(r"after \[(.*?)\] s", told(self.smith)))
+        self.assertEqual(len(awake), 3)
+        for with_it, without in zip(awake, asleep):
+            self.assertLess(with_it, without + 0.25)
 
     def test_an_old_save_goes_on_with_a_newer_land(self):
         said = told(self.update)

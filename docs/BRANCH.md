@@ -61,7 +61,7 @@ On an ordinary day you will find
 Behind the bank a whole land goes on living: 240 households in ten towns, with purses, trades and choices of their own. Nobody announces anything. In Whiterun and Riften one can see it:
 
 - **At the counters.** Bread, ale, mead and iron ingots cost what the land asks for them at the moment, and the same reason decides how many lie there. In a bad year a loaf costs many times as much, and there is one.
-- **At the inns.** On the evening of a payday the Bannered Mare and the Bee and Barb are full, on others a whole table stays empty.
+- **At the inns.** On the evening of a payday the Bannered Mare and the Bee and Barb are full, on others a whole table stays empty. While the street door of the Mare is locked, as during the battle for Whiterun, no guests come.
 - **In the windows at night.** Rooms over the shops empty when people leave and fill when they come. Empty ones are boarded up.
 
 What you do in the bank and at the mine does not reach the land yet, and what you buy at these counters is only counted. [The fabric](FABRIC.md) explains the rules, and [the roadmap](ROADMAP.md#the-fabric-enters-the-game-in-seven-steps) what follows.

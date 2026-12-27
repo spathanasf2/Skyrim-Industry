@@ -9,6 +9,7 @@
     And only the hour is set back over the evening, as with the console: nobody lives that day twice, and one that has begun is finished
   8 an evening falls while the street is being told, and the hour is set back while an absence is worked off: the evening after it comes in time
   9 a save holds somebody in the middle of a day, and the newer script has a newer shape of rows
+ 10 somebody asks the books for the day, again and again, during one missing day and during three: how long the script lock keeps them outside
 """
 import copy, random, sys
 from fractions import Fraction
@@ -145,3 +146,12 @@ if __name__ == "__main__":
     while c["Version"] == 0 and not load.done: game.turn() or game.pass_time()
     print(f"  9 the rows are brought up to date {float(game.clocks['real'] - began):.1f} s after the load of a newer script", flush=True); rest(game)
     alike("9 and the day goes on", a)
+    # 10
+    for days in (1, 3):
+        game, books, clock, script, street, roads = setup(w); day = morrow(game, days); waits = []
+        while not day.done:
+            asks, came = game.start(books, "sDays", access="get"), game.clocks["real"]
+            while not asks.done: game.turn() or game.pass_time()
+            waits.append(float(game.clocks["real"] - came)); later = game.clocks["real"] + 7 * game.frame
+            while game.clocks["real"] < later: game.turn() or game.pass_time(("real", later))
+        print(f"  10 with {days} missing: asked {len(waits)} times, the longest wait {max(waits):.2f} s", flush=True)

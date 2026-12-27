@@ -8,7 +8,9 @@ thing at once.
 A window also offers whatever belongs to a counter without lying in its chest, and there it would have a second price:
 
 - what the merchant carries. The stock list LootCitizenPocketsCommon (1046D1) puts a bottle of ale into one in four
-  pockets and one of mead into another. SIWares puts it away until the talk is over
+  pockets, one of mead into another and a loaf into one in twelve. SIWares puts them away until the talk is over. What
+  has been moved the game no longer takes for its own, and when it fills the pocket again, it leaves the old bottle in
+  there. So SIWares takes out one of the two (SkyrimSE.exe 22DA70, 23C830, 23C380)
 - loose things in the room that belong to the shop. Those in TABLES belong to a person now, who does not sell them. In
   hard times they are gone, so that somebody who only looks around sees it too
 - what the player has just sold. It goes to the rest on the shelf

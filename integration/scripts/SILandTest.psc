@@ -1,5 +1,5 @@
 Scriptname SILandTest extends Quest
-{The land joins an older game and lives there for ten days. Not part of the mod.
+{The land joins an older game and lives there for two weeks. Not part of the mod.
 
 It begins twice: in a new game, whose save is replaced before the player dies, and then in the old one. After each step
 it writes down what stands in the books, and integration/session_land.py lives the same days by the rules. Meanwhile a
@@ -26,6 +26,7 @@ Float frames = 0.0
 Float longest = 0.0
 Float mark = 0.0
 Int shots = 0
+Float parted = 0.0 ; When the last talk ended
 
 Event OnInit()
     If !started
@@ -75,8 +76,12 @@ Event OnUpdate()
     Open("reckoning")
     Finish("window")
 
-    ; A talk in the middle of the day
+    ; A talk in the middle of the day. Skyrim gives a person five seconds after each talk, and whoever speaks to them
+    ; again waits for the rest of it. That was once taken for the work of the land. So the smith has his rest before every
+    ; talk but this one, with nothing to reckon
     Speak("before")
+    Depart(False)
+    Speak("soon")
     Depart()
     Jump(1)
     Begins()
@@ -87,8 +92,7 @@ Event OnUpdate()
     Depart()
     Finish("talk")
 
-    ; The same talk at the same moment after a jump, but only the bank has a day to catch up with. Whoever has just come
-    ; back and lost a day of his may need a while for himself
+    ; The same talk at the same moment after a jump, but only the bank has a day to catch up with, and then three
     Speak("")
     Depart()
     Clock.UnregisterForUpdateGameTime()
@@ -97,8 +101,13 @@ Event OnUpdate()
     Speak("alone")
     Counter("alone")
     Depart()
+    Jump(3)
+    Utility.Wait(0.24)
+    Speak("away")
+    Counter("away")
+    Depart()
 
-    ; Four days of the land and three of the bank, with the window open
+    ; Seven days of the land and three of the bank, with the window open
     Clock.RegisterForSingleUpdateGameTime(1.0)
     Jump(3)
     Begins()
@@ -240,7 +249,8 @@ Function Counter(String name)
     Say("counter," + name + "," + (all as Int) + "," + (Utility.GetCurrentRealTime() - began) / 3.0)
 EndFunction
 
-; Speaks to the smith, so that his shelf gets its swords, and stays in the talk.
+; Speaks to the smith, so that his shelf gets its swords, and stays in the talk. The last figure is for how long he had
+; been left alone.
 Function Speak(String name)
     If player.GetParentCell() != Smith.GetParentCell() || player.GetDistance(Smith) > 400.0
         player.MoveTo(Smith, 90.0, 90.0, 10.0)
@@ -261,13 +271,14 @@ Function Speak(String name)
         EndIf
     EndWhile
     If name != ""
-        Say("talk," + name + "," + talk + "," + laid)
+        Say("talk," + name + "," + talk + "," + laid + "," + (began - parted))
     EndIf
 EndFunction
 
-; A speaker who is gone ends the talk. SIShops tidies the shelf up after that.
-Function Depart()
+; A speaker who is gone ends the talk. SIShops tidies the shelf up after that. Then the smith has his rest.
+Function Depart(Bool rest = True)
     Utility.Wait(0.5)
+    parted = Utility.GetCurrentRealTime()
     Smith.Disable()
     Utility.Wait(1.0)
     Smith.Enable()
@@ -275,6 +286,9 @@ Function Depart()
     Utility.Wait(1.5)
     While Shelf.GetItemCount(Shops.Copies) > 0 && Utility.GetCurrentRealTime() - began < 12.0
         Utility.Wait(0.3)
+    EndWhile
+    While rest && Utility.GetCurrentRealTime() - parted < 8.0
+        Utility.Wait(0.2)
     EndWhile
 EndFunction
 

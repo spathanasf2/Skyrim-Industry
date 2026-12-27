@@ -4,10 +4,12 @@ A customer buys at the price that the land asks by itself. Three days later the 
 and ale cost a multiple of the usual, and the customer goes to every counter that sells bread, ale, mead or ingots. A
 test copy of the barter window (robot.py) buys and sells.
 
-What this has to settle: in an earlier trial one stock bottle at the old price lay beside the dear one, at Keerava's
-and once at Hulda's. The files say that it came out of their own pockets. Here everybody gets a bottle of ale and one of
-mead into theirs, and the window must offer neither. The log also says what was there before, which shows how often the
-game itself puts one in.
+Pockets. The game puts a drink and something to eat into everybody's pocket by itself, and a window would offer them at
+the old price. Here whoever has no ale or no mead gets one from the player, and the window must offer neither. To end a
+talk the merchant is made to vanish and is shown again, and then the game fills the pocket anew, every time. On 27
+December 2026 that left one bottle more in some pockets. So the log says what is in there before each talk, during it,
+after it and once the game has filled it again: at Hulda's once, after three days twice in a row without leaving the
+room, and at last again on coming back.
 """
 
 from integration import branch_plugin as mod, esp, journal, land, live, market, price_ext, robot, session_days, wares
@@ -28,7 +30,7 @@ PLAN = (  # Who, which good, what. The first two at the land's own prices
     ("Ulfberth", "Iron Ingot", BUY), ("Elrindir", "Ale", BUY), ("Hulda", "Bread", BUY), ("Hulda", "Ale", SELL),
     ("Saadia", "Ale", BUY), ("Carlotta", "Bread", BUY), ("Keerava", "Ale", BUY), ("Talen-Jei", "Ale", BUY),
     ("Vekel", "Ale", BUY), ("Dirge", "Bread", LOOK), ("Marise", "Bread", BUY), ("Balimund", "Iron Ingot", BUY),
-    ("Bersi", "Bread", BUY))
+    ("Bersi", "Bread", BUY), ("Hulda", "Bread", LOOK))
 PAUSE = 2
 DEAR = {"Whiterun": (400, 200, 200), "Riften": (250, 260, 60)}  # Bread, ale and iron in percent of the usual
 TOOL, FOOD = 0x0914EE, 0x08CDEA  # Every counter shows a thing with one of these keywords
@@ -69,8 +71,13 @@ def files(scripts, pictures=True):
 
 
 def prepare(made):
-    """In the simulated game nobody knows where the two traders of the markets spend their day. At eleven they trade."""
+    """In the simulated game nobody knows where the two traders of the markets spend their day. At eleven they trade.
+    And every pocket has a drink from the game, not only every second one."""
     market.open_shops(made, installed_game() / "Data" / mod.MASTER, NAMES)
+    drinks, loaves = ([made.game.forms[form] for form in row]
+                      for row in ((wares.ALE, wares.MEAD), (wares.BREAD, wares.OTHER_BREAD)))
+    for person, *_ in VISITED.values():
+        made.game.stock_pocket(made.game.forms[person], drinks, [*loaves, None])
     for person, _, stall in VISITED.values():
         if stall:
             there = made.game.forms[stall]
@@ -129,23 +136,31 @@ def claims(content):
     bare = [int(counters.percent(PAUSE, table.town, table.follows) >= table.bare) for table in wares.TABLES]
     yield ("Tables are bare where bread, ale or iron are dear", said.get("tables") == [list(map(str, bare))],
            f"{said.get('tables')}")
-    pockets = []
+    pockets = {int(row[0]): (row[1], *(list(map(int, row[i:i + 3])) for i in (2, 7, 10)), list(map(int, row[5:7])))
+               for row in said.get("pocket", ())}
+    slipped = {}  # What the player has given them so far, ale and mead
     for turn, ((name, good, what), row) in enumerate(zip(PLAN, said.get("visit", ()))):
         talking, opened, closed, ours, older, mark, pocket, desk = map(int, row[3:11])
         speech, coin, *got = float(row[11]), *map(int, row[12:18])
-        chest, bag, back, ale, mead = map(int, row[18:23])
+        chest, bag = map(int, row[18:20])
         got = [got[0] + got[1], got[2], got[4], got[3]]  # Both kinds of bread, ale, ingot, mead
         asks, pays = price_ext.factors(speech)
         title, keeper = f"{turn + 1} {name}", next((row for row in wares.KEEPERS if row.name == name), None)
-        pockets.append((name, ale, mead))
         yield (f"{title}: the window opened and closed, and nothing of ours is left", row[1] == name
                and (opened, closed, chest, bag) == (1, 1, 0, 0), "" if talking else "nobody reported the talk")
         if keeper:
             wanted = sum(count for count, _ in counters.shelf(turn, name).values())
             yield f"{title}: as many lie there as the price allows", (ours, mark) == (wanted, 1), f"{ours} of {wanted}"
-            yield (f"{title}: the bottles in the pocket are put away and come back",
-                   (pocket, back) == (0, 0) and desk >= 2,
-                   f"{pocket} in the talk, {desk} on the desk, {back:+} afterwards")
+            _, before, after, _, gifts = pockets[turn]
+            theirs = slipped[name] = [old + new for old, new in zip(slipped.get(name, (0, 0)), gifts)]
+            before = [before[0], before[1] + gifts[0], before[2] + gifts[1]]
+            detail = f"bread, ale, mead {before} before, {after} afterwards, {theirs} from the player"
+            yield (f"{title}: what is in the pocket is put away during the talk", (pocket, desk) == (0, sum(before)),
+                   f"{pocket} in the talk, {desk} on the desk of {sum(before)}")
+            yield (f"{title}: it comes back, all that is theirs and nothing new",
+                   all(low <= now <= high for low, now, high in zip((0, *theirs), after, before)), detail)
+            yield (f"{title}: and no more of the game's own than one drink and one loaf",
+                   after[0] <= 1 and sum(after[1:]) - sum(theirs) <= 1, detail)
         if what == BUY:
             worth = counters.bought(turn, name, good)
             price = price_ext.shown(worth, asks) if worth else 0
@@ -162,8 +177,9 @@ def claims(content):
     yield f"All {len(PLAN)} visits took place", len(said.get("visit", ())) == len(PLAN), ""
     yield ("The script knows what went over the counters", said.get("dealt") == [list(map(str, counters.dealt))],
            f"{said.get('dealt')}, {counters.dealt}")
-    yield ("What the game itself had put into their pockets: ale and mead", None,
-           "; ".join(f"{who} {bottles} {more}" for who, bottles, more in pockets))
+    yield ("Bread, ale, mead in the pockets before each talk, after it and once the game has filled them again", None,
+           "; ".join(f"{turn + 1} {who} {before} {after} {again}"
+                     for turn, (who, before, after, again, _) in pockets.items()))
     yield "LOOK at each window: Bread, Ale, Nord Mead and Iron Ingot have one row each and no second one", None, ""
 
 

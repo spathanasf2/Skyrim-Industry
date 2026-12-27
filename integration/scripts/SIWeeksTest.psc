@@ -61,7 +61,9 @@ Actor player
 Bool started = False
 Int shot = 0
 Int inn = 0 ; Where the player was last
-Int by = 16 ; By which road the gold lies, as a place of the books
+Int by = -1 ; Where the gold lies, as a place of the books: 0 to 9 the market of a town, 16 to 25 its road
+SIPayer purse ; The pocket of whoever paid at the last farm
+Int paid = 0 ; and at which stop that was
 ; Pictures of the screen: how many, how long altogether, the longest, and when the last one came
 Int beats = 0
 Float frames = 0.0
@@ -104,15 +106,19 @@ EndEvent
 Function Visit(Int i)
     Int kind = Kinds[i]
     Come(Whens[i], Hours[i])
+    If purse
+        Own()
+    EndIf
     If kind < 2
         inn = kind
         Ready(i)
         player.MoveTo(Inns[inn])
         player.SetPosition(Views[inn * 4], Views[inn * 4 + 1], Views[inn * 4 + 2])
         player.SetAngle(0.0, 0.0, Views[inn * 4 + 3])
-        Utility.Wait(3.0)
-        Guests(i, 0) ; What the player sees on coming in
-        Utility.Wait(11.0) ; Whoever is there looks for a seat
+        Arrive(i)
+        Guests(i, 0)
+        Utility.Wait(8.0) ; Whoever is there looks for a seat
+        Sit(i)
         Guests(i, 2)
         Picture(i)
     ElseIf kind < 4
@@ -309,10 +315,8 @@ Int Function Inside()
     Return many
 EndFunction
 
-; Somebody who has waited until the evening comes in a little later. How long until as many are there as the land says?
-; On 27 December 2026 all of them were there, and four seconds later, when the player came in, two or three were back in
-; the closed room. So this waits until the usher is done, and writes down every change until then.
-Function Ready(Int i)
+; How many guests of this inn have a reason to be there tonight.
+Int Function Wanted()
     Int want = 0
     Int k = 0
     While k < Ranks.Length
@@ -323,6 +327,78 @@ Function Ready(Int i)
         EndIf
         k += 1
     EndWhile
+    Return want
+EndFunction
+
+; The player has just come in. How many are there, how long does it take until all are, and where is each first seen who
+; comes later? Looks for three seconds at least and twelve at most. A round takes a third of a second.
+Function Arrive(Int i)
+    Cell here = Inns[inn].GetParentCell()
+    Int want = Wanted()
+    Bool[] met = new Bool[32]
+    Bool first = True
+    Int before = -1
+    Int there = 0
+    Float began = Utility.GetCurrentRealTime()
+    Float spent = 0.0
+    While spent < 3.0 || (there != want && spent < 12.0)
+        there = 0
+        Int k = 0
+        While k < Ranks.Length
+            Actor who = Usher.People[inn * Ranks.Length + k]
+            Bool inside = who.GetParentCell() == here
+            If inside
+                there += 1
+                If !met[k] && !first
+                    Say("came," + i + "," + k + "," + spent + "," + who.GetPositionX() + "," + who.GetPositionY())
+                EndIf
+            EndIf
+            met[k] = inside
+            k += 1
+        EndWhile
+        spent = Utility.GetCurrentRealTime() - began
+        If there != before
+            Say("entered," + i + "," + spent + "," + there)
+            before = there
+        EndIf
+        first = False
+        Utility.Wait(0.2)
+    EndWhile
+EndFunction
+
+; People near the player choose anew every fifteen seconds or so, and somebody who stands before a bench may need that long.
+; So it waits until everybody sits who wants to, twenty seconds at most.
+Function Sit(Int i)
+    Float began = Utility.GetCurrentRealTime()
+    Int up = Standing()
+    While up > 0 && Utility.GetCurrentRealTime() - began < 20.0
+        Utility.Wait(1.0)
+        up = Standing()
+    EndWhile
+    Say("sit," + i + "," + (Utility.GetCurrentRealTime() - began) + "," + up)
+EndFunction
+
+; How many are there for a seat and have none. Of the two packages for an inn the first is that of those who sit.
+Int Function Standing()
+    Cell here = Inns[inn].GetParentCell()
+    Int up = 0
+    Int k = 0
+    While k < Ranks.Length
+        Actor who = Usher.People[inn * Ranks.Length + k]
+        If who.GetParentCell() == here && who.GetSitState() != 3
+            Int way = Usher.Evenings.Find(who.GetCurrentPackage())
+            up += (way >= 0 && way % 2 == 0) as Int
+        EndIf
+        k += 1
+    EndWhile
+    Return up
+EndFunction
+
+; Somebody who has waited until the evening comes in a little later. How long until as many are there as the land says?
+; On 27 December 2026 all of them were there, and four seconds later, when the player came in, two or three were back in
+; the closed room. So this waits until the usher is done, and writes down every change until then.
+Function Ready(Int i)
+    Int want = Wanted()
     Float began = Utility.GetCurrentRealTime()
     Int before = -1
     Int there = Inside()
@@ -342,7 +418,8 @@ Function Ready(Int i)
 EndFunction
 
 ; Each guest who is there or wants to be: the place, whether they are there, what they are about (1 the inn, 2 home, 0
-; something else), whether they sit, where, and the coin in their pocket.
+; something else), whether they sit, where, and the coin in their pocket. After hours that went by at once somebody in the
+; closed room may still have the package of the evening before. The usher leaves them there, so that is no wish.
 Function Guests(Int i, Int turn)
     Cell here = Inns[inn].GetParentCell()
     Int k = 0
@@ -352,7 +429,7 @@ Function Guests(Int i, Int turn)
         Bool inside = who.GetParentCell() == here
         Int about = 0
         If Usher.Evenings.Find(wish) >= 0
-            about = 1
+            about = (inside || Usher.Meant(inn * Ranks.Length + k)) as Int
         ElseIf Usher.Homes.Find(wish) >= 0
             about = 2
         EndIf
@@ -380,7 +457,8 @@ Function Again(Int i)
     While !Usher.Settled && Utility.GetCurrentRealTime() - began < 60.0
         Utility.Wait(0.5)
     EndWhile
-    Utility.Wait(9.0) ; Whoever had to come in by the door looks for a seat
+    Utility.Wait(6.0) ; Whoever had to come in by the door looks for a seat
+    Sit(i)
     Guests(i, 2)
     Picture(i)
 EndFunction
@@ -388,6 +466,7 @@ EndFunction
 ; --- What a player can do for the land and against it
 
 ; Stands beside the desk of a farm until everybody has had a turn. The second time the player takes the bag after two of them.
+; Whoever pays has coin of their own in the same pocket. That stays there, and what is left of it later says how much it was.
 Function Payday(Int i, Int k)
     SIPayBag bag = Bags[k]
     SIPayline line = bag.Line
@@ -417,7 +496,7 @@ Function Payday(Int i, Int k)
     EndWhile
     While line.Paying && Utility.GetCurrentRealTime() - began < 100.0
         If k == 1 && taken == 0 && line.Next >= 2
-            taken = bag.Payer.GetItemCount(Gold)
+            taken = line.Purse().Lies
             bag.Payer.RemoveItem(Gold, taken, True, player)
         EndIf
         Utility.Wait(0.5)
@@ -431,6 +510,18 @@ Function Payday(Int i, Int k)
         Say("hand," + i + "," + n + "," + row)
         n += 1
     EndWhile
+    purse = line.Purse()
+    paid = i
+EndFunction
+
+; The evening is over, and what was left of the bag goes out of that pocket. The rest is coin of their own.
+Function Own()
+    Float began = Utility.GetCurrentRealTime()
+    While purse.Pays && Utility.GetCurrentRealTime() - began < 10.0
+        Utility.Wait(0.5)
+    EndWhile
+    Say("own," + paid + "," + purse.Who().GetItemCount(Gold) + "," + purse.Lies)
+    purse = None
 EndFunction
 
 Bool Function Near(SIPayline line)
@@ -454,14 +545,20 @@ Function Gold(Int i, Bool drops)
         player.DropObject(Gold, 20000)
     EndIf
     Utility.Wait(8.0)
-    Int w = 16
-    While drops && w < 26 ; The place belongs to the town that is nearest
+    Int w = 0
+    While drops && w < 26 ; A road belongs to the town that is nearest
         If Heap.Sum(w) > 0
             by = w
         EndIf
         w += 1
     EndWhile
-    Say("gold," + i + "," + Heap.Sum(by) + "," + Books.mLies[by] + "," + by + "," + player.GetItemCount(Gold))
+    Int known = 0
+    Int lies = 0
+    If by >= 0
+        known = Books.mLies[by]
+        lies = Heap.Sum(by)
+    EndIf
+    Say("gold," + i + "," + lies + "," + known + "," + by + "," + player.GetItemCount(Gold))
     Picture(i)
 EndFunction
 
@@ -482,7 +579,13 @@ Function Rain(Int i)
         EndIf
         home += 1
     EndWhile
-    Say("rain," + i + "," + homes + "," + gave + "," + Signs[0].GetValueInt())
+    Int mugs = 0 ; All the ale that is for sale in town. If there is none, no gold brings a guest to the inn
+    Int f = Books.mFirst[1]
+    While f >= 0
+        mugs += Books.mStock[f]
+        f = Books.mAfter[f]
+    EndWhile
+    Say("rain," + i + "," + homes + "," + gave + "," + Signs[0].GetValueInt() + "," + mugs)
 EndFunction
 
 ; A rich company takes every bed that is left in Whiterun. Then the player looks around at the Mare.

@@ -16,6 +16,7 @@ from integration.branch_plugin import IDS, NAME
 from integration.build_counter import installed_game
 from integration.fake_forms import ObjectReference
 from integration.vm import native
+from tests import silence
 from tests.test_integration_compile import creation_kit
 
 
@@ -230,11 +231,22 @@ class StoryTests(unittest.TestCase):
                 rows = [[*row[:4], lock, *row[5:]] if row in seen else row for row in self.rows()]
                 self.assertTrue(judged("\n".join(map(",".join, rows)))[0], (name, lock))
 
-    def test_a_log_that_ends_early_fails_without_a_crash(self):
+    def test_a_log_that_ends_early_or_lacks_a_line_fails_without_a_crash(self):
         lines = self.log.splitlines()
-        for end in range(0, len(lines), 23):
+        for end in range(0, len(lines), 7):
             failed, told = judged("\n".join(lines[:end]))
             self.assertTrue(failed and all(told), end)
+        for at in range(len(lines)):
+            failed, _ = judged("\n".join([*lines[:at], *lines[at + 1:]]))
+            if lines[at].startswith(("days,stop", "days,window", "days,person", "days,pockets", "days,done")):
+                self.assertTrue(failed, lines[at])
+
+    def test_the_story_never_keeps_silent_for_long(self):
+        """session.py closes Skyrim after two minutes without a line."""
+        with patch.object(days.TEST, "files", lambda scripts: self.files), silence.measured() as longest:
+            with redirect_stdout(StringIO()):
+                rehearse.play("days")
+        self.assertLess(longest[0][0], silence.MOST)
 
     def test_every_bedroll_has_to_follow_its_mark(self):
         rows = [row if row[1:2] != ["person"] or int(row[3]) > 3 else [*row[:-1], "0"] for row in self.rows()]

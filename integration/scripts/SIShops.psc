@@ -9,7 +9,11 @@ ordinary thing at once.
 
 Our own swords are different. They lie in the crate at the smithy and in the books. While the player talks
 to our smith, a copy stands for each of them. The coin for it leaves the merchant's chest at once and waits in the
-crate until the window is closed. Then our smith gets it.}
+crate until the window is closed. Then our smith gets it.
+
+Nobody at a counter waits for the bank. After days away it works them off for up to half a minute and answers nobody. So
+OnUpdate() asks it, on a thread of its own, and the shelf is laid with what it said last. If its answer changes something,
+the shelf is laid once more, but never while a window is open.}
 
 SIBranch Property Branch Auto
 Bool Property Dearer = True Auto
@@ -78,6 +82,18 @@ Int purse
 Int taken ; Swords from our rack that the player really got, and what he paid for them
 Int paid
 
+; Things of the bank that never change. They are none until it has been asked for the first time
+ObjectReference desk ; Everything taken out of a bag or a chest is counted here
+ObjectReference crate ; At the smithy
+Actor trader ; Buys and sells old pickaxes: hers, and others
+Weapon hers
+Weapon others
+Int buffer ; The iron that the smith wants to have
+; What it has said since the talk began
+Bool answered = False
+Int rack = 999 ; Our swords by its books
+Int telling = 0 ; So many of those that the player got it is just hearing of
+
 Event OnInit()
     NewDay()
 EndEvent
@@ -89,8 +105,9 @@ EndEvent
 ; Every three hours. The prices of the day come from the books alone.
 Function NewDay()
     RegisterForSingleUpdateGameTime(3.0)
-    Branch.Refresh() ; After a long wait the town may have to catch up first, or an old price would be written down
-    WriteDown()
+    Branch.Refresh() ; After a long wait the town may have to catch up first
+    Learn()
+    Hear()
     If !hidden
         hidden = new Bool[16]
     EndIf
@@ -102,10 +119,73 @@ Function NewDay()
     If player.GetParentCell() != RackRoom ; Nothing comes or goes before his eyes. The next look is three hours away
         Hang(swordDays[lastDay % 16])
     EndIf
-    If attending && beat == lastBeat ; That talk was lost, for example to an update of this script
+    Int coin = 0
+    If telling > 0
+        coin = crate.GetItemCount(Gold)
+    EndIf
+    If beat == lastBeat ; Nobody has talked since the last look. Whatever still runs was lost, as in an update of this script
         attending = False
+        If coin > 0 ; The bank has never heard of that sale, or it would have fetched the coin
+            taken += telling
+            paid += coin
+            RegisterForSingleUpdate(1.0)
+        EndIf
+        telling = 0
     EndIf
     lastBeat = beat
+EndFunction
+
+; --- The bank
+
+; It is told what the player has bought, and asked what everything costs today. Both can take as long as they like.
+Event OnUpdate()
+    If !desk
+        Learn()
+    EndIf
+    Book()
+    Hear()
+    answered = True
+EndEvent
+
+Function Learn()
+    buffer = Branch.Buffer
+    trader = Branch.Merchant
+    hers = Branch.HerPickaxe
+    others = Branch.Pickaxe
+    crate = Branch.ForgeBox
+    desk = Branch.Desk ; The last one. Whoever finds it here finds the others too
+EndFunction
+
+; Not before it has worked off all days, or the price from before them would be written down for all of them.
+Function Hear()
+    Int tries = 10
+    While tries > 0 && Branch.Behind
+        Branch.Refresh() ; Waits for up to five seconds
+        tries -= 1
+    EndWhile
+    rack = Branch.SwordStock
+    If tries > 0 || !swordDays
+        WriteDown()
+    EndIf
+EndFunction
+
+; Our smith gets the coin for the swords from his rack. The note is taken away first, so nothing is told twice, not even
+; by two who tell at once. If the books are in use for too long, it comes back.
+Function Book()
+    Int count = taken
+    Int coin = paid
+    If count < 1
+        Return
+    EndIf
+    taken = 0
+    paid = 0
+    telling += count
+    If Branch.SoldOver(crate, count, coin) < 0
+        taken += count
+        paid += coin
+        RegisterForSingleUpdate(1.0)
+    EndIf
+    telling = Most(0, telling - count)
 EndFunction
 
 ; From 130 percent on a weapon is missing on the walls, and one more every twenty percent.
@@ -174,7 +254,7 @@ EndFunction
 
 ; The shelf is laid when the talk begins, so it is ready when the window opens. Only the first window after
 ; two days fills the chest again and with that clears it. Then the mark is gone and the shelf is laid once
-; more, while the window is open.
+; more, in the first moments of the open window. From then on it stays as it is until the window is closed.
 Function Attend(SIShopkeeper keeper)
     next = keeper
     If attending
@@ -189,38 +269,45 @@ Function Attend(SIShopkeeper keeper)
     attending = False
 EndFunction
 
+; Nothing in here may ask the bank.
 Function Serve(SIShopkeeper speaker)
     Actor person = speaker.GetActorReference()
-    TakeOff(person)
     SIShopkeeper keeper = speaker
     If keeper.Partner
         keeper = keeper.Partner
     EndIf
-    WriteDown()
-    If Open(keeper)
-        If chest.GetItemCount(Mark) == 0
-            Renew()
+    answered = False
+    rack = 999
+    RegisterForSingleUpdate(0.01)
+    TakeOff(person)
+    Bool works = Begin(keeper, person) ; There is something to do at this shelf
+    Float patience = 5.0 ; Seconds until the talk has to begin
+    While patience > 0.0 && (!next || next == speaker)
+        If next ; The same one again
+            next = None
+            patience = 5.0
         EndIf
-        If Lay()
-            Thin()
-        EndIf
-        purse = Game.GetPlayer().GetItemCount(Gold)
-        Float patience = 5.0 ; Seconds until the talk has to begin
-        While patience > 0.0 && (!next || next == speaker)
-            If next ; The same one again
-                next = None
-                patience = 5.0
+        beat += 1
+        If answered && !Utility.IsInMenuMode()
+            answered = False
+            TakeOff(person)
+            If works && !Fits(keeper)
+                Clear(keeper)
+                works = False
             EndIf
-            beat += 1
-            If Utility.IsInMenuMode()
+            If !works
+                works = Begin(keeper, person)
+            EndIf
+            If !works
+                Return
+            EndIf
+        EndIf
+        If Utility.IsInMenuMode()
+            If works
                 ; He has no mark, so nothing moves. But the open window now reads everything anew. Always, because
                 ; with slow scripts it may have been open before the shelf was laid
                 If chest.GetItemCount(Mark) == 0
-                    Renew()
-                    If Lay()
-                        person.RemoveItem(Mark, 1, True) ; First what is dear. The rest takes a moment longer
-                        Thin()
-                    EndIf
+                    Arrange(person, True)
                 EndIf
                 person.RemoveItem(Mark, 1, True)
                 While Utility.IsInMenuMode()
@@ -229,32 +316,74 @@ Function Serve(SIShopkeeper speaker)
                     Utility.WaitMenuMode(0.1)
                 EndWhile
                 Settle()
-                patience = 1.0
-            ElseIf person.IsInDialogueWithPlayer()
-                patience = 1.0
             EndIf
-            Utility.WaitMenuMode(0.1)
-            patience -= 0.1
-        EndWhile
+            patience = 1.0
+        ElseIf person.IsInDialogueWithPlayer()
+            patience = 1.0
+        EndIf
+        Utility.WaitMenuMode(0.1)
+        patience -= 0.1
+    EndWhile
+    If works
         Clear(keeper)
     EndIf
+EndFunction
+
+Bool Function Begin(SIShopkeeper keeper, Actor person)
+    If !Open(keeper)
+        Return False
+    EndIf
+    purse = Game.GetPlayer().GetItemCount(Gold)
+    Arrange(person, chest.GetItemCount(Mark) == 0)
+    Return True
+EndFunction
+
+Function Arrange(Actor person, Bool refilled)
+    If refilled
+        Renew()
+    EndIf
+    If Lay()
+        person.RemoveItem(Mark, 1, True) ; First what is dear. The rest takes a moment longer
+        Thin()
+    EndIf
+EndFunction
+
+; Whether the shelf in hand is still what Open() would make of it.
+Bool Function Fits(SIShopkeeper keeper)
+    If ours && Dearer && laid[0] != OnRack()
+        Return False
+    EndIf
+    Return sword == Steps[Step(At(swordDays, keeper.Lag))] && metalAt == Steps[Step(At(ironDays, keeper.Lag))]
+EndFunction
+
+; Our swords that nobody has bought yet. While the bank works off days, its books are ahead of the crate, and after a
+; theft the crate is ahead of the books. So the smaller number counts.
+Int Function OnRack()
+    If !crate
+        Return 0
+    EndIf
+    Int there = crate.GetItemCount(IronSword)
+    Return Most(0, Least(there, rack) - taken - telling)
 EndFunction
 
 ; The window offers what a merchant carries, but not what he wears. The game puts his best weapon on him whenever he
 ; comes into sight, and to a man with a dagger that is the pickaxe that a miner has sold him.
 Function TakeOff(Actor person)
-    If person != Branch.Merchant
+    If person != trader
         Return
     EndIf
-    If person.IsEquipped(Branch.HerPickaxe)
-        person.UnequipItem(Branch.HerPickaxe, False, True)
-    ElseIf person.IsEquipped(Branch.Pickaxe)
-        person.UnequipItem(Branch.Pickaxe, False, True)
+    If person.IsEquipped(hers)
+        person.UnequipItem(hers, False, True)
+    ElseIf person.IsEquipped(others)
+        person.UnequipItem(others, False, True)
     EndIf
 EndFunction
 
 ; Take a shelf in hand. False if there is nothing to do here, which is so at most merchants in good times.
 Bool Function Open(SIShopkeeper keeper)
+    If !swordDays
+        Return False ; The mod is new here, and the bank has not told any price yet
+    EndIf
     Int swordStep = Step(At(swordDays, keeper.Lag))
     Int metalStep = Step(At(ironDays, keeper.Lag))
     ours = keeper.OurRack
@@ -274,7 +403,7 @@ Bool Function Open(SIShopkeeper keeper)
     copy[2] = Copies.GetAt(2 * (Steps.Length - 1) + metalStep)
     laid[0] = 0
     If ours && Dearer
-        laid[0] = Branch.SwordStock
+        laid[0] = OnRack()
     EndIf
     Return True
 EndFunction
@@ -357,7 +486,9 @@ EndFunction
 ; go first. Here too no empty entry may stay behind, so everything lies on the clerk's desk for a moment, and what is
 ; left comes back with all its qualities.
 Function Thin()
-    ObjectReference desk = Branch.Desk
+    If !desk
+        Return ; Nobody has asked the bank yet
+    EndIf
     chest.RemoveItem(Hardware, 999, True, desk)
     chest.RemoveItem(Hardware, 1, True) ; Nothing is left there. This only clears the entries away
     desk.RemoveItem(Hardware, metalAt / 100, True)
@@ -374,20 +505,23 @@ Function Exchange()
         purse = before
         Return
     EndIf
+    If !desk
+        Learn() ; Only in the first talk after the mod has come or changed. Then the bank has to be asked at once
+    EndIf
     before = player.GetItemCount(Gold)
     Int i = 0
     While i < 3
         Int held = player.GetItemCount(copy[i])
         If held > 0
             ; Only what reaches the clerk's desk was still in the bag. He may have sold it back in this moment
-            Int got = Branch.Pull(player, copy[i], held, True)
+            Int got = Pull(player, copy[i], held)
             If got > 0
                 If i == 0
                     Int price = Most(0, purse - before)
                     taken += got
                     paid += price
                     If price > 0 ; At once, or the merchant spends it on what the player sells him next
-                        chest.RemoveItem(Gold, price, True, Branch.ForgeBox)
+                        chest.RemoveItem(Gold, price, True, crate)
                     EndIf
                 EndIf
                 player.AddItem(Ordinary(i), got, True) ; Now the window reads everything anew, his coin too
@@ -396,6 +530,16 @@ Function Exchange()
         i += 1
     EndWhile
     purse = before
+EndFunction
+
+; As in SIBranch.
+Int Function Pull(Actor player, Form thing, Int count)
+    player.RemoveItem(thing, count, True, desk)
+    Int got = desk.GetItemCount(thing)
+    If got > 0
+        desk.RemoveItem(thing, got, True)
+    EndIf
+    Return got
 EndFunction
 
 Form Function Ordinary(Int i)
@@ -407,16 +551,12 @@ Form Function Ordinary(Int i)
     Return Ingot
 EndFunction
 
-; The window is closed. Our smith books the coin for the swords from his rack. Only what the player really got
+; The window is closed. Our smith gets the coin for the swords from his rack, see Book(). Only what the player really got
 ; counts as sold. If a copy is missing for another reason, no sword leaves the crate for it.
 Function Settle()
     Exchange()
     If taken > 0
-        While Branch.SoldOver(Branch.ForgeBox, taken, paid) < 0
-            Utility.Wait(1.0) ; The books are in use
-        EndWhile
-        taken = 0
-        paid = 0
+        RegisterForSingleUpdate(0.01)
     EndIf
     Int i = 0
     While i < 3
@@ -442,11 +582,11 @@ Function Clear(SIShopkeeper keeper)
     EndWhile
     If !swordsDone && !metalDone
         chest.RemoveItem(Mark, 1, True)
-    ElseIf ours && metalDone && Dearer
+    ElseIf ours && metalDone && Dearer && crate
         ; All of his own ingots have been taken away. So these are what the player has sold him, and he needs them
-        Int needed = Least(chest.GetItemCount(Ingot), Branch.Buffer - Branch.IronStock)
+        Int needed = Least(chest.GetItemCount(Ingot), buffer - crate.GetItemCount(Ingot))
         If needed > 0
-            chest.RemoveItem(Ingot, needed, True, Branch.ForgeBox)
+            chest.RemoveItem(Ingot, needed, True, crate)
         EndIf
     EndIf
     keeper.SwordsKept = swordsKept

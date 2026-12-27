@@ -9,6 +9,7 @@ import heapq
 import math
 from pathlib import Path
 import random
+import re
 import shutil
 import struct
 import tempfile
@@ -355,6 +356,12 @@ class RecordTests(unittest.TestCase):
         given = esp.read_scripts(usher.kind, usher.first(b"VMAD")).scripts[0].properties
         self.assertEqual(given["Pockets"], quest.id)
 
+    def test_the_usher_knows_the_number_that_the_packages_of_the_bee_ask_for(self):
+        """It stands in the script, because the plugin of an earlier release gives no such property."""
+        said = (rehearse.SOURCES / "SIUsher.psc").read_text(encoding="ascii")
+        number = int(re.search(r"Int Property Second = (0x[0-9A-F]+)", said)[1], 16)
+        self.assertEqual(self.names[land.NAMED(INNS[1]["town"], "Inn")].id & 0xFFFFFF, number)
+
     def test_they_are_strangers_whom_one_can_kill(self):
         for t in range(2):
             for i in range(EACH):
@@ -630,6 +637,70 @@ class EveningTests(unittest.TestCase):
             inns.people[i].MoveToMyEditorLocation(inns.game)
         inns.game.play(0.13)
         self.assertEqual(inns.inside(), (EACH, EACH))
+
+    def test_whoever_is_missing_when_the_player_comes_in_comes_by_a_door(self):
+        """Payday evening of 27 December 2026: the game had never loaded seven of fourteen guests, and as the player came in
+        they were back in the closed room. Nobody looked for them before the next hour. Once an evening they are loaded, and
+        on the next one they are there at once."""
+        inns, spots = Evenings(), {}
+        inns.game.unseen = math.inf
+        for day in range(2):
+            inns.at(12)
+            inns.game.wait(8.2)
+            inns.news(34, 0)
+            inns.game.play(0.2)
+            self.assertEqual(inns.inside(), (EACH, 0))
+            inns.enter(0)
+            inns.game.play(Fraction(1, 1000))
+            self.assertEqual(inns.inside()[0], (0, EACH)[day])
+            for _ in range(60):  # Seven seconds
+                inns.game.play(Fraction(1, 1500))
+                for i, who in enumerate(inns.people[:EACH]):
+                    if day == 0 and who.cell is inns.game.player.cell:
+                        spots.setdefault(i, min(math.dist(who.position[:2], door) for door in session_guests.ENTRANCES))
+            self.assertEqual(inns.inside(), (EACH, 0), day)
+            self.assertEqual([inns.coin(i) for i in range(EACH)], [MUGS] * EACH, day)
+            inns.game.leave()
+        self.assertEqual(len(spots), EACH)
+        self.assertLess(max(spots.values()), session_guests.STEPS_IN)
+
+    def test_without_that_look_they_are_missed_for_an_hour(self):
+        """A planted fault: the usher does not look when the player has come in."""
+        with idle("SIUsher", "Enter"), self.assertRaises(AssertionError):
+            self.test_whoever_is_missing_when_the_player_comes_in_comes_by_a_door()
+
+    def test_whoever_is_put_back_while_the_player_sits_there_is_missed_for_seconds(self):
+        inns = Evenings()
+        inns.game.unseen = math.inf
+        inns.at(12)
+        inns.game.wait(8.2)
+        inns.news(34, 34)
+        inns.enter(1)
+        inns.game.play(0.3)
+        for i in (2, 7):
+            inns.people[EACH + i].MoveToMyEditorLocation(inns.game)
+        self.assertEqual(inns.inside()[1], EACH - 2)
+        inns.game.play(0.06)  # Eleven seconds
+        self.assertEqual(inns.inside()[1], EACH)
+
+    def test_yesterdays_guests_have_gone_home_when_a_day_goes_by_at_once(self):
+        """At the Bee on 27 December 2026 eight guests sat on the evening after payday where the land had four. People whom
+        nobody sees go on with what they do until the next full hour, and nobody asked whether anything still spoke for it."""
+        inns = Evenings()
+        inns.at(12)
+        inns.game.wait(8.2)
+        inns.news(17, 17)
+        inns.game.play(0.2)
+        self.assertEqual(inns.inside(), (come(17), come(17)))
+        inns.game.wait(23.7)
+        inns.news(3, 4)
+        inns.game.play(0.2)
+        self.assertTrue(any(who.deaf for who in inns.people))  # They would not have heard it
+        self.assertEqual(inns.inside(), (come(3), come(4)))
+        inns.game.wait(24)
+        inns.news(17, 17)
+        inns.game.play(0.2)
+        self.assertEqual(inns.inside(), (come(17), come(17)))
 
     def test_one_wrong_answer_takes_nobody_home(self):
         """Somebody who has just come to the inn may still say for a moment that they are on their way home."""
@@ -1056,6 +1127,7 @@ class PocketTests(unittest.TestCase):
         self.assertEqual(self.here(), [2, 3])
 
     def test_coin_that_the_game_throws_away_when_it_first_loads_somebody_is_put_back(self):
+        self.game.unseen = math.inf  # Whoever is back in the closed room for it comes in by the door at once
         self.out(MUGS, MUGS, MUGS, hour=20.8)
         self.inns.enter(0)
         self.game.play(0.05)
@@ -1226,14 +1298,11 @@ class SessionTests(unittest.TestCase):
             return data[:3] + b"\0\0" + data[5:8] + struct.pack("<i", 720)
 
         for title, change, complaints in (
-                ("the Mare is full whatever the land says", whole_mod.without("SIGuestSitsMare", b"CTDA"), {
-                    "On the first evening as many are at both inns as the land says",
+                # The usher leaves those without coin at home, so only their wishes and those who sit there already show it
+                ("everybody wants to be at the Mare whatever the land says", whole_mod.without("SIGuestSitsMare", b"CTDA"), {
                     "Mare, 17 in the land: the first 11 want to be there",
-                    "Mare, 17 in the land: all of them are there when the player comes in",
                     "Mare, 4 in the land: the first 4 want to be there",
-                    "Mare, 4 in the land: all of them are there when the player comes in",
-                    "Mare: the more come, the more sit", "Whoever has lost their purse gets up",
-                    "Whoever had coin for one mug only gets up"}),
+                    "Whoever has lost their purse gets up", "Whoever had coin for one mug only gets up"}),
                 ("half of the Bee's guests have no home in the evening", whole_mod.altered(
                     "SIToTheHouseBee", b"PSDT", ends_at_noon), {  # On the first evening nobody was there before
                     "Bee, 17 in the land: all of them are there when the player comes in",
@@ -1298,6 +1367,7 @@ class OldSaveTests(unittest.TestCase):
         inns = Evenings(takeover.take_over(old, old.game.save(), whole_mod.world()).load(), news=None)
         inns.game.play(0.4)
         self.assertEqual(inns.inside()[0], before)
+        inns.game.unseen = math.inf  # The game has never loaded these people, so they come in by the door
         inns.enter(0)
         inns.game.play(0.4)
         self.assertEqual((inns.inside()[0], inns.coin(0) > 0), (before, True))

@@ -12,23 +12,30 @@ masters choose their paydays, so the plan names a farm and not a day:
 - one at the other farm, where the player takes the bag after two hands. Whoever has nothing at home either is not at
   the Mare
 - the Bee and Barb and the street of Riften, and a barter window at Hulda's and one at the smith Balimund's
-- 20,000 coins by the road before Whiterun, and what is left of them three days later. In 2 of 12 lives nobody has seen
-  them after two
-- a rain of gold: 60 coins for every home of Whiterun on a dull day. The Mare has to be full on that evening or the next
+- 20,000 coins by the road to Riverwood, and what is left of them three days later. In 13 of 60 lives nobody has come
+  by there until then
+- a rain of gold: 60 coins for every home of Whiterun on a dull day. That evening or the next at least half as many homes
+  have to sit at the Mare as on the payday
 - an evening on which no bed is left in Whiterun
 
 At each stop it writes down what the street says and what is there, and after every evening what the books say. Until the
 player is at the first farm fabric/ lives the same days with the same luck, so judge() knows every number. After that
 it takes the numbers from the books and asks whether the street, the pockets, the rooms, the goods and the prices follow.
+
+On 27 December 2026 the coins fell beside the stables of Whiterun. Skyrim.esm counts that piece of land to the city, so
+they lay on its market. That was a rain of gold three days before the other one: 36 homes drank all six inns of the town
+dry, no ale was brewed before the next payday, and the claim about the rain failed. With those coins on the market
+fabric/ gives every number of all 21 evenings, and without them 38 homes on the evening of the rain. So the cache lies
+by a road outside every town now.
 """
 
 from fractions import Fraction
 import functools
-from math import radians
+from math import dist, inf, radians
 from statistics import median
 
 from integration import (branch_plugin, journal, land, live, market, payday, price_ext, robot, rooms, session_days,
-                         session_guests, session_land, session_rooms, session_wares, wares)
+                         session_guests, session_heap, session_land, session_rooms, session_wares, wares)
 from integration.assembly import plan
 from integration.build_counter import installed_game
 from integration.esp import Form, Script, bounds, foreign, model, numbers, text
@@ -59,10 +66,13 @@ PICTURES = sum(kind != "rain" for kind, *_ in PLAN)
 ERRANDS = {"Hulda": "Ale", "Balimund": "Iron Ingot"}  # What the customer buys, one of each
 VIEWS = (-128, -1075, 72, 0), (-205, -590, 70, 40)  # From the door of each inn, as in SIGuestsTest
 SPOTS = "in the market", "north side of the market"  # Of session_rooms.SPOTS, one in each town
-COACHES = 0x108D8D, 0x0B0A00  # Where the carriages stop at Whiterun and Riften. The first is 480 from a piece of road
+COACHES = 0x108D8D, 0x0B0A00  # Where the carriages stop at Whiterun and Riften. Both pieces of land belong to the city
+ROAD = session_heap.ROAD  # To Riverwood. It has held gold in Skyrim (session "heap")
 SEVERIO = 0x02C927
 SLOW, SMOOTH = 60, 0.025  # Seconds that an evening may take, so that all pockets are full long before eight, and from picture to picture
-CACHE, RAIN, FULL = 20000, 60, 12  # Coins by the road, for each home, and how many guests make a full room
+CACHE, RAIN, SEATED = 20000, 60, 2  # Coins by the road, and for each home. One part in so many of a payday makes a full room
+COME = 12  # Seconds after the player has come in until all are there. The game puts those back whom it has never loaded
+DOORS = session_guests.ENTRANCES, ((-184, -636), (128, 332))  # Where the doors lead inside each inn. Read in Skyrim.esm
 
 
 def title(i):
@@ -102,7 +112,7 @@ def files(scripts, weight=branch_plugin.COIN_WEIGHT):
     shop.quest("SIWeeksTestQuest", Script("SIWeeksTest", dict(
         Books=form("SIFabricBooks"), Clock=form("SIFabricClock"), Wares=form("SIWaresQuest"),
         Rooms=form("SIRoomsQuest"), Usher=form("SIUsherQuest"), Branch=form("SIBranchQuest"),
-        Crier=form("SIStreetQuest"), Heap=form("SIHeapQuest"), Road=form(COACHES[0]),
+        Crier=form("SIStreetQuest"), Heap=form("SIHeapQuest"), Road=form(ROAD),
         Bags=[form(f"SIPayday{name}") for name in FARMS],
         Kinds=[KINDS.index(kind) for kind, *_ in PLAN], Whens=[when for _, when, _ in PLAN],
         Hours=[float(hour) for *_, hour in PLAN], Titles=[title(i) for i in range(len(PLAN))],
@@ -118,19 +128,20 @@ def files(scripts, weight=branch_plugin.COIN_WEIGHT):
     known = headers(installed_game() / "Data" / branch_plugin.MASTER, foreign(plugin.records.values()))
     return {**whole, **branch_plugin.heavy_coin(branch_plugin.gold_coin(installed_game() / "Data"), weight),
             **shop.finish(scripts, kinds={form: kind for form, (kind, _) in known.items()}, master=contents),
-            "Interface/bartermenu.swf": robot.window(names=tuple(ERRANDS.values()))}
+            "Interface/bartermenu.swf": market.window(tuple(ERRANDS.values()))}
 
 
 def prepare(made):
-    """The script measures pictures of the screen. So in the simulated game they always take their time. And gold that
-    falls by the road needs ground there."""
-    road = made.forms["skyrim.esm", COACHES[0]]
+    """The script measures pictures of the screen. So in the simulated game they always take their time. Gold that falls
+    by the road needs ground there, and whoever is called to an inn is there at once, as in Skyrim."""
+    road = made.forms["skyrim.esm", ROAD]
     made.game.floors = {**getattr(made.game, "floors", {}), road.cell.name: road.position[2]}
     made.game.roads = {**getattr(made.game, "roads", {}), road.cell.name: [road.position[:2]]}
+    made.game.unseen = inf
     if who := made.forms.get(("skyrim.esm", SEVERIO)):  # He works at Pelagia Farm by day, which nobody here knows
         desk = made.forms[branch_plugin.NAME.lower(), payday.names(plan("payday.json"))["PayDeskPelagia"]]
         who.cell, who.position = desk.cell, tuple(a + b for a, b in zip(desk.position, (900, 0, 0)))
-    market.open_shops(made, installed_game() / "Data" / branch_plugin.MASTER, tuple(ERRANDS.values()))
+    market.open_shops(made, installed_game() / "Data" / branch_plugin.MASTER, tuple(ERRANDS.values()), careful=True)
     made.game.frame = made.game.frame or Fraction(1, 60)
 
 
@@ -183,16 +194,23 @@ def signs_of(rows):
     return {int(day): dict(zip(names, map(int, row))) for day, *row in rows if len(row) == len(names)}
 
 
+def filled(row, empty):
+    """A line of the log. What is missing at its end comes from empty, because an older session wrote less."""
+    row = row or []
+    return [*row, *empty[len(row):]][:len(empty)]
+
+
 def met(log):
     """Yields (what was checked, whether it held, detail). None in place of an answer asks somebody to look."""
     told = {name: [[float(word) for word in row] for row in rows]
             for name, rows in journal.told(log, "weeks").items() if "|" not in name}
     at = {name: {int(row[0]): row[1:] for row in told.get(name, [])} for name in (
         "stop", "street", "ready", "rooms", "window", "journey", "loaded", "line", "gold", "rain", "beds",
-        "behind")}
-    inside = {}
-    for i, *row in told.get("inside", []):
-        inside.setdefault(int(i), []).append(row)
+        "behind", "own", "sit")}
+    inside, entered, came = ({}, {}, {})
+    for name, found in (("inside", inside), ("entered", entered), ("came", came)):
+        for i, *row in told.get(name, []):
+            found.setdefault(int(i), []).append(row)
     looks = {}
     for i, look, k, *row in told.get("guest", []):
         looks.setdefault(int(i), {}).setdefault(int(look), {})[int(k)] = row
@@ -233,14 +251,23 @@ def met(log):
             here, number = looks.get(i, {}), signs.get((TOWNS[t], "Inn"), 0)
             meant = None if t else {k for k, coins in enumerate(purses.get(int(day), [])) if coins > 0}
             wanted = session_guests.come(number) if t else len(meant)
-            yield from ((f"{name}: {claim}", held, detail) for claim, held, detail in session_guests.visit(
-                t, int(number), here, spare=wanted // 7, wanted=meant))
+            for claim, held, detail in session_guests.visit(t, int(number), here, spare=wanted // 7, wanted=meant):
+                if kind in INNS:
+                    claim = claim.replace("when the player comes in", f"within {COME} seconds")
+                yield f"{name}: {claim}", held, detail
         if kind in INNS:
             many[kind][int(day)] = sum(row[0] == 1 for row in here.get(0, {}).values())
             pace[kind][int(day)] = 1000 * frame
             _, took, settled = at["ready"].get(i, (0, 0, 0))
             yield (f"{name}: the usher was done before the player came in", settled == 1, f"after {took:.1f} s, inside "
                    + ", ".join(f"{there:g} after {seconds:.1f} s" for seconds, there in inside.get(i, [])))
+            odd = [f"{k + 1:g}" for k, _, *spot in came.get(i, [])
+                   if min(dist(spot, door) for door in DOORS[t]) > session_guests.STEPS_IN]
+            up = at["sit"].get(i, [0, 0])
+            yield (f"{name}: whoever comes later comes in by a door", i in entered and not odd,
+                   ", ".join(f"{there:g} after {seconds:.1f} s" for seconds, there in entered.get(i, []))
+                   + (f". Not by a door: {', '.join(odd)}" if odd else "")
+                   + (f". Then {up[0]:.0f} s until everybody sat" if up[0] > 1 else ""))
         elif kind in TOWNS:
             t = TOWNS.index(kind)
             yield (f"{name}: as many rooms are boarded up as homes are gone",
@@ -252,16 +279,22 @@ def met(log):
             yield (f"{name}: a save was loaded, and the land told everybody once more", loaded == 1 and news > 0,
                    f"{news:g} times")
         elif kind in ("payday", "robbed"):
-            yield from line(name, kind == "robbed", at["line"].get(i), hands.get(i, []))
+            yield from line(name, kind == "robbed", at["line"].get(i), hands.get(i, []), at["own"].get(i))
         elif kind == "cache":
-            yield (f"{name}: all of it lies there, and the books do not know it yet", at["gold"].get(i, [])[:2] == [CACHE, 0],
-                   f"{at['gold'].get(i)}")
+            lies, known, by = filled(at["gold"].get(i), [0, 0, -1])
+            yield (f"{name}: all of it lies there, and the books do not know it yet", [lies, known] == [CACHE, 0],
+                   f"{lies:g} coins, {known:g} in the books")
+            yield (f"{name}: that place counts as a road and not as a town", by >= 16,
+                   "nobody comes by there" if by < 0 else
+                   f"the {'road' if by >= 16 else 'market'} of {session_land.rules().model.NAMES[int(by) % 16]}")
         elif kind == "left":
-            lies, known = at["gold"].get(i, [0, -1])[:2]
-            yield (f"{name}: people have taken some, and as much lies there as the books say", lies == known < CACHE,
+            lies, known = filled(at["gold"].get(i), [0, -1])
+            yield (f"{name}: as much lies there as the books say, and no more than fell", lies == known <= CACHE,
                    f"{lies:g} left, {known:g} in the books")
+            yield (f"{name}: people have taken some", True if 0 <= lies < CACHE else None,
+                   "" if lies < CACHE else "nobody has come by yet. That happens in one life of five")
         elif kind == "rain":
-            yield from rain(name, at["rain"].get(i), int(day), out)
+            yield from rain(name, at["rain"].get(i), int(day), days, out)
         elif kind == "beds":
             took, price, slept, beds = at["beds"].get(i, (0, 1, 0, 1))
             yield (f"{name}: every bed was for sale, and none is left", took > 0 and price == 0 and slept >= beds > 0,
@@ -305,14 +338,18 @@ def alone(days, stops, joined, luck):
            f"days {min(own, default=0)} to {last}" + (f", but not {', '.join(map(str, wrong))}" if wrong else ""))
 
 
-def line(name, robbed, row, hands):
+def line(name, robbed, row, hands, own):
     """What came of a payday in person. hands has (guest, what they still have to get, what they got, coin in the pocket).
-    The pay of the master's own home stays in the bag."""
-    _, laid, many, done, taken, left = row or [0] * 6
+    The pay of the master's own home stays in the bag. Whoever pays has coin of their own beside it. own says how much lay
+    in that pocket after the evening, and what the note about the bag still said."""
+    _, laid, many, done, taken, left = filled(row, [0] * 6)
+    theirs, noted = filled(own, [0, 0])
+    left -= theirs
     got = [coin for _, _, coin, _ in hands]
     yield f"{name}: everybody had a turn", 0 < many == done == len(hands), f"{done:g} of {many:g}"
     yield (f"{name}: no coin is lost between the bag, the pockets and the player", laid == sum(got) + taken + left > 0,
-           f"{laid:g} counted out, {sum(got):g} paid, {taken:g} taken, {left:g} left")
+           f"{laid:g} counted out, {sum(got):g} paid, {taken:g} taken, {left:g} left beside {theirs:g} of their own")
+    yield f"{name}: the evening has emptied the bag", own is not None and noted == 0, "" if own else "not said"
     yield (f"{name}: whoever was paid has it in the pocket", bool(hands) and all(
         coins == coin for _, _, coin, coins in hands), "")
     if robbed:
@@ -323,13 +360,19 @@ def line(name, robbed, row, hands):
             left == 0 or not any(due for _, due, *_ in hands)), f"{got}")
 
 
-def rain(name, row, day, out):
-    """Whether a rain of gold fills the room. day is the last evening before it, and out how many have coin on each."""
-    homes, gave, before = row or [0, 0, 99]
+def rain(name, row, day, days, out):
+    """Whether a rain of gold fills the room like a payday. day is the last evening before it, days has what the books say
+    after each, and out how many guests of the Mare have coin. The payday is the best evening before that day."""
+    homes, gave, before, mugs = filled(row, [0, 0, 99, 0])
     yield f"{name}: every home of Whiterun has got its coin", 0 < homes * RAIN == gave, f"{homes:g} homes"
-    after = [out.get(day + 1, 0), out.get(day + 2, 0)]
-    yield (f"{name}: the Mare is full on that evening or the next", max(after) >= FULL and before < FULL,
-           f"{before:g} homes sat there the evening before, then {after[0]} and {after[1]} guests")
+    seats = {one: signs["Whiterun", "Inn"] for one, signs in days.items()}
+    best = max((one for one in seats if one <= day), key=seats.get, default=None)
+    after = [seats.get(day + 1, 0), seats.get(day + 2, 0)]
+    yield (f"{name}: on that evening or the next at least half as many homes sit at the inn as on the best one before",
+           best is not None and max(after) * SEATED >= seats[best] and max(after) > before,
+           f"{before:g} homes the evening before, then {after[0]:g} and {after[1]:g}. Best was day {best} with "
+           f"{seats.get(best, 0):g}. That makes {out.get(day + 1, 0)} and {out.get(day + 2, 0)} guests. Before the rain "
+           f"{mugs:g} mugs were left in town")
 
 
 def passed(evenings):

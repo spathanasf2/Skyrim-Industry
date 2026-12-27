@@ -8,10 +8,12 @@ import copy
 from fractions import Fraction
 import functools
 import hashlib
+import importlib
 from pathlib import Path
 import random
 import shutil
 from struct import pack
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -22,7 +24,7 @@ from integration.branch_plugin import NAME, Builder, check_scripts
 from integration.compile import SOURCES, build_scripts
 from integration.market import Window, linger
 from integration.shops import ARROWS, GOLD, HARDWARE, INGOT, IRON_SWORD, ORE, RACKS, STEEL_INGOT, STEEL_SWORD, STEPS
-from integration.vm import Fault
+from integration.vm import Fault, Instance
 from records import headers
 from tests.test_integration_branch_plugin import SITE, invented
 from tests.test_integration_compile import creation_kit
@@ -239,13 +241,52 @@ class RecordTests(unittest.TestCase):
             price_ext.goods(DATA / "Skyrim.esm", {INGOT, 0x0D0001}, shops.CHESTS, shops.SWORD_WORD)
 
 
+@functools.lru_cache(maxsize=None)
+def busy_game():
+    """The simulated game with the engine's speed limit and its script locks, in which scripts can also let nobody in.
+
+    Else the bank works off thirty days in no time, and whoever asks it meanwhile gets an answer at once. Skyrim has shown
+    something else. On 26 December 2026 the bank needed 2 to 28 seconds for each of the last 37 days of the session days.
+    After three days away the smith's shelf came after 1.9 and 6.7 seconds in two sessions. In a third one it got thinner
+    three to eight seconds after the window had opened."""
+    folder, usual = str(Path(rehearse.__file__).parents[1] / "fabric"), rehearse.FakeGame
+    if folder not in sys.path:
+        sys.path.append(folder)  # Behind everything else, because its modules have everyday names
+    try:
+        import sliced  # Puts its own game into rehearse
+    finally:
+        rehearse.FakeGame = usual
+
+    class BusyGame(sliced.Sliced):
+        def __init__(self, *args, **options):
+            super().__init__(*args, **options)
+            self.shut = {}  # Until which real second each script lets nobody in
+
+        def close(self, seconds, *scripts):
+            self.shut = {script.lower(): self.clocks["real"] + seconds for script in scripts}
+
+        def load(self, scripts=None, running=0):
+            game = super().load(scripts, running)
+            game.shut = {script: until - self.clocks["real"] + running for script, until in self.shut.items()}
+            return game
+
+        def barred(self, thread):
+            target = thread.call.target if thread.call else thread.frames[-1].instance if thread.frames else None
+            closed = isinstance(target, Instance) and self.clocks["real"] < self.shut.get(target.key, 0)
+            return closed or super().barred(thread)
+
+    return BusyGame
+
+
 class Street:
     """The small mod in a game, and a customer who goes from shop to shop."""
 
-    def __init__(self, files, scripts, data=None):
-        """data is the Data folder of the game that the shops belong to. A call to the engine takes a frame."""
+    def __init__(self, files, scripts, data=None, busy=False):
+        """data is the Data folder of the game that the shops belong to. A call to the engine takes a frame. busy is for a
+        busy_game()."""
         skyrim = (data or DATA) / "Skyrim.esm"
-        made = rehearse.world(files, scripts, skyrim, frame=Fraction(16, 1000), clamp=data is not None)
+        with patch.object(rehearse, "FakeGame", busy_game() if busy else rehearse.FakeGame):
+            made = rehearse.world(files, scripts, skyrim, frame=Fraction(16, 1000), clamp=data is not None)
         market.open_shops(made, skyrim)
         self.game = made.game
         self.branch["Tag"] = "town"  # Write a journal
@@ -303,6 +344,12 @@ class Street:
         frame, self.game.frame = self.game.frame, 0
         self.game.play(24 * day + Fraction(hour) - self.game.clocks["game"])
         self.game.frame = frame
+
+    def away(self, days, busy):
+        """The customer comes back after so many days, and for the first seconds the bank lets nobody in."""
+        self.game.leave()
+        self.game.jump(24 * days)
+        self.game.close(busy, "SIBranch")
 
     def prices(self, swords, iron):
         """Both prices for today and for all days before, as in a long shortage. The reference knows nothing of it."""
@@ -383,11 +430,12 @@ def nearest(percent):
     return min(reversed(STEPS), key=lambda step: abs(step - percent))
 
 
-def roam(town, seed):
+def roam(town, seed, busy=False):
     """A customer who does as he likes for some days. Returns how many windows he saw, or raises what is wrong.
 
     He buys, sells his loot until the merchant is broke, looks at the goods several times, goes from one merchant to the
-    next at once, and somebody empties the smith's crate meanwhile. One in four trades faster than anybody can.
+    next at once, and somebody empties the smith's crate meanwhile. One in four trades faster than anybody can. busy lets
+    the bank shut its door again and again meanwhile.
     """
     dice, game, player = random.Random(seed), town.game, town.game.player
     quick, copies, windows = seed % 4 == 3, town.copies, 0
@@ -423,6 +471,8 @@ def roam(town, seed):
         books, deals, moves, stolen = town.branch, len(game.market.deals), len(game.journal), 0
         swords, purse = books["forgeSword"], books["forge"]
         for name in dice.choices([keeper.name for keeper in shops.KEEPERS], k=dice.choice((1, 1, 2))):
+            if busy:
+                game.close(dice.choice((0, 3, 9, 20)), "SIBranch")
             town.speak(name, dice.choice((1.2, 2, 4)))
             for _ in range(dice.choice((1, 1, 2))):
                 window, windows = town.look(name, dice.choice((0.7, 1, 2))), windows + 1
@@ -435,7 +485,7 @@ def roam(town, seed):
                 linger(game, dice.choice((0.3, 0.6, 1.5)))
             game.talk.leave()
             linger(game, dice.choice((0.1, 0.5, 1, 1.3, 1.6, 2, 3)))
-        linger(game, 12)
+        linger(game, 40 if busy else 12)
         found = town.faults()
         deals = game.market.deals[deals:]
         sold, paid = (sum(deal[i] for deal in deals if deal.thing in rack) for i in (2, 3))
@@ -480,6 +530,10 @@ def beginnings():
     for day in DAYS:
         town.until(day, 11)
         mornings[day] = town.copy()
+    mornings["busy"] = Street(small_mod(DATA, scripts), scripts, busy=True)  # The sixth day once more
+    mornings["busy"].until(0, 23)
+    mornings["busy"].rob(GOLD, "VaultBox")
+    mornings["busy"].until(6, 11)
     return scripts, quiet, mornings
 
 
@@ -894,9 +948,241 @@ class SceneTests(Played):
         self.right(town)
 
 
+class BusyBankTests(Played):
+    """After days away the bank works them off and answers nobody. No counter waits for it."""
+
+    def rows(self, town):
+        """What the open window shows, and what really lies in the chest."""
+        window = town.game.window
+        return [(offer.title, offer.count, offer.price) for offer in window.offers], dict(window.chest.items)
+
+    def asks(self, town):
+        """What an iron sword costs by the books of the bank."""
+        return dear(25, nearest(town.branch["swordAt"]))
+
+    def test_no_row_moves_once_the_window_is_open(self):
+        """The first window after two days fills the chest again, so the shelf is laid once more within half a second.
+        From then on everything stays where it is, whenever the bank comes back."""
+        for days in (1, 2, 3, 5, 7, 14, 30, 60):
+            for busy in (0, 3, 8, 16):
+                with self.subTest(days=days, busy=busy):
+                    town = self.mornings["busy"].copy()
+                    town.away(days, busy)
+                    town.speak("Ulfberth", wait=1)
+                    town.look("Ulfberth", wait=Fraction(1, 2))
+                    before = self.rows(town)
+                    self.assertIsNotNone(town.on_offer("Iron Sword"))
+                    for _ in range(40):
+                        linger(town.game, Fraction(1, 2))
+                        self.assertEqual(self.rows(town), before)
+                    town.leave()
+                    linger(town.game, 20)
+                    self.assertEqual(town.faults(), [])
+
+    def test_the_shelf_is_right_as_soon_as_the_bank_is_back(self):
+        """If that is before the window opens, then in this window, and else in the next one of the same talk."""
+        town = self.mornings["busy"].copy()
+        old = self.asks(town)
+        for busy in (2, 12):
+            with self.subTest(busy=busy):
+                town = self.mornings["busy"].copy()
+                town.away(5, busy)
+                town.speak("Ulfberth", wait=6)
+                town.look("Ulfberth")
+                self.assertEqual(town.on_offer("Iron Sword")[1], self.asks(town) if busy == 2 else old)
+                linger(town.game, 10)
+                town.game.window.close()
+                linger(town.game, 5)
+                self.assertGreater(self.asks(town), 1.5 * old)
+                for _ in range(2):  # Once more in this talk, and then in the next one
+                    town.look("Ulfberth")
+                    self.assertEqual(town.on_offer("Iron Sword"), (town.branch["forgeSword"], self.asks(town)))
+                    town.leave()
+                    town.speak("Ulfberth")
+                town.leave()
+                self.assertEqual(town.faults(), [])
+
+    def test_no_old_price_is_written_down_for_the_days_away(self):
+        """Eorlund feels it a day later and Belethor two. So both ask what a sword cost while nobody was there."""
+        town, other = self.mornings["busy"].copy(), self.mornings["busy"].copy()
+        for day in range(7, 12):
+            other.until(day, 11)
+        town.away(5, 8)
+        town.speak("Eorlund", wait=1)
+        town.leave()
+        linger(town.game, 30)
+        self.assertGreater(other.visit("Eorlund")["Steel Sword"][1], dear(45, nearest(118)))
+        self.assertGreaterEqual(town.visit("Eorlund")["Steel Sword"][1], other.visit("Eorlund")["Steel Sword"][1])
+
+    def test_whoever_buys_meanwhile_gets_an_ordinary_sword_at_once_and_the_smith_his_coin_later(self):
+        """Not more than was paid for the sword, whatever else goes over the counter while the bank is busy."""
+        town = self.mornings["busy"].copy()
+        town.away(1, 25)
+        town.speak("Ulfberth", wait=1)
+        window = town.look("Ulfberth")
+        rack, purse = town.held(IRON_SWORD, town.place("ForgeBox")), None
+        paid = window.buy(window.find("Iron Sword"), 3)
+        linger(town.game, 1)
+        self.assertEqual((town.held(IRON_SWORD), sum(town.held(thing.id) for thing in town.copies)), (3, 0))
+        window.buy(max((offer for offer in window.offers if offer.holder is window.chest and offer.thing not in
+                        town.copies), key=lambda offer: offer.price))
+        linger(town.game, 1)
+        self.assertEqual(town.held(GOLD, town.place("ForgeBox")), paid)
+        town.leave(wait=1)
+        town.speak("Adrianne", wait=1)  # At once, and she sells from the same crate. The bank is still busy
+        town.look("Adrianne")
+        self.assertLess(town.branch["hour"], 24 * 6 + 11)
+        self.assertEqual(town.on_offer("Iron Sword")[0], rack - 3)
+        town.leave()
+        linger(town.game, 25)
+        self.assertEqual(town.held(GOLD, town.place("ForgeBox")), 0)
+        self.assertEqual(town.faults(), [])
+        self.assertEqual(town.differences(), [])
+
+    def test_a_save_while_the_bank_is_hearing_of_a_sale(self):
+        for moment in range(0, 24, 3):
+            with self.subTest(moment=moment):
+                town = self.mornings["busy"].copy()
+                town.away(1, 12)
+                town.speak("Ulfberth", wait=1)
+                window = town.look("Ulfberth")
+                window.buy(window.find("Iron Sword"), 2)
+                linger(town.game, 1)
+                town.leave(wait=moment / 2)
+                town = town.copy(town.game.load())
+                linger(town.game, 40)
+                self.assertEqual(town.faults(), [])
+                self.assertEqual([town.shops[name] for name in ("taken", "paid", "telling")], [0, 0, 0])
+                self.assertEqual(town.branch["swordsBought"], 2)
+
+    def test_the_first_talk_after_an_update_does_not_wait_either(self):
+        """An older save knows neither the desk nor the crate of the bank. So nothing of ours lies there until it has said
+        where they are, and then everything is as always."""
+        town = self.mornings["busy"].copy()
+        for name in ("desk", "crate", "trader", "hers", "others"):
+            town.shops[name] = None
+        town.away(1, 12)
+        town.speak("Ulfberth", wait=1)
+        town.look("Ulfberth", wait=Fraction(1, 2))
+        before = self.rows(town)
+        self.assertIsNone(town.on_offer("Iron Sword"))
+        for _ in range(30):
+            linger(town.game, Fraction(1, 2))
+            self.assertEqual(self.rows(town), before)
+        town.game.window.close()
+        linger(town.game, 2)
+        town.look("Ulfberth")
+        self.assertEqual(town.on_offer("Iron Sword"), (town.branch["forgeSword"], self.asks(town)))
+        town.leave()
+        self.assertEqual(town.faults(), [])
+
+    def test_a_sale_whose_thread_was_lost_is_told_once_more(self):
+        """Skyrim throws running scripts away when too much is going on. If the coin still lies in the crate, the bank has
+        not heard of the sale. If not, it has, and only the note is left."""
+        for heard in (False, True):
+            with self.subTest(heard=heard):
+                town = self.mornings["busy"].copy()
+                if heard:
+                    town.shops["telling"] = 2
+                else:
+                    town.away(1, 25)
+                    town.speak("Ulfberth", wait=1)
+                    window = town.look("Ulfberth")
+                    window.buy(window.find("Iron Sword"), 2)
+                    linger(town.game, 1)
+                    town.leave(wait=1)
+                    self.assertEqual((town.shops["taken"], town.shops["telling"]), (0, 2))
+                    for thread in [one for one in town.game.threads if str(one).startswith("<SIShops")]:
+                        town.game.end(thread)
+                    linger(town.game, 30)
+                town.game.leave()
+                town.until(town.game.day, 22)
+                self.assertEqual((town.shops["telling"], town.branch["swordsBought"]), (0, 0 if heard else 2))
+                self.assertEqual(town.visit("Ulfberth")["Iron Sword"][0], town.branch["forgeSword"])
+                self.assertEqual(town.faults(), [])
+                self.assertEqual(town.differences(), [])
+
+    def test_twenty_customers_who_do_as_they_like_while_the_bank_comes_and_goes(self):
+        for seed in range(20):
+            with self.subTest(seed=seed):
+                town = self.mornings["busy"].copy()
+                roam(town, seed, busy=True)
+                self.assertEqual(town.differences(), [])
+
+
+class NeighbourTests(unittest.TestCase):
+    """SIWares sells bread, ale and ingots in the same way, some of them out of a chest of SIShops. Here nobody who works at
+    a counter gets an answer from the bank or from the land for as long as the player trades."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not creation_kit():
+            raise unittest.SkipTest("needs the installed game and its Creation Kit")
+        cls.wares = importlib.import_module("tests.test_integration_wares")  # Its tests would run here as well
+        with patch.object(rehearse, "FakeGame", busy_game()):
+            cls.land = cls.wares.Land().evening(days=0, Whiterun=cls.wares.USUAL, Riften=cls.wares.USUAL)
+
+    def closed(self):
+        town = self.land.copy()
+        town.game.close(10_000, "SIBranch", "SIFabric")
+        return town
+
+    def test_no_row_moves_at_any_counter(self):
+        names = {row.name for row in (*self.wares.wares.KEEPERS, *shops.KEEPERS)}
+        self.assertEqual(len(names), 15)
+        for name in sorted(names):
+            with self.subTest(name):
+                town = self.closed()
+                town.speak(name, wait=1)
+                window = town.look(name, wait=Fraction(6, 10))
+                before = list(window.offers), dict(window.chest.items)
+                self.assertGreater(len(before[0]), 0)
+                for _ in range(20):
+                    linger(town.game, Fraction(1, 2))
+                    self.assertEqual((list(window.offers), dict(window.chest.items)), before)
+                town.leave()
+                self.assertEqual([row for row in town.faults() if "goes on" not in row], [])  # OnUpdate() still waits
+
+    def test_no_piece_and_no_coin_is_lost_or_doubled(self):
+        """The merchants' own gold stays what it is with each deal, and later the books get every coin and piece once."""
+        town, trader = self.closed(), self.wares.BookTests()
+        coins, pieces = town.coins(), town.pieces()
+        with patch.object(town, "faults", lambda: []):  # The threads that wait for the bank are no fault here
+            paid, got = trader.shopping(town)
+        self.assertEqual((town.coins(), town.pieces()), (coins, pieces))
+        town.game.close(0)
+        linger(town.game, 30)
+        self.assertEqual(town.faults(), [])
+        noted = town.noted()
+        self.assertEqual((sum(noted["Paid"]), sum(noted["Got"])), (paid, got))
+        town.settle()
+        self.assertEqual((town.coins() - coins, town.noted()), (paid - got, dict.fromkeys(self.wares.ROWS, [0] * 6)))
+        town.game.audit()
+
+    def test_both_scripts_at_one_window(self):
+        """Elrindir has an ingot of SIShops and a bottle of SIWares in one chest, and both are bought between two looks."""
+        town = self.closed()
+        town.evening(days=0, Whiterun=self.wares.DEAR)
+        town.shops["ironDays"][:] = [200] * 16
+        town.game.player.values[market.MERCHANT] = 1.0  # Otherwise his window shows no ingots
+        town.speak("Elrindir")
+        window = town.look("Elrindir")
+        own = town.held("gold", window.chest) + town.held("gold", window.person)
+        bag, dear_things = town.held("gold"), {*town.game.find("SICopies").forms, *town.game.find("SIWaresCopies").forms}
+        ingot, ale = (next(offer for offer in window.offers if offer.title == title and offer.thing in dear_things)
+                      for title in ("Iron Ingot", "Ale"))
+        spent = window.buy(ingot), window.buy(ale)
+        linger(town.game, 1)
+        self.assertEqual((town.held(INGOT), town.held(self.wares.ALE), bag - town.held("gold")), (1, 1, sum(spent)))
+        town.leave()
+        now = town.held("gold", window.chest) + town.held("gold", window.person)
+        self.assertEqual(now - own + sum(town.noted()["Paid"]), sum(spent))  # Each coin is here or there
+        self.assertGreaterEqual(sum(town.noted()["Paid"]), spent[1])
+
+
 class CustomerTests(Played):
     def test_sixty_customers_who_do_as_they_like(self):
-        windows, streets = 0, [self.quiet, *self.mornings.values()]
+        windows, streets = 0, [self.quiet, *(self.mornings[day] for day in DAYS)]
         for seed in range(60):
             with self.subTest(seed=seed):
                 town = streets[seed % len(streets)].copy()
@@ -961,16 +1247,16 @@ BROKEN = {
     "the smith gets nothing": (
         ("paid += price", "paid += 0"), SceneTests, "test_somebody_empties_the_crate_during_the_talk"),
     "the coin stays in the chest until the window closes": (
-        ("chest.RemoveItem(Gold, price, True, Branch.ForgeBox)", ""), ("SoldOver(Branch.ForgeBox,", "SoldOver(chest,"),
+        ("chest.RemoveItem(Gold, price, True, crate)", ""), ("SoldOver(crate,", "SoldOver(chest,"),
         SceneTests, "test_the_smith_is_paid_although_the_merchant_spends_all_his_coin_on_loot"),
     "an ordinary thing for a copy that he has sold again": (
-        ("Int got = Branch.Pull(player, copy[i], held, True)",
+        ("Int got = Pull(player, copy[i], held)",
          "Int got = held\n            player.RemoveItem(copy[i], held, True)"),
         SceneTests, "test_he_sells_a_dear_sword_back_before_it_has_been_exchanged"),
     "sold swords stay in the books": (
-        ("taken, paid) < 0", "0, paid) < 0"), SceneTests, "test_somebody_empties_the_crate_during_the_talk"),
+        ("count, coin) < 0", "0, coin) < 0"), SceneTests, "test_somebody_empties_the_crate_during_the_talk"),
     "a sale is booked twice": (
-        ("        taken = 0\n        paid = 0\n", ""), SceneTests, "test_somebody_empties_the_crate_during_the_talk"),
+        ("    taken = 0\n    paid = 0\n", ""), SceneTests, "test_somebody_empties_the_crate_during_the_talk"),
     "swords are taken out only once": (
         ("        chest.RemoveItem(Swords, 999, True)\n" * 2, "        chest.RemoveItem(Swords, 999, True)\n"),
         OwnershipTests, "test_a_better_piece_that_he_sells_stays_as_good_as_it_is"),
@@ -981,13 +1267,13 @@ BROKEN = {
         ("    desk.RemoveItem(Hardware, 999, True, chest)\n", ""),
         StoryTests, "test_everything_else_of_iron_gets_fewer_and_keeps_its_price"),
     "a refill goes unnoticed": (
-        ("If chest.GetItemCount(Mark) == 0\n                    Renew()", "If False\n                    Renew()"),
+        ("If chest.GetItemCount(Mark) == 0\n                    Arrange", "If False\n                    Arrange"),
         SceneTests, "test_the_window_can_open_at_any_moment_after_the_first_word"),
     "the open window is not told": (
-        ("person.RemoveItem(Mark, 1, True) ; First", "; First"), ("person.RemoveItem(Mark, 1, True)", ""),
+        ("person.RemoveItem(Mark, 1, True) ; First", "; First"), ("person.RemoveItem(Mark, 1, True)\n", "\n"),
         SceneTests, "test_the_window_can_open_at_any_moment_after_the_first_word"),
     "Belethor keeps the pickaxe on": (
-        ("    TakeOff(person)\n", ""), StoryTests, "test_hallberas_pickaxe_is_for_sale_once_and_then_gone"),
+        ("    TakeOff(person)\n    Bool works", "    Bool works"), ("            TakeOff(person)\n", ""), StoryTests, "test_hallberas_pickaxe_is_for_sale_once_and_then_gone"),
     "a weapon in his bag is put away": (
         (" && !thing.IsDeleted()", ""),
         OwnershipTests, "test_a_weapon_from_the_wall_that_he_has_bought_never_vanishes"),
@@ -1015,8 +1301,25 @@ BROKEN = {
     "a lost talk closes the shops for ever": (
         ("beat == lastBeat", "False"), SceneTests, "test_a_talk_that_was_lost_does_not_close_the_shops"),
     "iron that he has sold never reaches the smith": (
-        ("chest.RemoveItem(Ingot, needed, True, Branch.ForgeBox)", ""),
-        SceneTests, "test_iron_sold_in_the_ordinary_window_helps_the_smith")}
+        ("chest.RemoveItem(Ingot, needed, True, crate)", ""),
+        SceneTests, "test_iron_sold_in_the_ordinary_window_helps_the_smith"),
+    "the shelf waits for the bank's desk": (  # As it was until 27 December 2026
+        ("    If !desk\n        Return ; Nobody has asked the bank yet\n    EndIf\n", "    desk = Branch.Desk\n"),
+        BusyBankTests, "test_no_row_moves_once_the_window_is_open"),
+    "the answer of the bank changes the shelf of an open window": (
+        ("If answered && !Utility.IsInMenuMode()", "If answered"), ("While Utility.IsInMenuMode()", "While !answered"),
+        BusyBankTests, "test_no_row_moves_once_the_window_is_open"),
+    "the answer of the bank changes nothing": (
+        ("If works && !Fits(keeper)", "If False"),
+        BusyBankTests, "test_the_shelf_is_right_as_soon_as_the_bank_is_back"),
+    "yesterday's price stands for all days away": (
+        ("While tries > 0 && Branch.Behind", "While False"),
+        BusyBankTests, "test_no_old_price_is_written_down_for_the_days_away"),
+    "a sale is forgotten with the thread that told it": (
+        ("If coin > 0 ;", "If False ;"), BusyBankTests, "test_a_sale_whose_thread_was_lost_is_told_once_more"),
+    "what is sold and not yet booked is for sale once more": (
+        (" - taken - telling)", ")"),
+        BusyBankTests, "test_whoever_buys_meanwhile_gets_an_ordinary_sword_at_once_and_the_smith_his_coin_later")}
 
 
 def compiled(changes):

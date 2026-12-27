@@ -39,6 +39,7 @@ from integration.fake_forms import Item, Keyword, ObjectReference, Weapon, liste
 from integration.fake_people import CARRIED, Actor
 from integration.fake_talk import Ask, holds
 from integration.rehearse import SIMPLE
+from integration.robot import customer  # noqa: F401  Its place until 27 December 2026
 from integration.shops import COPIES, NOT_PLAYABLE
 from integration.vm import Call, Thread, native
 from integration.wares import GOODS, PLAIN
@@ -137,42 +138,17 @@ def _good(kind, fields, flags):
     return Good(kind, frozenset(price_ext.words(fields)), worth, damage, b"FULL" in fields and not flags & NOT_PLAYABLE)
 
 
-def customer(names=robot.NAMES):
-    """The script of a customer without a keyboard who looks at the row once more before the deal.
-
-    robot.py finds the row some three seconds after the window has opened and presses the key at 8.5. The highlight stands
-    on a number and not on a thing. On 27 December 2026 the smith's shelf was laid once more in between, one row above
-    went, and he bought an Iron Shield of Resist Shock for the ingot. So as soon as the row shows something else, this one
-    goes up to the first row and looks again."""
-    def name(what):
-        return "name", what
-
-    shelf = "call", ("get", name("Menu_mc"), "InventoryLists_mc"), "__get__ItemsList"
-    at, here = ("call", shelf, "__get__selectedIndex"), ("call", shelf, "__get__selectedEntry")
-    other = "not", ("==", ("get", here, "text"), name("robotName"))
-    begin = ("set", "robotAt", -2)  # No row has this number, so the first step always counts as one
-    look = [
-        ("if", ("==", name("robotStep"), 2), [("if", other, [begin, ("set", "robotStep", 5)])]),
-        ("if", ("==", name("robotStep"), 5), [
-            ("if", ("==", at, name("robotAt")), [begin, ("set", "robotStep", 1)], [
-                ("set", "robotAt", at), ("do", ("call", shelf, "moveSelectionUp"))])]),
-        ("do", ("call", name("this"), "robotLook"))]
-    return robot.script(names)[:-1] + robot._rows([
-        ("put", name("this"), "robotLook", ("get", name("this"), "onEnterFrame")),
-        ("put", name("this"), "onEnterFrame", ("function", look))]) + b"\0"
-
-
 def window(names=robot.NAMES):
-    """robot.window() with this customer. open_shops() has to know it: careful=True."""
-    return robot.with_script(robot.stock(), customer(names))
+    """robot.window() of the installed game."""
+    return robot.window(names=names)
 
 
 class Market:
     """All shops of one game. names are those of the customer without a keyboard, if there is one, and careful says that he
-    looks at the row once more. deals has every Deal so far, and refilled the moment at which each shop was filled the last
-    time."""
+    looks at the row once more, as robot.customer() does. deals has every Deal so far, and refilled the moment at which each
+    shop was filled the last time."""
 
-    def __init__(self, stock, names, careful=False):
+    def __init__(self, stock, names, careful=True):
         self.stock, self.names, self.careful, self.refilled, self.deals = stock, names, careful, {}, []
 
     def thing(self, game, number):
@@ -200,11 +176,12 @@ def _describe(thing, good, title):
     thing.damage, thing.shown = good.damage, good.shown
 
 
-def open_shops(world, skyrim, names=None, careful=False):
+def open_shops(world, skyrim, names=None, careful=True):
     """Let every merchant trade whose chest the plugins of a rehearse.World know.
 
     With names, those of robot.window(), a customer without a keyboard does the errand that the player's bag tells him
-    in each window that a script opens. careful is the one of window(). Without names such a window waits for the test.
+    in each window that a script opens. Without careful he is the one of robot.script(), who only keeps the number of the
+    row. Without names such a window waits for the test.
     """
     game, path = world.game, Path(skyrim)
     stock = _stock(path, path.stat().st_mtime_ns)

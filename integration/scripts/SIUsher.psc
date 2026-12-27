@@ -5,12 +5,17 @@ news, and every quarter of an hour while somebody is on the way home.
 
 All of them decide by themselves whether they go to the inn tonight. At the Bannered Mare their packages ask whether the
 coin in their pocket buys a mug, at the Bee and Barb they compare the rank of each with one number of the land. This
-script knows neither. It only asks what they want to do, and never moves anybody whom the player can see. But it says to
-SIPockets when an evening begins and when a mug is empty, because nobody may be asked before that is done.
+script mostly asks what they want to do, and never moves anybody whom the player can see. It says to SIPockets when an
+evening begins and when a mug is empty, because nobody may be asked before that is done.
 
-People whom nobody sees take their time to choose, and some whom it had just carried to the inn were back in the closed
-room a few seconds later. So after anything that can change their minds it looks several times, asks anew each time, and
-goes on until everybody is where they want to be. In an ordinary hour it looks once.}
+People whom nobody sees take their time to choose. So after anything that can change their minds it looks several times,
+asks anew each time, and goes on until everybody is where they want to be. In an ordinary hour it looks once.
+
+Seen in Skyrim on 27 December 2026:
+- Hours that go by at once leave yesterday's guests at the inn. For a minute they went on with the evening before,
+  whatever they were asked, until the player came in. So for those Meant() asks what their packages would ask.
+- Whoever the game has never loaded can be back in the closed room as soon as the player comes in. Nobody who had been
+  loaded before was. So in the first seconds after that Enter() lets whoever is missing come in by the door.}
 
 Actor[] Property People Auto
 ObjectReference[] Property Places Auto
@@ -42,6 +47,12 @@ Int Property Most = 8 AutoReadOnly Hidden
 {And so many at most. The rest has to wait for the next hour.}
 Float Property Pause = 3.0 AutoReadOnly Hidden
 {Seconds between two of them.}
+Int Property Rounds = 4 AutoReadOnly Hidden
+{So often it looks who is missing after the player has come into an inn, once a second,}
+Int Property Seldom = 8 AutoReadOnly Hidden
+{and then every so many seconds, as long as the player stays.}
+Int Property Second = 0x1855 AutoReadOnly Hidden
+{The number of the global in our plugin that says how many sit at the second inn tonight. The packages there ask for it.}
 Int Property Heard = 0 Auto Hidden
 {How often the land has had news. Before the first time nobody goes out.}
 Bool Property Settled = False Auto Hidden
@@ -56,6 +67,10 @@ Bool unsure = False ; Whether there was somebody at the last look who wants to g
 Bool unseen = False ; Hours went by at once
 Bool fresh = False ; There was something new
 Int holder = 0 ; The caller who looks now
+Bool word = False ; The land has had news, and nobody has worked on it yet
+Cell last ; The room in which the player was a second ago
+Int stay = 0 ; and for how many seconds, as Enter() counts them
+GlobalVariable sign ; The one of Second
 
 Event OnInit()
     RegisterForSingleUpdateGameTime(0.05)
@@ -69,6 +84,7 @@ Event OnUpdateGameTime()
     If jumped
         missedAt = now
     EndIf
+    Watch() ; Not before that is noted, because the land may have news at the same moment
     Int hour = (now as Int) % 24
     Int dry = 0
     If Pockets
@@ -84,12 +100,33 @@ EndFunction
 
 ; Called after every evening, every absence and every load. Returns at once, so that nobody has to wait for the guests.
 Function News()
+    word = True
     RegisterForSingleUpdate(0.3)
 EndFunction
 
-; Sets the hour as well. Or after somebody has turned the calendar back, nobody would look until that day comes again.
+; Either the land has had news, or another second of the evening is over.
 Event OnUpdate()
-    Settled = False
+    If word
+        word = False
+        Settled = False ; Before anything here can wait
+        Watch()
+        Begin()
+    Else
+        Watch()
+        Enter()
+    EndIf
+EndEvent
+
+; From seven in the evening until midnight it looks every second whether the player has come into an inn. The timer for the
+; hours begins it, and the land with its news.
+Function Watch()
+    If OfDay() >= 19.0
+        RegisterForSingleUpdate(1.0)
+    EndIf
+EndFunction
+
+; Sets the hour as well. Or after somebody has turned the calendar back, nobody would look until that day comes again.
+Function Begin()
     Heard += 1
     Float now = Hours()
     NextHour(now)
@@ -100,7 +137,45 @@ Event OnUpdate()
         Pockets.Drink(True) ; If it is later than nine by now, nobody has seen how they sat there
     EndIf
     Ask(jumped, True)
-EndEvent
+EndFunction
+
+; The player has just come into an inn. Whoever wants to be there and is in the closed room sets out from the door, and is
+; inside a moment later. The game may still be loading people, so one look is not enough. And should it put somebody back
+; later on, they are missed for a few seconds and not for an hour.
+Function Enter()
+    Actor player = Game.GetPlayer()
+    Cell room = player.GetParentCell()
+    If room != last
+        last = room
+        stay = 0
+    EndIf
+    stay += 1
+    If !leaving || (stay > Rounds && stay % Seldom != 0)
+        Return
+    EndIf
+    Int each = People.Length / Inns.Length
+    Int t = Inns.Length
+    While t > 0
+        t -= 1
+        If Places[t * each].GetParentCell() == room
+            If !Inns[t].IsLocked()
+                Fetch(t * each, each, player)
+            EndIf
+            Return
+        EndIf
+    EndWhile
+EndFunction
+
+Function Fetch(Int first, Int many, Actor player)
+    Cell closed = Lodge.GetParentCell()
+    Int i = first + many
+    While i > first
+        i -= 1
+        If People[i].GetParentCell() == closed
+            Bring(i, closed, People[i].GetCurrentPackage(), closed, player, False)
+        EndIf
+    EndWhile
+EndFunction
 
 ; Whether this guest is at the inn.
 Bool Function Inside(Int i)
@@ -109,6 +184,29 @@ EndFunction
 
 Float Function Hours()
     Return Utility.GetCurrentGameTime() * 24.0
+EndFunction
+
+Float Function OfDay()
+    Float days = Utility.GetCurrentGameTime()
+    Return (days - (days as Int)) * 24.0
+EndFunction
+
+; Whether the package for the evening is right for this guest at this moment. It asks for the same things as the package.
+; Of other people, such as those who sleep at an inn, it knows nothing and believes them.
+Bool Function Meant(Int i)
+    If !Pockets
+        Return True
+    ElseIf OfDay() < 20.0
+        Return False
+    EndIf
+    Int rank = i - Pockets.Alone.Length
+    If rank < 0
+        Return People[i].GetItemCount(Pockets.Gold) >= Pockets.Mug.GetValueInt()
+    EndIf
+    If !sign
+        sign = Game.GetFormFromFile(Second, "SkyrimIndustry.esp") as GlobalVariable
+    EndIf
+    Return !sign || Pockets.Ranks[rank] <= sign.GetValueInt()
 EndFunction
 
 ; Only one at a time. Whoever comes later takes over, and the one before stops at the next person. So nobody has to find
@@ -161,7 +259,7 @@ Int Function Look(Int me)
     lookedAt = Hours()
     Actor player = Game.GetPlayer()
     Cell closed = Lodge.GetParentCell()
-    Float hour = Hours() - (Utility.GetCurrentGameTime() as Int) * 24.0
+    Float hour = OfDay()
     Bool jumped = unseen
     Bool over = jumped || (hour >= 4.0 && hour < 19.0) ; By four even those who got stuck on the way are at home
     Int carried = 0
@@ -203,7 +301,7 @@ EndFunction
 ; never before the player's eyes. Then the door has to do, and if the player is there as well, the next hour.
 Bool Function Bring(Int i, Cell here, Package wish, Cell closed, Actor player, Bool jumped)
     Actor who = People[i]
-    If Evenings.Find(wish) < 0 || Sees(player, who)
+    If Evenings.Find(wish) < 0 || Sees(player, who) || (here == closed && !Meant(i))
         Return False
     EndIf
     ObjectReference goal = Doors[i]
@@ -225,12 +323,17 @@ Bool Function Bring(Int i, Cell here, Package wish, Cell closed, Actor player, B
 EndFunction
 
 ; Whoever goes home vanishes behind that door. If the evening is over, from anywhere. Those with other business stay.
-; One answer is not enough, because somebody who has just been carried may not have chosen anew. It takes two looks.
+; One answer is not enough, because somebody who has just been carried may not have chosen anew. It takes two looks. But
+; whoever still wants to be there although nothing speaks for it any more has not heard that hours went by, and goes at once.
 ; shut: while the inn is locked everybody is at home, or they would walk through a battle or stand before that door.
 Bool Function TakeHome(Int i, Cell here, Package wish, Cell closed, Actor player, Bool over, Bool shut)
     Actor who = People[i]
     Bool before = leaving[i]
     leaving[i] = here != closed && Homes.Find(wish) >= 0
+    If over && here != closed && !leaving[i] && Evenings.Find(wish) >= 0 && !Meant(i)
+        leaving[i] = True
+        before = True
+    EndIf
     If here == closed || Sees(player, who)
         Return False
     ElseIf !shut

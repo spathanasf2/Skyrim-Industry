@@ -9,6 +9,11 @@ value Variable09, and 24 hours. In place of leading the way the keeper is at the
 leads to within 250 units of the bed, and people stop up to 70 before a goal. Hulda stood 304 and 313 units from it. The player hears of another
 place whenever they come into another cell, which is right for inns, because each is a location of its own. Nobody here
 knows whether somebody wakes, what stands in the way, and what the window of a bed looks like.
+
+And of the way to an inn: with game.unseen = math.inf people whom nobody sees are at once where they want to be. So they
+were in Skyrim on 27 December 2026. Eighteen guests were called to the Mare while the player waited there, half of them
+from the gate, and all came in by its doors within nine seconds. So here they stop behind the door of the room in which
+the player is, and walk on from there.
 """
 
 import math
@@ -71,7 +76,7 @@ for _name in ("SetValue", "SetValueInt", "set_Value"):
 ff.GlobalVariable.constant = False
 _begin, _furnish = rehearse.World.__init__, rehearse.World._furnish
 vm._spelling.cache_clear()
-_arrive, _activate = Actor.arrive, ff.ObjectReference.Activate
+_arrive, _activate, _walk = Actor.arrive, ff.ObjectReference.Activate, Actor._walk
 
 
 def arrive(self, game, cell, position):
@@ -79,6 +84,18 @@ def arrive(self, game, cell, position):
     _arrive(self, game, cell, position)
     if self is game.player and cell is not before:
         game.tell(self, "OnLocationChange", None, None)
+
+
+def walk(self, game, units):
+    room = game.player.cell
+    if units == math.inf and room and self.cell is not room and room.world is None:
+        doors = [i for i, (cell, _) in enumerate(self.way) if cell is room]
+        if doors:
+            self.cell, self.position = self.way[doors[0]]
+            del self.way[:doors[0] + 1]
+            if self.way:
+                return
+    _walk(self, game, units)
 
 
 @native
@@ -107,7 +124,7 @@ def furnish(self, record):
         self.form(record.id).constant = bool(record.flags & lodging.CONSTANT)
 
 
-Actor.arrive, ff.ObjectReference.Activate = arrive, Activate
+Actor.arrive, ff.ObjectReference.Activate, Actor._walk = arrive, Activate, walk
 rehearse.World.__init__, rehearse.World._furnish = begin, furnish
 
 

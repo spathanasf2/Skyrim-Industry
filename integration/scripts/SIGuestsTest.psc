@@ -280,8 +280,38 @@ Function Watch(Int town, Int many)
     Utility.Wait(9.0)
     Guests(town, many, 1)
     Utility.Wait(2.0)
+    Sit(town, many)
     Guests(town, many, 2)
     Say("guests,frame," + town + "," + many + "," + Frames(90))
+EndFunction
+
+; People near the player choose anew every fifteen seconds or so. On 27 December 2026 somebody got up from their bench,
+; stood beside it for three seconds, and then the test had looked away. So it waits until everybody sits who wants to,
+; twenty seconds at most.
+Function Sit(Int town, Int many)
+    Float began = Utility.GetCurrentRealTime()
+    Int up = Standing(town)
+    While up > 0 && Utility.GetCurrentRealTime() - began < 20.0
+        Utility.Wait(1.0)
+        up = Standing(town)
+    EndWhile
+    Say("guests,sit," + town + "," + many + "," + (Utility.GetCurrentRealTime() - began) + "," + up)
+EndFunction
+
+; How many are there for a seat and have none. Of the two packages for an inn the first is that of those who sit.
+Int Function Standing(Int town)
+    Cell here = Rooms[town].GetParentCell()
+    Int up = 0
+    Int i = 0
+    While i < Each
+        Actor who = Usher.People[town * Each + i]
+        If who.GetParentCell() == here && who.GetSitState() != 3
+            Int way = Usher.Evenings.Find(who.GetCurrentPackage())
+            up += (way >= 0 && way % 2 == 0) as Int
+        EndIf
+        i += 1
+    EndWhile
+    Return up
 EndFunction
 
 ; Each guest who is there or wants to be: the place, whether they sit, and what they are about (1 the inn, 2 home, 0

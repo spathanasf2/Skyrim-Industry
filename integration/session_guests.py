@@ -39,8 +39,9 @@ PICTURES = 4 + 4 * len(STEPS) + 5
 PURSE, GIFT, SOON = 60, 45, 10  # Coins, as in the script, and seconds within which a pocket has to work
 NUMBER = re.compile(r"-?\d{1,9}(\.\d+)?")  # And not a row of nineteen places
 HIGH = 90  # The floors are at 64 to 71, a bench at 98 and a table at 131
-# Where the street door of the Mare leads, and the one behind the kitchen. And how far one gets before a look
-ENTRANCES, STEPS_IN = ((-125, -1102), (-1152, -576)), 350
+# Where the street door of the Mare leads, and the one behind the kitchen. And how far one gets before a look: a round
+# past nineteen people took two seconds on 27 December 2026, and the last of them had walked 350 by then
+ENTRANCES, STEPS_IN = ((-125, -1102), (-1152, -576)), 450
 
 
 def come(number):

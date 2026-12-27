@@ -2,11 +2,14 @@
 
 A session takes nearly a minute here, so each class plays one."""
 
+import math
+import struct
 import unittest
 
-from integration import esp, live, session_land, session_rooms, session_weeks
-from integration.session_weeks import FARMS, FULL, PICTURES, PLAN, RAIN, TOWNS, boards, met, shut, signs_of
-from tests import whole_mod
+from integration import esp, heap, live, session_land, session_rooms, session_weeks
+from integration.session_weeks import FARMS, PICTURES, PLAN, RAIN, TOWNS, boards, met, shut, signs_of
+from records import iter_records
+from tests import silence, whole_mod
 from tests.test_integration_compile import creation_kit
 from tests.whole_mod import other_words
 
@@ -37,7 +40,8 @@ class RuleTests(unittest.TestCase):
 
     def test_the_plan_finds_its_evenings_whatever_luck_a_land_has(self):
         """Within twelve evenings each farm has a payday with enough hands and coin, and there is a dull evening. A rain of
-        gold on that one fills the room."""
+        gold on that one brings at least half as many homes to the inn as the best evening until then, also if 20,000 coins
+        have lain by the road to Riverwood since three days before."""
         rules = session_land.rules()
         for luck in range(1, 9):
             world = rules.moved(session_weeks.begins(), 0, luck)
@@ -51,7 +55,11 @@ class RuleTests(unittest.TestCase):
                 self.assertLess(waited, 12, (luck, farm))
                 self.assertGreater(min(len(crew), world.laid[farm]), 2 if farm == FARMS["Chillfurrow"] else 1, (luck, farm))
                 world.day()
-            waited = 0
+            waited, best = 0, max(world.inn[:7])
+            world.coin[510] += session_weeks.CACHE
+            world.drop(16 + 9, session_weeks.CACHE)
+            for _ in range(3):
+                world.day()
             while world.sign[5] > 7 or any(world.payon[farm] == world.days + 1 for farm in range(16, 19)):
                 world.day()
                 waited += 1
@@ -64,7 +72,29 @@ class RuleTests(unittest.TestCase):
             for _ in range(2):
                 world.day()
                 after.append(world.sign[5])
-            self.assertGreater(max(after), FULL + 4, (luck, after))  # Homes. Several share a guest
+            self.assertGreaterEqual(2 * max(after), best, (luck, after))
+            self.assertGreater(best, 14, luck)
+
+    @unittest.skipUnless(creation_kit(), "needs Skyrim SE")
+    def test_the_gold_falls_by_a_road_and_not_on_the_land_of_a_town(self):
+        """Beside the stables of Whiterun it lay on the market for the books, because that piece of land belongs to the city.
+        So 36 homes drank the town dry before the rain of gold came."""
+        wanted, found, places = {session_weeks.ROAD, *session_weeks.COACHES}, {}, {}
+        skyrim, world = creation_kit() / "Data" / "Skyrim.esm", None
+        for row in iter_records([skyrim], {b"WRLD", b"CELL", b"REFR"}):
+            number = int(row.key[-8:], 16)
+            if row.kind == b"REFR":
+                if number in wanted:
+                    x, y = struct.unpack_from("<2f", row.fields[b"DATA"][0])
+                    found[number] = math.floor((x + 200 * (number == session_weeks.ROAD)) / 4096), math.floor(y / 4096)
+            elif row.kind == b"WRLD":
+                world = number
+            elif world == 0x3C and b"XCLC" in row.fields:
+                places[struct.unpack("<2i", row.fields[b"XCLC"][0][:8])] = int.from_bytes(
+                    row.fields.get(b"XLCN", [b""])[0], "little")
+        towns = [int(heap.TOWNS[town][0], 16) for town in (0, 4)]
+        self.assertEqual([places[found[number]] for number in session_weeks.COACHES], towns)
+        self.assertEqual(places[found[session_weeks.ROAD]], 0)
 
     def test_a_room_stays_boarded_up_until_two_homes_more_are_there(self):
         few, full = session_rooms.FEW[0], session_rooms.FULL[0]
@@ -92,12 +122,35 @@ class RuleTests(unittest.TestCase):
 class SessionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.failed, cls.log, _ = play()
+        with silence.measured() as longest:
+            cls.failed, cls.log, _ = play()
+        cls.longest = longest[0]
 
     def test_every_claim_holds(self):
         self.assertIn("weeks", live.STORIES)
         self.assertEqual(self.failed, [])
         self.assertEqual(self.log.count("|picture|"), PICTURES)
+
+    def test_it_never_looks_like_a_frozen_game(self):
+        self.assertLess(self.longest[0], silence.MOST, self.longest[1])
+
+    def test_on_the_payday_evening_some_come_after_the_player(self):
+        """As in Skyrim: guests whom the game has never loaded are not there at the first look. If all were, nothing here would
+        show that the usher fetches them."""
+        i = [kind for kind, *_ in PLAN].index("Mare", 1)
+        rows = [line.split(",") for line in self.log.lower().splitlines()]
+        there = [int(row[4]) for row in rows if row[:3] == ["weeks", "entered", str(i)]]
+        self.assertLess(there[0], there[-1])
+        self.assertTrue([row for row in rows if row[:3] == ["weeks", "came", str(i)]])
+
+    def test_the_judge_reads_a_log_that_breaks_off_anywhere(self):
+        lines = self.log.splitlines()
+        for n in range(1, len(lines), 9):
+            with self.subTest(n):
+                self.assertTrue([title for title, held, _ in met("\n".join(lines[:n])) if held is False])
+        for word in sorted({line.split(",")[1].lower() for line in lines if "|" not in line and line.count(",") > 1}):
+            with self.subTest(word):
+                list(met("\n".join(line for line in lines if f",{word}," not in line.lower()[:20])))
 
     def test_every_claim_can_fail(self):
         lines = self.log.lower().splitlines()
@@ -145,11 +198,16 @@ class SessionTests(unittest.TestCase):
                 (other(f"ready,{inn},", (5, "0")), f"{name('Mare', 1)}: the usher was done"),
                 (other(f"line,{at('payday')},", (6, "1")), f"{name('payday')}: everybody had a turn"),
                 (other(f"line,{at('payday')},", (4, "9999")), f"{name('payday')}: no coin is lost"),
+                (other(f"own,{at('payday')},", (3, "7")), f"{name('payday')}: no coin is lost"),
+                (other(f"own,{at('payday')},", (4, "7")), f"{name('payday')}: the evening has emptied the bag"),
+                ((line(f"entered,{inn},"), line(f"entered,{inn},") + f"\nweeks,came,{inn},5,4.0,-400.0,-20.0"),
+                 f"{name('Mare', 1)}: whoever comes later"),
                 (other(f"hand,{at('payday')},0,", (7, "1")), f"{name('payday')}: whoever was paid has it"),
                 (other(f"gold,{at('cache')},", (3, "19999")), f"{name('cache')}: all of it lies there"),
-                (other(f"gold,{at('left')},", (3, "20000")), f"{name('left')}: people have taken some"),
+                (other(f"gold,{at('cache')},", (5, "0")), f"{name('cache')}: that place counts as a road"),
+                (other(f"gold,{at('left')},", (3, "20001")), f"{name('left')}: as much lies there"),
                 (other(f"rain,{at('rain')},", (4, "60")), f"{name('rain')}: every home of Whiterun"),
-                (other(f"rain,{at('rain')},", (5, "30")), f"{name('rain')}: the Mare is full"),
+                (other(f"rain,{at('rain')},", (5, "99")), f"{name('rain')}: on that evening or the next"),
                 (other(f"beds,{at('beds')},", (4, "12")), f"{name('beds')}: every bed was for sale"),
                 (other("done,", (2, "3")), "The session reached its end")):
             with self.subTest(complaint, new=new[:40]):

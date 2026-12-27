@@ -15,6 +15,9 @@ name, 2 sells one, 3 only looks at it, 4 to 6 do the same with the second name, 
 at the first name. The merchant has to trade in such things, or his window does not show them. Seconds after the window
 has opened: 2 the goods appear, 2.6 the highlight starts to walk down to the thing, 8.5 the deal, 11.5 the window
 closes. If the thing is not there, the highlight ends on the last row and nothing is bought.
+
+Between the first look and the deal the shelf can change, and the highlight stands on a number and not on a thing. So
+customer() looks at the row once more until the deal, and everybody who asks for a window() gets this one.
 """
 
 import struct
@@ -158,6 +161,30 @@ def script(names=NAMES):
                   ("put", name("this"), "onEnterFrame", ("function", look))]) + b"\0"
 
 
+def customer(names=NAMES):
+    """The script of a customer who looks at the row once more before the deal.
+
+    script() finds the row some three seconds after the window has opened and presses the key at 8.5. On 27 December 2026 the
+    smith's shelf was laid once more in between, one row above went, and he bought an Iron Shield of Resist Shock for the
+    ingot. So as soon as the row shows something else, this one goes up to the first row and looks again."""
+    def name(what):
+        return "name", what
+
+    shelf = "call", ("get", name("Menu_mc"), "InventoryLists_mc"), "__get__ItemsList"
+    at, here = ("call", shelf, "__get__selectedIndex"), ("call", shelf, "__get__selectedEntry")
+    other = "not", ("==", ("get", here, "text"), name("robotName"))
+    begin = ("set", "robotAt", -2)  # No row has this number, so the first step always counts as one
+    look = [
+        ("if", ("==", name("robotStep"), 2), [("if", other, [begin, ("set", "robotStep", 5)])]),
+        ("if", ("==", name("robotStep"), 5), [
+            ("if", ("==", at, name("robotAt")), [begin, ("set", "robotStep", 1)], [
+                ("set", "robotAt", at), ("do", ("call", shelf, "moveSelectionUp"))])]),
+        ("do", ("call", name("this"), "robotLook"))]
+    return script(names)[:-1] + _rows([
+        ("put", name("this"), "robotLook", ("get", name("this"), "onEnterFrame")),
+        ("put", name("this"), "onEnterFrame", ("function", look))]) + b"\0"
+
+
 # The file
 
 def stock(name="bartermenu"):
@@ -207,4 +234,4 @@ def with_script(movie, code):
 
 def window(movie=None, names=NAMES):
     """The stock barter window with the customer in it."""
-    return with_script(movie or stock(), script(names))
+    return with_script(movie or stock(), customer(names))

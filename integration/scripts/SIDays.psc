@@ -316,9 +316,11 @@ Int Function Buy(String name, Actor seller, ObjectReference shelf, Form what, In
     player.RemoveItem(Errand, number, True)
     began = Utility.GetCurrentRealTime()
     Utility.Wait(1.5)
-    While shelf.GetItemCount(Shops.Copies) > 0 && Utility.GetCurrentRealTime() - began < 20.0
-        Utility.Wait(0.5) ; Until SIShops has tidied up
+    ; Until SIShops has tidied up and the bank has heard of the sale. Nobody at the counter waits for that
+    While shelf.GetItemCount(Shops.Copies) + Branch.ForgeBox.GetItemCount(Branch.Gold) > 0 && Utility.GetCurrentRealTime() - began < 40.0
+        Utility.Wait(0.5)
     EndWhile
+    Branch.Refresh()
     row += "," + (coin - player.GetItemCount(Branch.Gold)) + "," + (player.GetItemCount(what) - had)
     row += "," + Branch.SwordStock + "," + (player.GetItemCount(Shops.Copies) + shelf.GetItemCount(Shops.Copies))
     row += Held(Branch.ForgeBox, Branch.Gold)

@@ -62,6 +62,7 @@ Four parts join the finished mod: [the land and its clock](../integration/land.p
 | --- | --- |
 | Seen in the running game, night of 27 December 2026, private trial `land-joining` with a copy of a real save (level 20, day 43, made with the first release) | The bank moved house and the land joined on the last Sundas. Nine steps up to day 54 equaled the rules: evenings, a barter window and a talk during a day, four days at once, 24 hours in a real bed, a save with a death and a load in the middle of a day. The bank's books went on day by day, and the strongbox held what they say. The save did not grow in bytes. |
 | Seen in the running game, the same night, session `land`, twice, the second time with the start land of now | A save of the first release takes the land over and lives eleven, then eighteen days with it. Every day, every number for the street and the bank beside it are as the rules say. A talk and a barter window are as quick as ever while a day is reckoned. |
+| The finished build of commit 27a07ae with a copy of the owner's own newest save, the same morning | The bank has moved, its street door is open and leads inside, the books run, and the save holds the land: 39,455 numbers in rows instead of 8,336, in 5.4 MB instead of 5.5. |
 | Session `wares`, commit 2be4609 | 92 claims, all held. Eleven counters ask the right price and hold the right number, in ordinary and in dear times, with one row for each good. Pockets lose nothing and gather nothing. |
 | Session `guests`, commit 4a225f5 | 41 claims, all held. 34, 17 and 4 in the books bring 19, 11 and 4 guests. All who want a seat have one, nobody is stuck, Maramal preaches undisturbed, the Bee and Barb empties after midnight, people come in by the door, and somebody else follows a dead one. Nineteen guests cost no time from picture to picture. |
 | Session `rooms`, commits de7cc3d and 4a225f5 | 22 claims, all held both times. People move in and out only behind the player's back, and boards outlive a save and a load. By night an empty town is clearly darker. The second time Skyrim crashed after the last line, while it was closing. It had done that once before, on 25 December, in a test without the town. |
@@ -278,7 +279,7 @@ if ($LASTEXITCODE) { throw 'Something is missing in the finished mod' }
 python -B branch.py 1370 --days 30
 ```
 
-On 27 December 2026 1,609 of 1,610 tests passed on a PC with the game, the Creation Kit and the packages of the earlier releases, and one was skipped. 20 more are skipped until [the older test counter is built](../integration/README.md#local-preparation).
+On 27 December 2026 1,710 of 1,734 tests passed on a PC with the game, the Creation Kit and the packages of the earlier releases. 23 were skipped. One about the runner of the live sessions failed while the PC was busy with all others, and passed three times alone. 20 of the skipped ones wait until [the older test counter is built](../integration/README.md#local-preparation).
 
 Every live session can be rehearsed in the same way, for example with `python -B -m integration.rehearse days`. `python -B -m integration.live days --build` compiles and builds it without starting the game.
 

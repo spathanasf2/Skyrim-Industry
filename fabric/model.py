@@ -32,6 +32,8 @@ NUMBERS = dict(
     season=40,    # percent of the seasons. 0: always the same month
     rob=1,        # 0: robbing is no trade
     hate=8,       # so little must a town think of the other side before its hall thinks of war
+    hold=2,       # pack loads of each good that a foreign ship holds. 0: none comes
+    crew=6,       # and how many men sail it, for the wage of the far harbour
     war=1,        # halls may pay bands to live in the enemy's land
 )
 TRY = "Rift", "Whiterun", "Eastmarch", "Reach", "Haafingar"  # Not every town has a strongroom or bread to sell on every day

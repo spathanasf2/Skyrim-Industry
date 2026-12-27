@@ -1,8 +1,10 @@
 # The fabric
 
-26 December 2026, second version, after two teams attacked the first. One set of rules for 240 households in ten towns. Nearly everything below is a model in Python, and the same rules as a compiled Papyrus script in the project's simulated game.
+27 December 2026. The second version, after two teams attacked the first, and since then [ships from other lands](#a-visitor-with-ten-million-coins). One set of rules for 240 households in ten towns. Nearly everything below is a model in Python, and the same rules as a compiled Papyrus script in the project's simulated game.
 
-**Skyrim has run it once.** On the night of 26 December a land of five years lived there for another 42 days, beside the bank's house. Coin, work, homes, prices, shelves and what the street is told were compared after fourteen steps and never differed from the model: after eleven single evenings, a theft, a save with a death and a load in the middle of the reckoning, and a month at once. An evening took 6 to 14 seconds in the background and the month 221. The game drew a picture every 16 milliseconds all the while, as it does without the fabric. Nothing of it can be seen in the streets yet.
+**Skyrim has run it twice, before and after the ships came in.** In the night to 27 December a land of five years lived there for another 42 days each time, beside the bank's house. Coin, work, homes, prices, shelves and what the street is told were compared after fourteen steps and never differed from the model: after eleven single evenings, a theft, a save with a death and a load in the middle of the reckoning, and a month at once. An evening took 4 to 14 seconds in the background and the month 221 and 225. The game drew a picture every 16 milliseconds all the while, as it does without the fabric. Nothing of it can be seen in the streets yet.
+
+**The tables are older than the ships** where they do not say otherwise. Side by side, ordinary worlds hardly differ with and without them: 5.2 and 5.4 of 100 homes hungry, 34 and 33 people without a master, bread moving by 15 percent in four weeks in both, 2.8 and 2.6 strongrooms. The yardstick gives 34 and 34 of 38 checks instead of 33 and 34 in two new batches. **[measured]**
 
 Marks: **[measured]** by the scripts in [`fabric/`](../fabric/core.py), **[read]** in the installed files by an earlier team, **[chosen]** by us, **[guess]**.
 
@@ -105,10 +107,11 @@ Whoever can own something has one number: a hall, a place of work, a household, 
 26. **Loans.** The cheapest lender takes what the second cheapest would have asked. If there is no second one, he takes what the other can bear. Unpaid pledges go.
 27. **Guards** sell weeks of watching like bread. The hall buys rounds while thieves take more than they cost.
 28. **Carts** know from talk where a thing is dearest and cheapest, up to two weeks late. They mind the carts that stand there already.
-29. **The way out of the land** leads from Solitude, Windhelm, Dawnstar, Riften, Markarth and Falkreath to a far harbour with prices of its own. One journey in twelve fails. This is the only door for coin.
-30. **Bands** strike where most can be had for the fewest eyes. From a master they first ask for coin to be left alone.
-31. **War.** A hall that hates the other side may pay five men to live in the enemy's land.
-32. **News, hall, sky.** Travellers tell what things cost and what they think of others. The hall pays people who mend roads. Two slow numbers for the whole land, wet and warm, decide rain and crops together with the month.
+29. **The way out of the land** leads from Solitude, Windhelm, Dawnstar, Riften, Markarth and Falkreath to a far harbour with prices of its own. One journey in twelve fails.
+30. **Merchants of other lands** hear late and roughly what things cost in the towns with a way out. If everything that is dear and cheap there pays a crew for both ways in the coin of their own land, they come, at most eight ships together. They ask what the place pays and less if little sells. Before they sail they fill their holds with what is cheap here, with coin from home if need be, and take the rest of the coin along. One voyage in twelve is lost.
+31. **Bands** strike where most can be had for the fewest eyes. From a master they first ask for coin to be left alone.
+32. **War.** A hall that hates the other side may pay five men to live in the enemy's land.
+33. **News, hall, sky.** Travellers tell what things cost and what they think of others. The hall pays people who mend roads. Two slow numbers for the whole land, wet and warm, decide rain and crops together with the month.
 
 **Said openly:** the ten kinds of business are a list, each with its own reckoning. Only place, time, owner and fate are free. "Whoever has had trouble goes to the temple" is a line as well.
 
@@ -154,7 +157,7 @@ On top come the tables of land.py: people, roads and the share of rain and snow 
 - **Demand 3** finds in four of six batches only one thing or none, instead of two, by which macro foretells the many (prices foretell hunger, work or people), and in all of them one or none the other way round. Calmer prices push people less. This is the price of deeds that can be seen.
 - **Demand 7** fails by the yardstick's old limits of 3,000 instructions and 4,000 numbers.
 
-**Alone for forty years** (six worlds) **[measured]**: 4 to 9 of 100 homes hungry, 5 to 9 robber homes, three strongrooms, 103 to 127 places at work. **It does drift slowly:** coin grows by a third and iron ware by three tenths, because more coin comes in from abroad than goes out and the veins wear out. In the first ten years that is hardly seen. A single dear winter can still make bread ten times as dear in one town.
+**Alone for forty years** (six worlds) **[measured]**: 4 to 9 of 100 homes hungry, 5 to 9 robber homes, three strongrooms, 103 to 127 places at work. **It did drift slowly before the ships:** coin grows by a third and iron ware by three tenths, because more coin comes in from abroad than goes out and the veins wear out. In the first ten years that is hardly seen. A single dear winter can still make bread ten times as dear in one town.
 
 **Does the weight of coin matter?** The same 15 worlds with and without weight, and in the second line of each 15 more that nobody had looked at before. **[measured]**
 
@@ -250,7 +253,16 @@ An ordinary adventurer was let into Whiterun as a sixth life. **[measured]** in 
 
 Twenty swords from a cave, offered every week at a stall, bring him 12 coins a week, because nobody needs them.
 
-**This is not solved.** Coin leaves the land only by the far harbour, and that is slow. Whoever spends much is a great patron, like the giver among the five lives, and the town grows dear. More coin and more people in the books would dampen him, but then nobody else would be felt either.
+**The ships soften this, but do not solve it.** Whiterun has no way out of its own, so its coin has to reach the ports in local carts first. Six new worlds, middle case, spending 1,400 a week: **[measured]** with `tides.py`
+
+| Bread against the twin | after half a year | one year | three years |
+| --- | --- | --- | --- |
+| Whiterun, without ships | x1.8 | x3.4 | x3.8 |
+| Whiterun, with ships | x2.0 | x2.7 | x2.8 |
+| the land in the mean, without ships | x1.1 | x1.7 | x3.4 |
+| the land in the mean, with ships | x1.2 | x1.6 | x1.7 |
+
+His effect levels off now instead of growing for ever. Whoever spends much is still a great patron, and his town grows dear.
 
 ## How the masses are seen in ordinary Skyrim
 
@@ -313,7 +325,7 @@ Release 2 keeps its places, faces, boxes and words. What goes are the rules that
 
 ## Weak points
 
-1. **Loot money.** Whoever spends 1,400 coins a week at real counters doubles the price of bread within half a year. See [The stock game's coin](#the-stock-games-coin).
+1. **Loot money.** Whoever spends 1,400 coins a week at real counters doubles the price of bread in his town within half a year, with ships or without. See [The stock game's coin](#the-stock-games-coin).
 2. **The digger and the owner of one smithy are not seen,** even in a village. A village of eight to ten homes changes so much by itself that one pair of hands is lost in it. We found no honest remedy.
 3. **A business that somebody only pays for loses,** except farms and mills, and even those lose in one case of three. Strangers without skill work there half of the time, and nobody at the other. An own strongroom fails in three of four cases, probably because savers want to see more coin than a beginner has **[guess]**.
 4. **The many push macro less than before,** by the yardstick.
@@ -341,16 +353,24 @@ Useful for whoever changes the rules.
 
 ## A visitor with ten million coins
 
-The owner's older character carries 10,002,412 coins, and the whole land has about 70,000. He was let into Whiterun in three worlds, each beside a twin without him. **[measured]** with `rich_visitor.py`
+The owner's older character carries 10,002,412 coins, and the whole land has about 70,000. He was let into Whiterun, each world beside a twin without him. **[measured]** with `rich_visitor.py`
 
-| What he does | Bread in Whiterun after a year | After five years | People |
-| --- | --- | --- | --- |
-| gives everything to the poorest third | 124 times as dear | 89 times | nobody starves for it. From the second or third year on there are no robbers and no strongrooms any more, probably because a sack holds 250 coins and those buy nothing now |
-| buys whatever the counters have, week after week | 236 times | 59 times | 34 of 240 homes are hungry after a year, 7 in the twin. Later as above |
-| puts it into a strongroom | not twice as dear | 47 times, because it is lent on | hardly any difference |
-| buys every place of work in the town that is for sale | as before | as before | he gets rid of 22,000 to 40,000 coins only |
+**Without ships the land survived him, but never found back.** Whatever he did with his coin, 95 percent and more was still there after five years, and bread cost 47 to 89 times as much. Nobody starved for his gifts. From the second or third year on there were no robbers and no strongrooms any more, probably because a sack holds 250 coins and those bought nothing.
 
-So the land survives him, but it does not find back within five years: 95 percent of his coin and more is still there. The only door out is the far harbour, and only carts of the land go there. Foreign ships that come when prices are high are being tried.
+**With ships the flood runs off.** He gives everything to the poorest third of Whiterun. Three new worlds, each against its twin:
+
+| After | Coin in the land, in thousands | Bread in Whiterun |
+| --- | --- | --- |
+| one year | 9,396 to 9,743 | 69 to 415 times as dear |
+| two years | 3,592 to 5,287 | 46 to 59 times |
+| three years | 1,478 to 2,216 | 11 to 29 times |
+| five years | 62 to 236 (the twins 76 to 114) | 2 to 5 times |
+
+**The ebb is a hard time of its own.** In the fifth year wages and prices fall, places close and people stand idle: 52 places instead of 119 and 140 idle people instead of 21 in the worst of the three worlds. After nine years 56 places work instead of 77 in the middle of the helper's own worlds.
+
+What he puts into a strongroom does no harm while it lies there. Buying every place of work in the town that is for sale costs him 22,000 to 40,000 coins only.
+
+**It works the other way round as well.** A land that is short of coin is cheap, so ships come to buy. One world that began its ten years with 32,000 coins had 76,000 at their end, and others stayed between 47,000 and 88,000. In an ordinary year about 16 ships come, fetch some 3,800 loaves and bring wood, bread and ore. A town that a miser has drained does not recover faster than before.
 
 He has found a fault, too. The weekly income of a strongroom with more than 6 million coins, and wages times prices where bread costs a hundred coins, did not fit into a script's whole numbers. Both are reckoned in two parts now. Ten ordinary worlds of four years are the same as before, down to the last number.
 
@@ -368,5 +388,5 @@ All in [`fabric/`](../fabric/core.py). Python 3.10, no packages. The first versi
 | same.py, clock.py, update.py, dialect.py | script against model, the clock with several callers and thefts, an old save with a newer script, sizes |
 | sliced.py | the simulated game with the engine's speed limit |
 | measure.py, lives.py | the yardstick with its eight demands, and the lives of a player |
-| gauge.py, rich_visitor.py | one page about a version, and the visitor above. Begin with these after every change |
-| [test_fabric.py](../tests/test_fabric.py) | 16 tests, a minute and a half |
+| gauge.py, rich_visitor.py, tides.py | one page about a version, the visitor above, and coin that comes and goes. Begin with these after every change |
+| [test_fabric.py](../tests/test_fabric.py) | 17 tests, a minute |

@@ -59,7 +59,8 @@ A trapdoor in the floor of the office leads down to a stone cellar. Bars with a 
 | Kind of evidence | What it says |
 | --- | --- |
 | Seen in the running game, night of 26 December 2026, private session `fabric-days`, played beside the bank's house of commit a8b0892 | A land that had lived five years went on for 42 days. The clock woke by itself every evening. After every step the checksums of six rows (coin, masters, homes, prices, shelves, signs for the street) equaled the model, and all 40 numbers for the street had arrived. In between came a theft of 250 coins from a till, a save with a death and a load in the middle of the reckoning, and 30 days at once. |
-| Its cost there | 6.2 to 13.9 seconds for an evening, 221 for the month. 16.0 milliseconds from picture to picture with and without it, 17 at most. The simulated game had foretold 6 to 8 seconds for a usual evening and 225 for the month. |
+| The same again an hour later, with [the ships](FABRIC.md#a-visitor-with-ten-million-coins) in the rules and another land of five years | No difference either. 4.3 to 13.6 seconds for an evening, 225 for the month, a picture every 16.0 milliseconds. |
+| Its cost in the first run | 6.2 to 13.9 seconds for an evening, 221 for the month. 16.0 milliseconds from picture to picture with and without it, 17 at most. The simulated game had foretold 6 to 8 seconds for a usual evening and 225 for the month. |
 | Two earlier tries that night | The first stopped at the question about Survival Mode, because the test had left out SIAlone. The second lived eleven days without a difference. Then the runner ended it, because the month at once writes no line for two minutes. |
 | Simulated | [FABRIC.md](FABRIC.md). Four of its tables were repeated in worlds that nobody had seen before: paydays at the inn, strongrooms with and without the weight of coin, hidden boxes, and where the peoples live. The figures were close, except that 47 instead of 59 of 100 workers buy ale on a full payday. |
 | Found by a visitor with ten million coins, and repaired | Two sums did not fit into a script's whole numbers. |
@@ -68,10 +69,9 @@ A trapdoor in the floor of the office leads down to a stone cellar. Bars with a 
 
 ## Next action
 
-1. **Give coin a way out of the land.** Whatever a player brings in stays there for ever, so an ordinary adventurer who spends 1,400 coins a week doubles the price of bread within half a year. Foreign ships that come when prices are high are being tried in a copy of the model.
-2. **Build step 1 of [the seven steps](ROADMAP.md#the-fabric-enters-the-game-in-seven-steps): the land breathes.** The fabric goes into the mod behind the present release. Whiterun and Riften show bread, ale and iron at moving prices, dark and lit houses, and one full evening a week at the inn. A save of the present release has to take it over.
-3. Two lives leave too little behind: the honest digger and the owner of a single workshop. That needs an idea.
-4. Somebody plays the bank's house by hand.
+1. **Build step 1 of [the seven steps](ROADMAP.md#the-fabric-enters-the-game-in-seven-steps): the land breathes.** The fabric goes into the mod behind the present release. Whiterun and Riften show bread, ale and iron at moving prices, dark and lit houses, and one full evening a week at the inn. A save of the present release has to take it over.
+2. Two lives leave too little behind: the honest digger and the owner of a single workshop. That needs an idea.
+3. Somebody plays the bank's house by hand.
 
 These are all sessions. They need the game, but nobody at the keyboard. Play them one at a time, in this order. **The first five protect every save.** They take about twenty minutes. The others can follow at any time. After the change of the cellar only the three above have to come before an installation, because the other scripts and places have stayed as they were.
 
@@ -248,7 +248,7 @@ if ($LASTEXITCODE) { throw 'Something is missing in the finished mod' }
 python -B branch.py 1370 --days 30
 ```
 
-On 26 December 2026 1,608 of 1,609 tests passed on a PC with the game, the Creation Kit and the packages of the earlier releases, and one was skipped. 20 more are skipped until [the older test counter is built](../integration/README.md#local-preparation).
+On 27 December 2026 1,609 of 1,610 tests passed on a PC with the game, the Creation Kit and the packages of the earlier releases, and one was skipped. 20 more are skipped until [the older test counter is built](../integration/README.md#local-preparation).
 
 Every live session can be rehearsed in the same way, for example with `python -B -m integration.rehearse days`. `python -B -m integration.live days --build` compiles and builds it without starting the game.
 

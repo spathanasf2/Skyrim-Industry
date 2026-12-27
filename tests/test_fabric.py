@@ -177,6 +177,18 @@ class Fabric(unittest.TestCase):
         self.assertIn("divided below nought: 0", said)
         self.assertLess(int(re.search(r"largest number ([\d,]+)", said)[1].replace(",", "")), 2 ** 31)
 
+    def test_a_flood_of_coin_leaves_with_foreign_ships_and_stays_without_them(self):
+        left = []
+        for hold in (2, 0):
+            w = m.World(59, past=1, hold=hold)
+            w.do("give", town="Whiterun", coin=2_000_000)
+            for _ in range(1500):
+                w.day()
+            w.check()
+            left.append(w.state()["coin"])
+        self.assertLess(left[0], 400_000)
+        self.assertGreater(left[1], 1_500_000)
+
     def test_ten_million_coins_break_no_number(self):
         """A visitor may own a hundred times the coin of the land. Whether he stores it or spends it, every number has to fit into the script's."""
         lives = {way: begun("rich_visitor.py", way, "9810", "1", "2", "20000000") for way in ("stores", "buys", "gives")}

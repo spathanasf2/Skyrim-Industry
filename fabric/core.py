@@ -462,12 +462,21 @@ class Core:
     def dear(self, i, t, g):
         """How dear a wish is to him, in percent of what people are wont to pay. A seat at the inn is also a fire: worth more to somebody who is
         cold at home."""
-        n = self.talk[t * GOODS + g] * 1600 // self.wont[t * GOODS + g]
+        n = self.rise(t * GOODS + g)
         if g == ALE:
             n -= n // 10 * self.cold[t]
             if self.chill[i] > 0:
                 n -= n // 4
         return n
+
+    def rise(self, x):
+        """What people talk of now, in percent of what they are wont to pay."""
+        n = self.talk[x]
+        w = self.wont[x]
+        while n > 1000000:  # Else the number would not fit
+            n = n // 16
+            w = w // 16 + 1
+        return n * 1600 // w
 
     def enjoy(self, i, t, g, n):
         """What he has of it. Only signs: who sits at the inn, who wears what."""
@@ -1139,7 +1148,7 @@ class Core:
             q = 0
             while luck > 0:
                 g = luck % GOODS
-                f = self.talk[row + g] * 1600 // self.wont[row + g]
+                f = self.rise(row + g)
                 if f > q:
                     q = f
                     k = MAKER[g]
@@ -1686,7 +1695,10 @@ class Core:
     def share(self, f, keep):
         """Half of what is not needed goes to the owner."""
         i = self.owner[f]
-        if keep < self.fund[f]:  # What he once put in stays in
+        n = 52 * self.paid[self.home[f]]
+        if self.fund[f] > n:  # What he once put in stays in, but no more than a hand earns in a year. So old coin does not lie idle when times change
+            self.fund[f] = n
+        if keep < self.fund[f]:
             keep = self.fund[f]
         n = self.coin[f] + self.saved[f]
         n = (n - keep) // 2 if n > keep else 0
@@ -1920,6 +1932,9 @@ class Core:
     def arrive(self, f):
         t = self.town[f]
         self.surety[f] = -1
+        if self.mine[f] == FOREIGN:
+            self.moor(f)
+            return
         if t == OUT:
             self.overseas(f)
             return
@@ -1934,7 +1949,7 @@ class Core:
 
     def overseas(self, f):
         """A harbour far away. It buys and sells everything at prices of its own, which give way under a large load. One voyage in twelve
-        never comes back. This is the only door through which coin enters or leaves the land by itself."""
+        never comes back. Coin enters or leaves the land by itself only here and with the merchants of other lands."""
         i = self.owner[f]
         h = self.prior[f]  # The harbour from which he came
         if self.dice(12, f, 90) == 0:
@@ -1988,6 +2003,140 @@ class Core:
         self.eta[f] = self.days + DAYS[h * WIDE + OUT]
         self.road(f, 1)
 
+    # --- Merchants of other lands. Nobody here owns their ships. They come if it pays, and what they earn they take home
+
+    def hail(self, t):
+        """What does a voyage to t bring somebody at the far harbour? He knows the prices late and only roughly. What he sells makes them give way,
+        what he fetches makes them rise. He takes everything that pays its freight, and all together has to feed the crew on the way there and
+        back, in the coin of his own land. As many ships sail together as that would feed. Nobody follows with the same goods while they are out."""
+        row = t * GOODS
+        out = 0
+        f = self.mine.find(FOREIGN, FREE)
+        while f >= 0:
+            if self.home[f] == t:
+                if out // POW[self.good[f]] % 2 == 0:
+                    out += POW[self.good[f]]
+            f = self.mine.find(FOREIGN, f + 1)
+        cost = self.crew * self.paid[OUT] * (2 * DAYS[t * WIDE + OUT] + 6) // 7
+        gain = 0
+        load = 0
+        g = 0
+        while g < CARRIED:
+            if out // POW[g] % 2 == 0:
+                here = self.news[row + g] * (90 + self.dice(21, t, 210 + g)) // 100
+                there = self.talk[OUT * GOODS + g]
+                n = self.hold * LOAD[g]
+                fee = cost * 10 // (CARRIED * n)
+                x = (self.flow[row + g] + self.unmet[row + g]) // 4 + 1  # What four weeks want
+                v = here * 2 // 3 if n > x else here * (100 * x // (x + n // 2)) // 100
+                if v > there + fee:
+                    gain += (v - there) * (n if n < x else x) // 10
+                    load += POW[g]
+                elif here < there - fee and self.shelf[row + g] > 0:
+                    x = self.shelf[row + g]
+                    if n > x:
+                        n = x
+                    here += here * n // (2 * x)
+                    if there > here:
+                        gain += (there - here) * n // 10
+            g += 1
+        if gain < cost:
+            return
+        fleet = gain // cost
+        if fleet > HARBOUR:
+            fleet = HARBOUR
+        g = 0
+        while g < CARRIED:
+            if load // POW[g] % 2 == 1:
+                n = fleet * self.hold * LOAD[g]
+                x = (self.flow[row + g] + self.unmet[row + g]) // 4 + 1
+                self.send(t, g, n if n < x else x)
+            g += 1
+        if load == 0:
+            self.send(t, FOOD, 0)
+
+    def send(self, t, g, n):
+        """n pieces of g are on their way to t, or an empty hold."""
+        if self.kind.find(-1, FREE) >= PLACES - 16:  # The last places are for the people of the land
+            return
+        f = self.found(CART, t, -1, 0)
+        if f < 0:
+            return
+        self.go(f)
+        self.mine[f] = FOREIGN
+        self.good[f] = g
+        self.stock[f] = n
+        self.made[g] += n
+        self.prior[f] = OUT
+        self.eta[f] = self.days + DAYS[t * WIDE + OUT]
+        self.road(f, 1)
+
+    def moor(self, f):
+        """They have come, if the sea has let them. Their crews keep watch."""
+        t = self.town[f]
+        self.road(f, -1)
+        self.eta[f] = 0
+        self.come(f, t)
+        if self.dice(12, f, 90) == 0:
+            self.lost[self.good[f]] += self.stock[f]
+            self.stock[f] = 0
+            self.mine[f] = 0
+            self.close(f)
+            return
+        self.until[f] = self.days + 365
+        self.last[f] = self.stock[f]
+        self.ask[f] = self.talk[t * GOODS + self.good[f]]
+        if self.stock[f] > 0:
+            self.note(CAME, f, t, self.stock[f] // 10 * self.ask[f])
+        else:
+            self.sail(f)
+
+    def trade(self, f):
+        """They cry their wares and ask less if little is sold. When home pays as much, they sail."""
+        t = self.town[f]
+        left = self.stock[f]
+        n = self.last[f]
+        self.last[f] = left
+        if left * 4 > n * 3:
+            self.ask[f] -= self.ask[f] // 8 + 1
+            n = t * GOODS + self.good[f]
+            if self.ask[f] < self.talk[n]:  # What lies about unsold is known too
+                self.talk[n] = self.step(self.talk[n], self.ask[f])
+        if left > 0 and self.ask[f] > self.talk[OUT * GOODS + self.good[f]]:
+            self.go(f)
+            self.come(f, t)
+        else:
+            self.sail(f)
+
+    def sail(self, f):
+        """Before they go they fill their holds with whatever is cheap here, with coin from home if need be. What coin is left goes with them."""
+        t = self.town[f]
+        self.used[self.good[f]] += self.stock[f]
+        self.stock[f] = 0
+        cost = self.crew * self.paid[OUT] * (2 * DAYS[t * WIDE + OUT] + 6) // 7
+        g = 0
+        while g < CARRIED:
+            n = self.hold * LOAD[g]
+            top = self.talk[OUT * GOODS + g] - cost * 10 // (CARRIED * n)
+            q = -1
+            if top > self.talk[t * GOODS + g]:
+                q = self.first[t * GOODS + g]
+                v = n * top // 10 + 1 - self.coin[f]
+                if v > 0:
+                    self.coin[f] += v
+                    self.sea += v
+            while q >= 0 and n > 0:
+                if self.kind[q] != CART and self.stock[q] > 0:
+                    v = self.deal(f, t, t * GOODS + g, q, n, self.coin[f], top)
+                    self.used[g] += v
+                    n -= v
+                q = self.after[q]
+            g += 1
+        self.sea -= self.coin[f]
+        self.coin[f] = 0
+        self.mine[f] = 0
+        self.close(f)
+
     def tend(self, f, days):
         """A stall that the visitor has left. What it takes in goes to him. If things do not sell it lowers its price like any carter, unless he
         insists on his own, and after two weeks he gets his goods back."""
@@ -2009,6 +2158,9 @@ class Core:
         t = self.town[f]
         i = self.owner[f]
         left = self.stock[f]
+        if self.mine[f] == FOREIGN:
+            self.trade(f)
+            return
         if self.mine[f] > 0:
             self.tend(f, 3)
             return
@@ -2253,6 +2405,8 @@ class Core:
         self.fright(t, HOME)
         self.fright(t, TILL)
         self.fright(t, ROAD)
+        if DAYS[t * WIDE + OUT] > 0 and self.hold > 0:
+            self.hail(t)
         # What travellers tell. Prices elsewhere are known as they were up to two weeks ago
         u = self.town[P0 + self.dice(FOLKS, t, 50)]
         g = 0

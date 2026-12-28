@@ -10,18 +10,20 @@ import itertools
 import math
 import random
 import struct
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from integration import assembly, esp, fake_inns, guests, land, lodging, rehearse, session_lodging, takeover
 from integration.branch_plugin import NAME
+from integration.fake_people import Actor
 from integration.fake_talk import speak_to
 from integration.people import borrows_face
 from integration.talk import RECORDING
 from records import archived, iter_records
 from tests import silence, whole_mod
 from tests.test_integration_compile import creation_kit
-from tests.test_integration_guests import DOORS, Floor, rooms
+from tests.test_integration_guests import DOORS, Floor, idle, rooms
 from tests.test_integration_house import package
 
 
@@ -158,6 +160,33 @@ class Evening:
     def asleep(self, inn):
         return [who.cell is self.bed(inn).cell and who.GetSleepState(self.game) == LIES_THERE for who in
                 self.people(inn)]
+
+
+    def does(self, who):
+        """The package that somebody has chosen, whether they sit and whether they sleep."""
+        return who.current.name, who.GetSitState(self.game), who.GetSleepState(self.game)
+
+    def lose(self, who, times=1):
+        """They are on their way through the room of the player and lose it, so many times in a row. In the Mare on 27
+        December 2026 a lodger stood there like that."""
+        if who.cell is not self.game.player.cell or not who.way:
+            raise AssertionError(f"{who} is not on the way: {self.does(who)}")
+        who.jams, who.told = times, True
+        self.wait(1)
+
+
+def losing(name, near, far):
+    """A patch: whoever has this package loses the way once, between so many units from the end of it."""
+    choose, lost = Actor._choose, set()
+
+    def loses(who, game):
+        if who.name not in lost and who.way and who.current.name == name and near < math.dist(
+                who.position, who.way[-1][1]) < far:
+            lost.add(who.name)
+            who.jams = 1
+        choose(who, game)
+
+    return patch.object(Actor, "_choose", loses)
 
 
 @functools.lru_cache(maxsize=4)
@@ -550,6 +579,95 @@ class RoomTests(unittest.TestCase):
         self.assertEqual((self.now.owner(MARE), self.now.kits(MARE)), ("keeper", [False] * 3))
         self.assertEqual((self.now.purse(lodger), self.now.books["mCoin"][VISITOR]), (0, 0))
 
+    # On 27 December 2026 the lodger of the Mare had sold the bed, came down the stairs and stood in the hall for more
+    # than a minute, halfway to the bedroll
+
+    def ways(self):
+        """Everybody who has to walk to a bed or a seat of theirs before the eyes of the player: (who, the package, where
+        they lie or sit in the end), with each of them on the way."""
+        for inn, hour in itertools.product((MARE, BEE), (21, 1)):
+            name = lodging.INNS[inn].name
+            self.now = Evening()
+            self.now.tell(inn, 4, 4, 9, 4)
+            self.now.at(hour)
+            self.now.enter(inn)
+            lodger, *others = self.now.people(inn)
+            self.now.wait(5)
+            for i, who in enumerate((lodger, *others)):  # Once more from the street door
+                who.arrive(self.now.game, who.cell, tuple(map(float, INSIDE[inn])))
+                who.told = True
+                self.now.wait(2)
+                sleeps = i == 0 or hour == 1
+                way = "SILodgerSleeps" if i == 0 else f"SIStranger{'Lies' if sleeps else 'Sits'}{i}"
+                goal = self.now.bed(inn) if i == 0 else self.now.thing(f"{'Roll' if sleeps else 'Seat'}{i}", inn)
+                yield who, (way + name, 0 if sleeps else LIES_THERE, LIES_THERE if sleeps else 0), goal
+            self.now.wait(30)
+            self.now.say(lodger, BED.format(self.now.number("SIBedCost")))
+            self.now.wait(4)
+            yield lodger, (f"SILodgerLies{name}", 0, LIES_THERE), self.now.thing("Roll0", inn)
+
+    def test_whoever_loses_the_way_to_a_bed_or_a_seat_begins_anew_and_gets_there_on_foot(self):
+        many = 0
+        for who, there, goal in self.ways():
+            with self.subTest(there=there, hour=float(self.now.game.clocks["game"]) % 24):
+                self.now.lose(who)
+                spot, places = who.position, [who.position]
+                self.assertEqual(self.now.does(who), (there[0], 0, 0))
+                for _ in range(60):
+                    self.now.wait(1)
+                    places.append(who.position)
+                self.assertIn(spot, places[5:])  # They did stand there
+                self.assertEqual((self.now.does(who), who.seat), (there, goal))
+                self.assertLess(max(map(math.dist, places, places[1:])), 130)  # Nobody jumps
+                many += 1
+        self.assertEqual(many, 16)
+
+    def test_without_that_they_stand_there_until_the_morning(self):
+        """The planted fault: SIUsher does not look for them."""
+        with idle("SIUsher", "Help"):
+            made = first.__wrapped__(19.5)
+        with patch(f"{__name__}.first", lambda _: made):
+            for who, there, _ in self.ways():
+                if there[0].startswith("SILodgerLies"):
+                    self.now.lose(who)
+                    spot = who.position
+                    for hour in (2, 4, 6.5):
+                        self.now.at(hour)
+                        self.assertEqual((self.now.does(who), who.position), ((there[0], 0, 0), spot))
+
+    def test_whoever_loses_the_way_again_and_again_lies_down_in_the_end(self):
+        lodger = self.sold()
+        self.now.lose(lodger, 4)
+        self.now.wait(75)
+        self.assertEqual(self.now.asleep(MARE)[0], True)
+
+    def test_whoever_talks_to_the_player_is_dead_or_has_another_errand_is_left_alone(self):
+        for what in ("talks", "is dead", "walks home"):
+            self.now = Evening()
+            lodger = self.sold()
+            self.now.lose(lodger)
+            if what == "talks":
+                self.now.game.talk = SimpleNamespace(person=lodger)
+            elif what == "is dead":
+                lodger.Kill(self.now.game)
+            else:
+                self.now.at(7.5)
+            spot, helped = lodger.position, self.now.script("SIPorterQuest", "SIUsher")["Helped"]
+            self.now.wait(30)
+            self.assertEqual(self.now.script("SIPorterQuest", "SIUsher")["Helped"], helped, what)
+            self.assertTrue(what == "walks home" or lodger.position == spot, what)
+
+    def test_nobody_begins_anew_who_walks_sits_or_lies_there(self):
+        for inn in (MARE, BEE):
+            self.now.tell(inn, 4, 4, 9, 4)
+        self.now.enter(MARE)
+        for hour in (20.2, 21, 22.9, 23.2, 1, 5):
+            self.now.at(hour)
+        self.now.say(self.now.people(MARE)[0], BED.format(self.now.number("SIBedCost")))
+        self.now.at(6.9)
+        self.assertEqual(self.now.asleep(MARE), [True] * 3)
+        self.assertEqual(self.now.script("SIPorterQuest", "SIUsher")["Helped"], 0)
+
     def test_whoever_cannot_pay_gets_no_bed(self):
         self.now.tell(MARE, 3, 3, 90)
         self.now.game.move(self.now.game.gold, 700, self.now.game.player, None)
@@ -721,6 +839,17 @@ class SessionTests(unittest.TestCase):
                 failed, log, _ = play(**options)
                 self.assertEqual(failed, [], log)
 
+    def test_a_lodger_who_loses_the_way_after_the_sale_lies_down_all_the_same(self):
+        """The evening of 27 December 2026 once more, and the same with an usher that does not look for them."""
+        words = "They get up and lie down on the bedroll in the hall"
+        with losing("SILodgerLiesMare", 100, 900):
+            failed, log, _ = play()
+        self.assertEqual(failed, [], log)
+        self.assertRegex(log.lower(), r"lodging,goes,.*,1,0,1\n")  # They began anew, and had not slept before
+        with losing("SILodgerLiesMare", 100, 900), idle("SIUsher", "Help"):
+            failed, log, _ = play()
+        self.assertEqual(failed, [words], log)
+
     def test_broken_rooms_are_noticed(self):
         def constant(rows):
             rows["RoomCost"].flags |= lodging.CONSTANT
@@ -758,6 +887,12 @@ class OldSaveTests(unittest.TestCase):
                 self.assertEqual(now.asleep(MARE), [True] * 3)
                 now.enter(MARE)
                 self.assertEqual(now.number("SIRoomsLeft"), 0)
+                lodger = now.people(MARE)[0]
+                now.say(lodger, BED.format(now.number("SIBedCost")))
+                now.wait(4)
+                now.lose(lodger)
+                now.wait(40)
+                self.assertEqual((now.asleep(MARE)[0], lodger.seat), (True, now.thing("Roll0", MARE)))
                 self.assertTrue(held.keys() <= {thing.name for thing in now.game.living})
                 played += 1
         if not played:

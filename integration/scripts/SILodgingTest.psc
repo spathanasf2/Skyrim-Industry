@@ -380,15 +380,21 @@ Function Refuse()
     EndIf
 EndFunction
 
-; The lodger sells the bed, gets up and goes down to the bedroll.
+; The lodger sells the bed, gets up and goes down to the bedroll. Every two seconds it says where they are, the number of their
+; package at SIUsher, whether they sleep, and how often they have had to begin anew.
 Function Sale()
     Actor who = Lodging.People[0]
     Ask(who, 2, "buy", 0)
     Float since = Utility.GetCurrentRealTime()
     ObjectReference roll = Lodging.Kits[0]
-    Float late = since + 90.0
-    While (who.GetSleepState() != 3 || who.GetDistance(roll) > 90.0) && Utility.GetCurrentRealTime() < late
+    Int helped = Porter.Helped
+    Float gone = 0.0
+    While (who.GetSleepState() != 3 || who.GetDistance(roll) > 90.0) && gone < 90.0
         Utility.Wait(2.0)
+        gone = Utility.GetCurrentRealTime() - since
+        String here = gone + "," + who.GetPositionX() + "," + who.GetPositionY() + "," + who.GetPositionZ()
+        Int way = Porter.Evenings.Find(who.GetCurrentPackage())
+        Say("goes," + here + "," + way + "," + who.GetSleepState() + "," + (Porter.Helped - helped))
     EndWhile
     Int sleeper = Lodging.Books.mSleeper[Lodging.Towns[0]]
     String row = who.GetDistance(roll) + "," + who.GetSleepState() + "," + (Utility.GetCurrentRealTime() - since)

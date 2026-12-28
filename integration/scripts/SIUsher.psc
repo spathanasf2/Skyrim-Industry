@@ -19,7 +19,10 @@ Seen in Skyrim on 27 December 2026:
 - If the player was at that inn the evening before and only in one other room since, those who want a seat do not sit when
   the player comes in. They walk there now, and some never set out or stop halfway: five of 76 in eight such evenings, and
   two more after a load in the full inn. They stood before a free seat for as long as somebody looked. Help() sees to them.
-  With it one who had not moved since the player came in had a seat 24 seconds later.}
+  With it one who had not moved since the player came in had a seat 24 seconds later.
+- A lodger who had sold the bed to the player came down the stairs of the Mare and was still 826 units from the bedroll a
+  minute and a half later. That is halfway, in the middle of the hall. Three others lay there within 35 seconds. Nobody saw
+  what this one did, but it looks like the same fault. So Help() sees to those who lodge there as well.}
 
 Actor[] Property People Auto
 ObjectReference[] Property Places Auto
@@ -61,6 +64,8 @@ Int Property Heard = 0 Auto Hidden
 {How often the land has had news. Before the first time nobody goes out.}
 Bool Property Settled = False Auto Hidden
 {It has looked often enough since the last piece of news or the last full hour.}
+Int Property Helped = 0 Auto Hidden
+{How often somebody began anew on the spot. For tests.}
 
 Float lookedAt = 0.0 ; In hours, like the next one
 Float missedAt = -99.0 ; When hours had gone by at once and the land had not said yet what they brought
@@ -124,10 +129,11 @@ Event OnUpdate()
     EndIf
 EndEvent
 
-; From seven in the evening until midnight it looks every second whether the player has come into an inn. The timer for the
-; hours begins it, and the land with its news.
+; From seven in the evening until midnight it looks every second whether the player has come into an inn, and until seven in
+; the morning for those who sleep there. The timer for the hours begins it, and the land with its news.
 Function Watch()
-    If OfDay() >= 19.0
+    Float hour = OfDay()
+    If hour >= 19.0 || (!Pockets && hour < 7.0)
         RegisterForSingleUpdate(1.0)
     EndIf
 EndFunction
@@ -177,7 +183,7 @@ Function Enter()
             If !Inns[t].IsLocked()
                 Fetch(t * each, each, player)
             EndIf
-            If Pockets && stay % Rounds == 0 ; Those who lodge there have no seat to look for
+            If stay % Rounds == 0
                 Help(t * each, each, stay > Rounds)
             EndIf
             Return
@@ -196,11 +202,13 @@ Function Fetch(Int first, Int many, Actor player)
     EndWhile
 EndFunction
 
-; Whoever came for a seat, does not sit and has not moved since the last look has lost the way there. The game looks for
+; Whoever came for a seat or a bed, has none and has not moved since the last look has lost the way there. The game looks for
 ; another way only after it has heard that the first one failed (SkyrimSE.exe 1.7.104: 140486DD0, 14045F920), or when a new
 ; package begins. So they stand with their mug like others until the next look, and then look for a seat again. That never
 ; ends, because there are other reasons to stand still. Whoever watches a brawl has got up, does not hear anybody until it
 ; is over, and still has the same package by name. A moment later all of them have to be free to sit down.
+; Those who lodge there have no mug to stand with. They begin anew on the spot: MoveTo ends their package and makes them
+; choose again, as a new one would (140677370, 140687080), and nobody sees a jump.
 ; again: there was a look since the player came in.
 Function Help(Int first, Int many, Bool again)
     If !aside
@@ -215,22 +223,27 @@ Function Help(Int first, Int many, Bool again)
         Float x = who.GetPositionX()
         Float y = who.GetPositionY()
         If aside[i] || (again && Math.abs(x - stoodX[i]) + Math.abs(y - stoodY[i]) < 30.0 && Seeks(i))
-            Turn(i, !aside[i])
+            If Pockets
+                Turn(i, !aside[i])
+            Else
+                Helped += 1
+                who.MoveTo(who)
+            EndIf
         EndIf
         stoodX[i] = x
         stoodY[i] = y
     EndWhile
 EndFunction
 
-; Whether this guest is at the inn for a seat, has none, and is not just talking to the player. Of the two packages for an inn
-; the first is that of those who sit.
+; Whether this guest is at the inn for a seat or a bed, has none, and neither fights nor talks to the player just now. Of the
+; two packages for an inn the first is that of those who sit. Those of people who lodge there all lead to a seat or a bed.
 Bool Function Seeks(Int i)
     Actor who = People[i]
     Int way = Evenings.Find(who.GetCurrentPackage())
-    If way < 0 || way % 2 == 1 || who.GetSitState() != 0 || !Inside(i)
+    If way < 0 || (Pockets && way % 2 == 1) || who.GetSitState() != 0 || who.GetSleepState() != 0 || !Inside(i)
         Return False
     EndIf
-    Return !who.IsDead() && !who.IsInDialogueWithPlayer()
+    Return !who.IsDead() && !who.IsInCombat() && !who.IsInDialogueWithPlayer()
 EndFunction
 
 ; The package for a seat asks for this value, and the one after it lets them stand.

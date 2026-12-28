@@ -16,11 +16,12 @@ leaves the faction JobRentRoomFaction and RentRoomScript stays, so quests that n
 (09F255 in the Mare, those of the Civil War) are never touched, and while the quest A Dying Wish of the Creation Club
 holds beds for rent, both inns are as in the stock game.
 
-The six people come over the gap that nobody can walk like the guests, with an SIUsher of their own. Each has a place
-in KITS: a bedroll, a seat on it and a sack beside it. The walk map of the stock game knows nothing of them, and
-people take the shortest way without a look at the floor. So all lie beside the ways that everybody goes: from door to
-door, to the stairs and to the counter. A sack bars the way like a table, so a box cuts it out of the walk map. All of
-this comes and goes with the bedroll, which lies there only when somebody needs it.
+The six people come over the gap that nobody can walk like the guests, with an SIUsher of their own. It also sees to
+those who lose the way to a bed or a seat before the eyes of the player. Each has a place in KITS: a bedroll, a seat
+on it and a sack beside it. The walk map of the stock game knows nothing of them, and people take the shortest way
+without a look at the floor. So all lie beside the ways that everybody goes: from door to door, to the stairs and to
+the counter. A sack bars the way like a table, so a box cuts it out of the walk map. All of this comes and goes with
+the bedroll, which lies there only when somebody needs it.
 
     lodging = Lodging(builder)  # Learns the names. The land has to be part of the same plugin
     builder.build()

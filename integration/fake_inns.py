@@ -17,9 +17,10 @@ the player is, and walk on from there.
 
 A fault of the same day, for tests that ask:
 
-    person.jams = 1    # So many times the next way to a seat is lost. They stand where they are, the game still names the
-                       # package for the seat, and nobody can ask them to sit down. Another package sets them going, or
-                       # MoveTo. Two whom SIUsher.psc sent aside have shown the first of these since
+    person.jams = 1    # So many times the next way to a seat or a bed is lost. They stand where they are, the game still
+                       # names the package for it, and nobody can ask them to go on. Another package sets them going, or
+                       # MoveTo. Two whom SIUsher.psc sent aside have shown the first of these since. The second got
+                       # somebody away from a fight, and the program ends a package in the same way for both
     game.loses = True  # That happens to every third guest with a seat when the player comes back to a room from only one
                        # other. In Skyrim it was three of twelve at most, on most evenings nobody, and only guests whom the
                        # usher had carried there in the meantime
@@ -89,6 +90,9 @@ _arrive, _activate, _walk, _choose = Actor.arrive, ff.ObjectReference.Activate, 
 
 
 def arrive(self, game, cell, position):
+    """Whoever is moved to the very spot where they are begins anew at once."""
+    if cell is self.cell and math.dist(position, self.position) < 1:
+        self.told = True
     before, self.stands = self.cell, False
     _arrive(self, game, cell, position)
     if self is game.player and cell is not before:
@@ -113,12 +117,12 @@ def walk(self, game, units):
 
 
 def choose(self, game):
-    """Whoever has lost the way to a seat stands there for as long as they have the same package."""
+    """Whoever has lost the way to a seat or a bed stands there for as long as they have the same package."""
     before = self.current
     _choose(self, game)
     if self.current is not before:
         self.stands = False
-    if self.jams and self.current and self.current.posture[0] and not self.stands:
+    if self.jams and self.current and any(self.current.posture) and not self.stands:
         self.jams, self.stands = self.jams - 1, True
     if self.stands:
         self.way, self.arrived, self.seat = [], False, None

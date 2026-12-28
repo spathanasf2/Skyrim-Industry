@@ -14,6 +14,8 @@ answer that a player would get. What a list looks like only the pictures show. T
 answers and RentRoomScript from fake_inns.py. It knows neither walls nor what stands in the way.
 """
 
+import math
+
 from integration import assembly, branch_plugin, fake_inns, guests, journal, land, live, lodging, session_days
 from integration.build_counter import installed_game
 from integration.esp import Form, Script, condition, foreign, numbers
@@ -38,6 +40,7 @@ VIEWS = (
 PICTURES = 12
 LEADS = 330  # Hulda goes to within 250 units of the bed (WIRentRoomWalkToInnkeeperPackage), and people stop up to 70 before
 NEAR, BESIDE = 90, 130  # So far from the middle of a bed somebody may be who lies in it. SIUsher puts them beside it
+JUMP = 300  # Units a second. Whoever began anew on the spot in Skyrim walked on with 158 at most
 
 
 def files(scripts):
@@ -119,6 +122,10 @@ def met(log):
     yield "The lodger sells the bed for 36, which go into their pocket", row[1:] == [0, 36, 36, 0, 1], row
     row = one("down")
     yield "They get up and lie down on the bedroll in the hall", len(row) == 4 and row[0] < NEAR and row[1] == 3, row
+    rows = [[float(word) for word in row] for row in told.get("goes", [])]
+    steps = [math.dist(there[1:4], here[1:4]) / (there[0] - here[0]) for here, there in zip(rows, rows[1:])]
+    yield "They go there on foot, also if they lose the way and have to begin anew", bool(rows) and max(
+        steps, default=0) < JUMP, f"{max(steps, default=0):.0f} units a second at most, last seen {rows[-1:]}"
     yield "The books know at once that the player has the last bed", row[3:] == [510], row[3:]
     rows = [one("hall", "0", "0", str(k)) for k in (1, 2)]
     yield ("From eleven on those without a bed lie there", all(

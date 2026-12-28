@@ -4,7 +4,7 @@ Build a persistent economy for Skyrim. A missed shipment can stop production, ch
 
 ## Start a session
 
-1. Read [the current task and evidence](docs/STATUS.md). Inspect the working directory, Git root, pending changes and any more specific instructions. Preserve work already in progress.
+1. Read [the handoff](docs/HANDOFF.md) and [the current task and evidence](docs/STATUS.md). Inspect the working directory, Git root, pending changes and any more specific instructions. Preserve work already in progress.
 2. If present, consult the private `Skyrim_Industry_HANDOFF.md` for local setup. Keep host details private. Read [the design](docs/DESIGN.md), [the census](docs/CURRENCY_AUDIT.md) or [the roadmap](docs/ROADMAP.md) as the task requires.
 3. Keep work inside this dedicated checkout. Use local compute and project-local settings. Read an installed game profile only as needed for the task. Avoid changes to other repositories, global settings, original game files and ordinary player saves.
 4. Keep this file authoritative for both coding tools. The root `CLAUDE.md` imports it. Maintain shared instructions here once.

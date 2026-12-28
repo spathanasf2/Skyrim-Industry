@@ -7,14 +7,15 @@ import functools
 import hashlib
 import math
 from pathlib import Path
+import random
 import shutil
 import struct
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from integration import (assembly, branch_plugin, esp, fake_forms, fake_ground, heap, land, pex, rehearse, releases,
-                         session, session_heap, takeover)
+from integration import (assembly, branch_plugin, esp, fake_forms, fake_ground, heap, land, lodging, navmesh, pex,
+                         rehearse, releases, session, session_heap, takeover)
 from integration.branch_plugin import NAME, SCRIPTS
 from integration.build_counter import installed_game
 from integration.market import linger
@@ -27,6 +28,8 @@ from tests.test_integration_compile import creation_kit
 MIDDLE, GROUND = (25000.0, -7720.0), -3392.0  # Of the market of Whiterun
 FORTUNE = 10_002_412  # Helga's
 MOST = 128
+MARE = lodging.INNS[0]  # Its room for rent is upstairs, over the hall
+UPSTAIRS, HALL = 320.0, 64.0
 
 
 def built():
@@ -49,7 +52,8 @@ def world(scripts=None, weighs=True):
 
 
 class Market:
-    """The market of Whiterun, a road, a wood, the bank and a house of the player's, with somebody who has gold."""
+    """The market of Whiterun, a road, a wood, the bank, the Bannered Mare and a house of the player's, with somebody who
+    has gold."""
 
     def __init__(self, scripts=None, weighs=True, gold=0):
         self.take(world(scripts, weighs), gold)
@@ -58,7 +62,7 @@ class Market:
         self.game = game = made.game
         form = lambda number: made.forms["skyrim.esm", number]
         city = form(0x01A26F)
-        self.cells = {"market": form(0x01A270), "bank": game.find("SIWhiterunBranch")}
+        self.cells = {"market": form(0x01A270), "bank": game.find("SIWhiterunBranch"), "inn": form(int(MARE.room, 16))}
         for name in ("road", "wood"):
             around = game.add(fake_forms.WorldSpace(f"{name} world"))
             self.cells[name] = game.add(fake_forms.Cell(name, around), file=None)
@@ -68,7 +72,7 @@ class Market:
         assert self.cells["market"].world is city
         names = {key: cell.name for key, cell in self.cells.items()}
         game.floors = {name: GROUND for name in names.values()}
-        game.areas = {names["market"]: 0x018A56, names["bank"]: 0x018A56, names["house"]: 0x099999}
+        game.areas = {**dict.fromkeys((names["market"], names["bank"], names["inn"]), 0x018A56), names["house"]: 0x099999}
         game.houses, game.roads = (0x099999,), {"road": [(24000, -30000)]}
         game.settle()
         self.start = {}
@@ -87,7 +91,7 @@ class Market:
 
     def cell(self, name):
         if self.cells is None:
-            named = {"market": "stock 01A270", "bank": "SIWhiterunBranch"}
+            named = {"market": "stock 01A270", "bank": "SIWhiterunBranch", "inn": f"stock {MARE.room}"}
             return next(row for key, row in self.game.names.items() if key in (name, named.get(name)))
         return self.cells[name]
 
@@ -120,10 +124,21 @@ class Market:
         self.game.move(self.game.gold, n, None, self.player)
         linger(self.game, 2)
 
-    def go(self, name, x=MIDDLE[0], y=MIDDLE[1], turn=300.0, wait=2):
-        self.player.arrive(self.game, self.cell(name), (x, y, GROUND))
+    def go(self, name, x=MIDDLE[0], y=MIDDLE[1], turn=300.0, wait=2, z=GROUND):
+        self.player.arrive(self.game, self.cell(name), (x, y, z))
         self.player.heading = turn
         linger(self.game, wait)
+        return self
+
+    def visit(self, x=-150.0, y=450.0, z=UPSTAIRS, turn=90.0):
+        """The Bannered Mare. Without a place it is the room for rent, and what he drops falls to the east of him."""
+        self.game.floors[self.cell("inn").name] = z  # The simulated game knows one floor for each room
+        return self.go("inn", x, y, turn, z=z)
+
+    def rent(self, his=True):
+        """The bed for rent at the Mare becomes the player's, or the keeper's again, as RentRoomScript does it."""
+        keeper = self.game.find(f"stock {MARE.keeper}")
+        self.game.find(f"stock {MARE.bed}").owner = self.player.base if his else keeper
         return self
 
     def turn(self, heading, wait=8):
@@ -266,6 +281,48 @@ class RecordTests(unittest.TestCase):
         kinds = headers(installed_game() / "Data" / "Skyrim.esm", {int(number, 16) for number, *_ in heap.TOWNS})
         self.assertEqual({kind for kind, _ in kinds.values()}, {b"LCTN"})
         self.assertEqual(len(heap.TOWNS), 10)
+
+    def test_the_rooms_are_those_of_the_stock_game(self):
+        """Every bed that a keeper in one of the ten towns lets, and the walls of its room: whoever stands beside the bed
+        leaves the room at one place only."""
+        skyrim = [installed_game() / "Data" / "Skyrim.esm"]
+        number = lambda data: int.from_bytes(data[:4], "little")
+        beds, within, floors, cell = {}, {}, {}, None
+        for row in iter_records(skyrim, {b"NPC_", b"LCTN"}):
+            if row.kind == b"LCTN":
+                within[int(row.key[-6:], 16)] = number(row.fields.get(b"PNAM", [b""])[0])
+            elif b"VMAD" in row.fields:
+                beds.update((script.properties["Bed"], None) for script in esp.read_scripts(b"NPC_", row.fields[b"VMAD"][0])
+                            .scripts if script.name.lower() == "rentroomscript")
+        for row in iter_records(skyrim, {b"CELL", b"REFR", b"NAVM"}):
+            if row.kind == b"CELL":
+                cell = row
+            elif row.kind == b"REFR" and int(row.key[-6:], 16) in beds:
+                self.assertTrue(row.flags & esp.PERSISTENT_FLAG, "no script could name it")
+                beds[int(row.key[-6:], 16)] = cell.key, number(cell.fields[b"XLCN"][0]), struct.unpack_from(
+                    "<3f", row.fields[b"DATA"][0])
+            elif row.kind == b"NAVM" and cell.fields.get(b"XLCN"):
+                floors.setdefault(cell.key, []).append(row.fields[b"NVNM"][0])
+        towns, inns = [int(town, 16) for town, *_ in heap.TOWNS], {}
+        for bed, (_, place, _) in beds.items():
+            while place and place not in towns:
+                place = within[place]
+            if place:
+                inns[bed] = towns.index(place)
+        self.assertEqual({int(bed, 16): town for bed, town, _ in heap.ROOMS}, inns)
+        self.assertEqual(len(heap.ROOMS), len(inns))
+        for bed, _, (west, south, east, north) in heap.ROOMS:
+            with self.subTest(bed):
+                room, _, at = beds[int(bed, 16)]
+                holds = lambda x, y, z: west < x < east and south < y < north and abs(z - at[2]) < 100
+                self.assertTrue(holds(*at))
+                walk = max(map(navmesh.decode, floors[room]), key=lambda walk: len(walk.tris))
+                corners = [[walk.verts[i] for i in tri[:3]] for tri in walk.tris]
+                inside = {i for i, tri in enumerate(corners) if holds(*(sum(axis) / 3 for axis in zip(*tri)))}
+                ways = [[(a + b) / 2 for a, b in zip(corners[i][k], corners[i][(k + 1) % 3])] for i in inside
+                        for k in range(3) if walk.tris[i][3 + k] >= 0 and walk.tris[i][3 + k] not in inside]
+                self.assertGreater(len(inside), 10)
+                self.assertTrue(ways and all(math.dist(ways[0], way) < 100 for way in ways), ways)
 
 
 class LookTests(Played):
@@ -480,6 +537,158 @@ class PlaceTests(Played):
         linger(twin.game, 12)
         self.assertEqual(twin.places(), [(0, 20_000, 40, 20_000)])
         self.assertEqual((twin.purse, twin.loose(), twin.wrong()), (180_000, [], []))
+
+
+class RoomTests(Played):
+    """Gold in a room at an inn is safe for as long as the player has rented it."""
+
+    gold = 10_000_000
+    ALL = 9_000_000  # So much that some of it is left after an evening
+
+    def lies(self, w):
+        return sum(n for where, n, *_ in self.market.places() if where == w)
+
+    def test_nobody_takes_gold_out_of_a_room_that_he_has_rented(self):
+        market = self.market.rent().visit().drop(self.ALL, 12)
+        before = market.land()
+        market.evening()
+        self.assertEqual((self.lies(-2), market.known()), (self.ALL, 0))
+        self.sound()
+        market.rent(False)  # A day is over, and from the next evening on people help themselves
+        self.assertEqual(self.lies(-2), self.ALL)
+        market.evening()
+        (w, left, _, seen), = market.places()
+        self.assertEqual((w, left, seen), (0, market.known(0), left))
+        self.assertTrue(0 < left < self.ALL * 3 / 4, left)
+        self.assertGreater(market.land() - before, self.ALL / 4 - 10_000)
+        self.sound()
+
+    def test_nothing_goes_before_his_eyes_there_either(self):
+        market = self.market.rent().visit().drop(1_000_000)
+        market.rent(False).evening()
+        self.assertEqual((market.known(0), market.places(), len(market.things())), (0, [], 40))
+        market.turn(270)
+        self.assertEqual(market.things(), [])
+
+    def test_nothing_is_safe_but_in_that_room(self):
+        market = self.market
+        for name, place, his, w in (
+                ("in the room of somebody else", {}, False, 0), ("in his own", {}, True, -2),
+                ("on the balcony behind it", dict(x=-100.0, y=-60.0), True, -2),
+                ("at the top of the stairs, before its door", dict(x=-330.0, y=450.0, turn=0.0), True, 0),
+                ("in the hall under it", dict(z=HALL), True, 0)):
+            with self.subTest(name):
+                before = self.lies(w)
+                market.rent(his).visit(**place).drop(5_000)
+                self.assertEqual(self.lies(w) - before, 5_000)
+                self.sound()
+        market.game.areas = {}  # An inn in none of the ten towns
+        market.visit().drop(5_000)
+        self.assertEqual(self.lies(-1), 5_000)
+
+    def test_gold_in_the_room_does_not_join_gold_before_its_door(self):
+        market = self.market.rent().visit(-240.0, 420.0, turn=0.0).drop(3_000)
+        market.visit(-275.0, 420.0, turn=0.0).drop(4_000)
+        self.assertEqual([row[:2] for row in market.places()], [(-2, 3_000), (0, 4_000)])
+        market.visit(-240.0, 380.0, turn=0.0).drop(2_000)
+        self.assertEqual([row[:2] for row in market.places()], [(-2, 5_000), (0, 4_000)])
+        market.evening()
+        self.assertEqual((self.lies(-2), self.lies(0)), (5_000, 0))
+        self.sound()
+
+    def test_whoever_rents_the_room_again_keeps_what_nobody_has_found(self):
+        """Before the next evening it is still theirs. After it the gold on the floor stays the town's, and only what
+        falls from now on is safe."""
+        market = self.market.rent().visit().drop(self.ALL, 12).rent(False)
+        market.drop(1_000)  # Meanwhile the room is anybody's
+        self.assertEqual((self.lies(-2), self.lies(0)), (self.ALL, 1_000))
+        market.rent().evening()
+        self.assertEqual((self.lies(-2), self.lies(0)), (self.ALL, 0))
+        market.rent(False).evening()
+        left = self.lies(0)
+        self.assertTrue(0 < left < self.ALL, left)
+        market.rent().drop(50_000)
+        self.assertEqual((self.lies(-2), self.lies(0)), (50_000, left))
+        self.sound()
+        market.evening()
+        self.assertEqual(self.lies(-2), 50_000)
+        self.assertLess(self.lies(0), left)
+        self.sound()
+
+    def test_after_some_days_at_once_the_rent_is_over_whatever_the_bed_says(self):
+        """RentRoomScript gives the bed back when Skyrim gets round to it, which may be after our evening."""
+        market = self.market.rent().visit().drop(self.ALL, 12)
+        market.go("market").game.wait(3 * 24)
+        linger(market.game, 60)
+        self.assertEqual(self.lies(-2), 0)
+        self.assertLess(self.lies(0), self.ALL / 4)
+        self.sound()
+
+    def test_he_takes_his_gold_up_in_the_room_and_after_the_rent(self):
+        self.market = market = Market(gold=20_000).rent().visit().drop(20_000)
+        self.assertEqual((market.lift(10), self.lies(-2)), (5_000, 15_000))
+        market.rent(False)
+        self.assertEqual(market.game.call(market.quest, "Before"), 15_000)
+        self.assertEqual((market.lift(40), market.places(), market.known()), (15_000, [], 0))
+        self.sound()
+
+    def test_two_who_ask_at_once_and_a_save_at_any_moment_lose_no_coin(self):
+        """SIStreet asks once more if nobody answers in time, and he may drop something in the same moment."""
+        market = self.market.rent().visit().drop(1_000_000)
+        market.visit(-240.0, 0.0).drop(60_000).rent(False)
+        for seed in range(8):
+            game = market.game.save()
+            game.chooser = luck = random.Random(seed)
+            twin = Market.of(game)
+            threads = [game.start(twin.quest, "Before") for _ in range(2)]
+            twin.player.DropObject(game, game.gold, 7_000)
+            for _ in range(luck.randrange(60)):
+                if not game.turn():
+                    game.pass_time()
+            for one in (game, game.save().load()):
+                with self.subTest(seed, loaded=one is not game):
+                    self.market = twin = Market.of(one)
+                    linger(one, 12)
+                    self.assertFalse(any(thread in one.threads for thread in threads))
+                    self.assertEqual((self.lies(0), self.lies(-2), twin.purse), (1_067_000, 0, 8_933_000))
+                    self.sound()
+
+    def test_all_sixteen_places_in_rented_rooms(self):
+        market = self.market.rent()
+        for i in range(heap.PLACES):  # In the fields first, because no room is large enough for so many
+            market.go("wood", MIDDLE[0] + 700 * (i % 4), MIDDLE[1] + 700 * (i // 4)).drop(60_000)
+        market.keeper["Where"][:] = [-2] * heap.PLACES
+        market.visit().drop(40_000)  # No place is left, so it goes back into the bag
+        self.assertEqual((market.purse, self.lies(-2)), (self.gold - 960_000, 960_000))
+        self.assertEqual(market.game.call(market.quest, "Before"), 0)
+        market.rent(False)
+        self.assertEqual(market.game.call(market.quest, "Before"), 960_000)
+        self.sound()
+
+    def test_an_older_save_of_this_step_gets_the_rooms(self):
+        """Its script has the rows, but neither beds nor walls. The new plugin brings those, and what lies in the room
+        of an inn already stays the town's."""
+        files, scripts = built()
+        contents, new = esp.load(files[NAME]), ("Beds", "Inns", "Walls")
+        quest = next(row for row in contents.records if row.name == "SIHeapQuest")
+        found = esp.read_scripts(b"QUST", quest.first(b"VMAD"))
+        for name in new:
+            del found.scripts[0].properties[name]
+        quest.fields = [(tag, esp.write_scripts(b"QUST", found) if tag == b"VMAD" else data) for tag, data in quest.fields]
+        skyrim = creation_kit() / "Data" / "Skyrim.esm"
+        old = rehearse.world({**files, NAME: esp.dump(contents)}, scripts, skyrim, clamp=True)
+        self.market = market = Market.__new__(Market).take(old, 500_000).rent().visit().drop(100_000)
+        self.assertEqual(self.lies(0), 100_000)
+        for name in new:  # The older script does not have them at all
+            del market.keeper.values[market.keeper._slot(name)]
+        self.market = market = Market.of(takeover.take_over(
+            old, old.game.save(), rehearse.world(files, scripts, skyrim, clamp=True)).load())
+        market.game.settle()
+        market.rent().visit(-150.0, 0.0).drop(50_000)
+        self.assertEqual((self.lies(0), self.lies(-2)), (100_000, 50_000))
+        market.evening()
+        self.assertEqual((self.lies(0), self.lies(-2)), (0, 50_000))
+        self.sound()
 
 
 class LiftTests(Played):
@@ -768,6 +977,24 @@ BROKEN = {
         LookTests, "test_never_more_than_128_things_and_every_place_shows_what_it_has"),
     "the bank counts as the town": (
         "SIHeap", "    If room && Closed.Find(room) >= 0\n", "    If False\n", PlaceTests, "test_whose_it_is"),
+    "a rented room is like the market": (
+        "SIHeap", "            Return Rented(it, room, t)\n", "            Return t\n",
+        RoomTests, "test_nobody_takes_gold_out_of_a_room_that_he_has_rented"),
+    "the hall under the room is as safe as the room": (
+        "SIHeap", " < 100.0 ; Not in the hall below\n", " < 1000.0\n",
+        RoomTests, "test_nothing_is_safe_but_in_that_room"),
+    "gold in a room is safe for ever": (
+        "SIHeap", "            If over || Beds[-2 - w].GetActorOwner() != player\n", "            If over\n",
+        RoomTests, "test_nobody_takes_gold_out_of_a_room_that_he_has_rented"),
+    "nobody comes while the stock script is late": (
+        "SIHeap", "            If over || Beds", "            If Beds",
+        RoomTests, "test_after_some_days_at_once_the_rent_is_over_whatever_the_bed_says"),
+    "the books do not hear what has lain in a room": (
+        "SIHeap", "                    Fresh[w] = Fresh[w] + Lies[k]\n", "",
+        RoomTests, "test_nobody_takes_gold_out_of_a_room_that_he_has_rented"),
+    "two who ask at once tell the books twice": (
+        "SIHeap", "                If Where[k] == w ; Nobody else has asked meanwhile\n", "                If True\n",
+        RoomTests, "test_two_who_ask_at_once_and_a_save_at_any_moment_lose_no_coin"),
     "a heap walls somebody in": (
         "SIHeap", "    Bool tight = free[k] == 0.0 || ", "    Bool tight = False && ",
         LookTests, "test_in_a_small_room_nobody_is_walled_in"),
@@ -869,7 +1096,8 @@ class SessionTests(unittest.TestCase):
             event,3000,1|lies,4000,4000,4000,8,2.6,0.2,6.0,1|frame,8 things,0.016|picked,4000,4000,0,0,8
             lies,1000000,1000000,1000000,40,5.3,6.0,42.8,1|lift,20210,20210,300.0,300.0,0.01|before,40,979790,979790
             life,1,40,979790,979790|days,million,1,1,7.5|evening,looks,40,39,975000,0,0|evening,turns,40,0,0,0,0
-            road,0,20000,4000|left,0,0|turned,absence,2|again,House,4000,4,2000|walk,light,0.0,100.0,300.0,5.0
+            road,0,20000,4000|room,rented,-2,6000000,6000000,0,0|room,over,0,1590000,1590000,1590000,1590000
+            left,0,0|turned,absence,2|again,House,4000,4,2000|walk,light,0.0,100.0,300.0,5.0
             free,0.3|place,60000,40,60000|saved|end,0,10302412,4000'''.replace("\n", "|").split("|")
         for n in range(len(said) + 1):
             for held in (said[:n], said[n:]):

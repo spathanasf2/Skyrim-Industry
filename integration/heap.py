@@ -3,7 +3,8 @@
 Skyrim shows a stack of any size as one coin. Here gold that the player drops lies there as what it is: purses of 500,
 then sacks, then a heap of coins at their own size. It is taken piece by piece. On a town's market and by the roads the
 land finds it too (fabric/core.py: drop, pick_up, finders). In a dungeon, in the wilds, in a house that the player can own
-and in our bank nobody does, and there it stays for ever.
+and in our bank nobody does, and there it stays for ever. In a room at an inn nobody does while the player has rented it.
+As soon as somebody else owns the bed there, the gold beside it lies on the market like any other.
 
 All pieces are activators. A thing to carry could be sold and a box could be filled, but an activator can only be taken
 through SIHeap, so the count stays right. Sacks and piles have fixed bodies, purses fall. The models lie in the common
@@ -55,6 +56,15 @@ TOWNS = (
     ("018A58", 175104, -86528), ("018A50", 30720, 105131), ("018A51", 111104, 100864), ("018A53", -38002, 67129),
     ("018A49", -31130, -87654), ("013163", 22073, -43918))
 HOUSE = "0FC1A3"  # LocTypePlayerHouse, which every house that a player can own bears
+# Every bed for rent in those towns: the bed, the number of its town, and the walls around it in the west, south, east and
+# north. A save knows a room by its place in this list, so one more goes to its end
+ROOMS = (
+    ("0616CA", 0, (-256, -128, 160, 640)),  # The Bannered Mare. Only this room leads to the balcony over the hall
+    ("0608A6", 1, (430, -1984, 1010, -1412)), ("0167CC", 2, (-288, -4288, 224, -3904)),
+    ("01686C", 2, (2490, -2660, 3260, -1660)),  # The New Gnisis Cornerclub lets its whole attic
+    ("07939F", 3, (-6640, -2240, -6190, -1792)), ("044361", 4, (384, -320, 640, 200)),
+    ("013D42", 5, (930, 262, 1440, 770)), ("01759F", 6, (1630, -930, 1888, -418)), ("01738D", 7, (930, 258, 1440, 770)),
+    ("09D182", 8, (-220, 319, 300, 820)), ("05EDA7", 9, (-895, -930, -630, -418)))
 UNSEEN = "00003B"
 CLOSED = ("SIWhiterunBranch", "Room")  # The bank's first rooms and its house, with the strongroom below
 # WIRemoveItem02, 03 and 05. The thing that was dropped is their first alias. 01 is about weapons, and 04 only talk
@@ -107,10 +117,12 @@ class Heap:
                      flags=mod.NO_RESPAWN)
         self.burden()
         quest, towns, east, north = raw("SIHeapQuest"), *map(list, zip(*TOWNS))
+        beds, inns, walls = map(list, zip(*ROOMS))
         keeper = script(
             "SIHeap", Books="SIFabricBooks", Visitor=VISITOR, Gold="Gold", Shapes=[name for name, *_ in SHAPES],
             Mark=UNSEEN, Roads="SIHeapRoads", Towns=towns, GateX=list(map(float, east)),
-            GateY=list(map(float, north)), Home=HOUSE, Closed=list(CLOSED), Finders=list(FINDERS))
+            GateY=list(map(float, north)), Home=HOUSE, Closed=list(CLOSED), Finders=list(FINDERS),
+            Beds=beds, Inns=inns, Walls=[float(wall) for room in walls for wall in room])
         keeper.properties["Marks"] = [AliasOf(quest, i + 1) for i in range(PLACES)]
         player = script("SIHeapPlayer", Keeper="SIHeapQuest", Gold="Gold", Burden="SIHeapBurden", Scale="HeapScale")
         mark = script("SIHeapMark", Keeper="SIHeapQuest")

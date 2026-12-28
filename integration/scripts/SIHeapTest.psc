@@ -1,6 +1,7 @@
 Scriptname SIHeapTest extends Quest
-{Drops gold in the finished mod, from 4,000 to ten million: in a house, in the bank, on the market of Whiterun and by a
-road. Lifts some, lets the land take some, saves, dies, loads, goes away for twelve days, carries too much, and counts.
+{Drops gold in the finished mod, from 4,000 to ten million: in a house, in the bank, on the market of Whiterun, by a road
+and in a rented room. Lifts some, lets the land take some, saves, dies, loads, goes away for twelve days, carries too much,
+and counts.
 session_heap.py says what has to come of it. Not part of the mod.}
 
 SIHeap Property Heap Auto
@@ -15,6 +16,10 @@ ObjectReference Property Bank Auto
 {Something in the bank.}
 ObjectReference Property House Auto
 {Something in Breezehome.}
+ObjectReference Property Bed Auto
+{For rent at the Bannered Mare.}
+ActorBase Property Keeper Auto
+{Whose it is otherwise.}
 ObjectReference Property Quiet Auto
 ObjectReference Property Chest Auto
 GlobalVariable Property GameHour Auto
@@ -102,6 +107,8 @@ Event OnUpdate()
     Say("road," + Heap.Sum(16) + "," + Heap.Sum(25) + "," + Heap.Sum(-1))
     Shoot("20,000 gold by the road")
 
+    Night()
+
     ; Twelve days in a room. After ten of them the game empties every cell of what scripts have put there
     player.MoveTo(Quiet)
     Utility.Wait(3.0)
@@ -175,6 +182,39 @@ Function Again(String name, ObjectReference there)
     player.MoveTo(there)
     Utility.Wait(8.0)
     Say("again," + name + "," + Heap.Sum(-1) + "," + Things(-1) + "," + Shown(-1))
+EndFunction
+
+; Six million in the room for rent at the Mare: a night that the player has paid for, and the evening after it. The bed gets
+; its owner here as RentRoomScript does it
+Function Night()
+    player.MoveTo(Bed)
+    player.SetPosition(-150.0, 480.0, 322.0)
+    player.SetAngle(0.0, 0.0, 90.0)
+    Bed.SetActorOwner(player.GetActorBase())
+    Utility.Wait(4.0)
+    Give(6000000)
+    Let(6000000)
+    Rest(6000000)
+    Shoot("six million gold in the rented room")
+    Int k = Newest()
+    GameHour.SetValue(19.4)
+    Evening("rented")
+    Night_of("rented", k)
+    Bed.SetActorOwner(Keeper)
+    GameHour.SetValue(GameHour.GetValue() + 24.0)
+    Evening("over")
+    player.SetAngle(0.0, 0.0, 270.0)
+    Int i = 0
+    While i < 30 && Heap.Held(k) > Heap.Lies[k]
+        Utility.Wait(0.5)
+        i += 1
+    EndWhile
+    Night_of("over", k)
+EndFunction
+
+Function Night_of(String name, Int k)
+    String there = Heap.Where[k] + "," + Heap.Lies[k] + "," + Heap.Held(k)
+    Say("room," + name + "," + there + "," + Heap.Sum(0) + "," + Books.mLies[0])
 EndFunction
 
 ; Helga's fortune, all of which weighs. How far one gets in five seconds without it, with it and after dropping it

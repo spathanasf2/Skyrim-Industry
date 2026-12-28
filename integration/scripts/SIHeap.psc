@@ -24,6 +24,12 @@ Keyword Property Home Auto
 {Of the houses that the player can own.}
 Cell[] Property Closed Auto
 {The rooms of our bank. As in the player's houses, nobody comes by there.}
+ObjectReference[] Property Beds Auto
+{Every bed for rent in these towns. While the player owns one, nobody comes into its room.}
+Int[] Property Inns Auto
+{The town of each}
+Float[] Property Walls Auto
+{And the walls of its room, four for each: west, south, east and north.}
 SIHeapMark[] Property Marks Auto
 {Sixteen places at once}
 Quest[] Property Finders Auto
@@ -32,7 +38,8 @@ Quest[] Property Finders Auto
 Int[] Property Lies Auto Hidden
 {Coins at each place}
 Int[] Property Where Auto Hidden
-{Whose it is in the books: 0 to 9 the market of a town, 16 to 25 its road, -1 nobody comes by}
+{Whose it is in the books: 0 to 9 the market of a town, 16 to 25 its road, -1 nobody comes by, -2 and less the room that
+the player has rented with the bed 0 and so on}
 Int[] Property Fresh Auto Hidden
 {For each number of Where: coins that the books do not know yet.}
 Float Property Weight = -1.0 Auto Hidden
@@ -138,6 +145,7 @@ EndFunction
 ; For SIStreet, before the clock turns the day. Everything that was dropped since the last evening goes into the books.
 ; Returns the coins. What was picked up they know already.
 Int Function Before()
+    Vacate()
     Int n = 0
     Int w = 0
     While Fresh.Length > 0 && w < 26
@@ -150,6 +158,28 @@ Int Function Before()
         EndIf
     EndWhile
     Return n
+EndFunction
+
+; What lies in a room that the player no longer has is the town's from now on, as if it had just been dropped, and stays so
+; if they rent the room again. A rent lasts a day. So if more than one evening is missing it is over, even if the stock
+; script has not given the bed back yet.
+Function Vacate()
+    Bool over = (Utility.GetCurrentGameTime() + 0.2083) as Int - Books.sDays > 1
+    ActorBase player = Game.GetPlayer().GetActorBase()
+    Int k = Where.Length
+    While k > 0
+        k -= 1
+        Int w = Where[k]
+        If w < -1
+            If over || Beds[-2 - w].GetActorOwner() != player
+                If Where[k] == w ; Nobody else has asked meanwhile
+                    w = Inns[-2 - w]
+                    Where[k] = w
+                    Fresh[w] = Fresh[w] + Lies[k]
+                EndIf
+            EndIf
+        EndIf
+    EndWhile
 EndFunction
 
 ; For SIStreet, after the evening. Only makes a note.
@@ -629,7 +659,7 @@ Int Function WhereIs(ObjectReference it)
     Int t = 0
     While t < Towns.Length
         If it.IsInLocation(Towns[t])
-            Return t
+            Return Rented(it, room, t)
         EndIf
         t += 1
     EndWhile
@@ -649,6 +679,25 @@ Int Function WhereIs(ObjectReference it)
         t += 1
     EndWhile
     Return 16 + best
+EndFunction
+
+; The town's market, or the room there that the player has rented, if it lies in that.
+Int Function Rented(ObjectReference it, Cell room, Int t)
+    ActorBase player = Game.GetPlayer().GetActorBase()
+    Int i = Beds.Length
+    While i > 0
+        i -= 1
+        ObjectReference bed = Beds[i]
+        If Inns[i] == t && bed.GetParentCell() == room && bed.GetActorOwner() == player
+            Float x = it.GetPositionX()
+            Float y = it.GetPositionY()
+            Bool within = x > Walls[4 * i] && y > Walls[4 * i + 1] && x < Walls[4 * i + 2] && y < Walls[4 * i + 3]
+            If within && Math.abs(it.GetPositionZ() - bed.GetPositionZ()) < 100.0 ; Not in the hall below
+                Return -2 - i
+            EndIf
+        EndIf
+    EndWhile
+    Return t
 EndFunction
 
 ; --- What one sees

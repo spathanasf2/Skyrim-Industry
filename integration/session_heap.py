@@ -5,10 +5,11 @@
 
 SIHeapTest drops 2,000 in a house of the player's and in the bank, 4,000, 20,000 and a million on the market of
 Whiterun and 20,000 by the road to Riverwood. It lifts some, and on the first evening the land takes its share. Then come
-a save, a death and a load, twelve days in another place, after which the game has emptied every cell, and Helga's
-ten million: nobody walks away with those, and whoever has dropped them does. At last there are several places on one
-market, and the game saves once more. Skyrim has frozen when a trial put 700 things on one spot and saved, so no test
-does that again.
+a save, a death and a load, six million in the room for rent at the Bannered Mare, of which nobody takes a coin before the
+bed is the keeper's again, twelve days in another place, after which the game has emptied every cell, and Helga's ten
+million: nobody walks away with those, and whoever has dropped them does. At last there are several places on one market,
+and the game saves once more. Skyrim has frozen when a trial put 700 things on one spot and saved, so no test does that
+again.
 
 On 27 December 2026 this test stood still for two minutes after it had left for twelve days, and session.py ended the
 game. Nothing hung: the land takes some nine seconds of Skyrim for each day that is missing, and the script waited for all
@@ -20,7 +21,7 @@ judged if they walk. The value SpeedMult says it as well.
 
 from fractions import Fraction
 
-from integration import branch_plugin, fake_ground, heap, journal, land, live, session_days
+from integration import branch_plugin, fake_ground, heap, journal, land, live, lodging, session_days
 from integration.assembly import plan
 from integration.build_counter import installed_game
 from integration.esp import Alias, Script, condition, foreign, numbers
@@ -33,14 +34,16 @@ PLUGIN = LOG = "SIHeapTest"
 FORTUNE = 10_002_412  # Helga's
 STAIRS, ROAD, HOUSE = 0x08AD69, 0x1047EA, 0x01F88E  # On the market, by the road to Riverwood, and in Breezehome
 BREEZEHOME, ITS_PLACE = 0x0165A8, 0x01F86F  # The cell and its Location
+BED, KEEPER = int(lodging.INNS[0].bed, 16), int(lodging.INNS[0].keeper, 16)  # For rent at the Bannered Mare
 CITY, LAND = 0x01A270, 0x000D74  # Cells that hold the lasting things of Whiterun's streets and of the open land
 ACROSS = 25900.0, -8150.0, -3385.0  # Where the player walks to
 GROUND, BY_THE_ROAD = -3392.0, -1100.0
 # Coins, and as how many things they lie there
 LOOKS = {4_000: (8, 8), 20_000: (40, 40), 1_000_000: (40, 40), FORTUNE - 95_000: (90, 128)}
+ROOM = 6_000_000  # In the rented room. The town cannot carry off so much in one evening
 MORE = 5  # Times that another 60,000 fall on the market. What falls close to other gold joins it
 SLOWER = 3  # Milliseconds that a picture may take longer than on the empty market
-PICTURES = 7
+PICTURES = 8
 
 
 def files(scripts, pictures=True):
@@ -58,7 +61,8 @@ def files(scripts, pictures=True):
         "Travel", {"place": ["near", goal, 50]}, conditions=[condition("GetGlobalValue", walks)], speed="run"))
     shop.quest(f"{PLUGIN}Quest", Script(PLUGIN, dict(
         Heap=form("SIHeapQuest"), Books=form("SIFabricBooks"), Clock=form("SIFabricClock"), Gold=form(0xF),
-        Stairs=form(STAIRS), Road=form(ROAD), Bank=form("VisitorSpot"), House=form(HOUSE), Quiet=quiet, Chest=chest,
+        Stairs=form(STAIRS), Road=form(ROAD), Bank=form("VisitorSpot"), House=form(HOUSE), Bed=form(BED),
+        Keeper=form(KEEPER), Quiet=quiet, Chest=chest,
         GameHour=form(CLOCK["GameHour"]), Walks=walks, Fortune=FORTUNE)),
         [Alias(0, "Player", shop.stock(int(PLAYER[-8:], 16)), packages=(way,))])
     known = headers(installed_game() / "Data" / branch_plugin.MASTER, foreign(plugin.records.values()))
@@ -71,10 +75,11 @@ def prepare(made):
     their time."""
     game = made.game
     game.frame = game.frame or Fraction(1, 60)
-    names = {number: made.forms["skyrim.esm", number].cell.name for number in (STAIRS, ROAD, HOUSE)}
+    names = {number: made.forms["skyrim.esm", number].cell.name for number in (STAIRS, ROAD, HOUSE, BED)}
     bank = made.forms[branch_plugin.NAME.lower(), session_days.plans()["VisitorSpot"]].cell.name
-    game.floors = {names[STAIRS]: GROUND, names[ROAD]: BY_THE_ROAD, names[HOUSE]: 63.0, bank: 64.0}
-    game.areas = {names[STAIRS]: 0x018A56, bank: 0x018A56, names[HOUSE]: ITS_PLACE}
+    game.floors = {names[STAIRS]: GROUND, names[ROAD]: BY_THE_ROAD, names[HOUSE]: 63.0, names[BED]: 320.0,
+                   bank: 64.0}
+    game.areas = {**dict.fromkeys((names[STAIRS], names[BED], bank), 0x018A56), names[HOUSE]: ITS_PLACE}
     game.houses = ITS_PLACE,
     game.add(fake_ground.Location("Breezehome's place"), ITS_PLACE, "Skyrim.esm")
     game.roads = {names[ROAD]: [made.forms["skyrim.esm", ROAD].position[:2]]}
@@ -93,7 +98,7 @@ def claims(log):
         return [float(value) for value in found[0]] if found else None
 
     heard = rows("event")
-    yield ("The game names each dropped heap of gold to the script", len(heard) == 14 and all(
+    yield ("The game names each dropped heap of gold to the script", len(heard) == 15 and all(
         row[1] == "1" for row in heard), str(heard))
     for name in ("house", "bank"):
         inside = one("inside", name)
@@ -120,7 +125,7 @@ def claims(log):
     yield "The script finds out what a coin weighs", bool(lifts) and all(row[4] == 0.01 for row in lifts), str(lifts)
 
     days = {row[0]: [float(value) for value in row[1:]] for row in rows("days")}
-    yield ("The clock turns the evening, and twelve days at once", len(days) == 2 and all(
+    yield ("The clock turns three evenings, and twelve days at once", len(days) == 4 and all(
         row[0] == row[1] for row in days.values()), str(days))
     life, before = one("life"), one("before")
     yield "A save, a death and a load change nothing", bool(before) and life == [1, *before], f"{before}, {life}"
@@ -135,6 +140,12 @@ def claims(log):
     road = one("road")
     yield ("By the road to Riverwood it belongs to the road of that village", bool(road) and road[:2] == [0, 20_000],
            str(road))
+    rented, over = one("room", "rented"), one("room", "over")
+    yield ("Nobody takes a coin out of the room that the player has rented, and the books know nothing of it",
+           bool(rented) and rented[:3] == [-2, ROOM, ROOM] and rented[3] == rented[4], str(rented))
+    yield ("As soon as the bed is the keeper's again the town takes some of it in the evening, and the ground has what the "
+           "books say", bool(over) and over[0] == 0 and over[1] == over[2] < ROOM and over[1] <= over[3] == over[4],
+           str(over))
     left = one("left")
     yield "Nothing stands there while nobody is near", left == [0, 0], str(left)
     for name in ("house", "bank"):

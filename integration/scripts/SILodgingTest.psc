@@ -277,7 +277,7 @@ EndFunction
 Function Lead()
     ObjectReference bed = Lodging.Beds[0]
     Float since = Utility.GetCurrentRealTime()
-    While Hosts[0].GetDistance(bed) > 330.0 && Utility.GetCurrentRealTime() - since < 70.0
+    While Hosts[0].GetDistance(bed) > 330.0 && Utility.GetCurrentRealTime() - since < 110.0
         Utility.Wait(3.0)
         If player.GetDistance(Hosts[0]) > 250.0 ; Three steps behind
             Float turn = Hosts[0].GetAngleZ()
@@ -332,6 +332,7 @@ Function Hall(Int inn, Int sits)
 EndFunction
 
 ; The lodger sleeps already. Once more from the street door, now on foot past everything that lies there.
+; The bard can call them to his audience on the way. That takes forty seconds
 Function Climb(Int inn)
     Actor who = Lodging.People[inn * 3]
     ObjectReference bed = Lodging.Beds[inn]
@@ -340,7 +341,7 @@ Function Climb(Int inn)
     who.EvaluatePackage()
     Float since = Utility.GetCurrentRealTime()
     Float far = who.GetDistance(bed)
-    While who.GetSleepState() != 3 && Utility.GetCurrentRealTime() - since < 90.0
+    While who.GetSleepState() != 3 && Utility.GetCurrentRealTime() - since < 110.0
         Utility.Wait(2.0)
     EndWhile
     String row = inn + "," + far + "," + who.GetDistance(bed) + "," + who.GetSleepState()
@@ -389,7 +390,7 @@ Function Sale()
     ObjectReference roll = Lodging.Kits[0]
     Int helped = Porter.Helped
     Float gone = 0.0
-    While (who.GetSleepState() != 3 || who.GetDistance(roll) > 90.0) && gone < 90.0
+    While (who.GetSleepState() != 3 || who.GetDistance(roll) > 90.0) && gone < 110.0
         Utility.Wait(2.0)
         gone = Utility.GetCurrentRealTime() - since
         String here = gone + "," + who.GetPositionX() + "," + who.GetPositionY() + "," + who.GetPositionZ()

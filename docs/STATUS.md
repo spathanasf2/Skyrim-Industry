@@ -8,7 +8,7 @@
 
 **Behind all of it a whole land lives now.** That is [step 1 of the seven](ROADMAP.md#the-fabric-enters-the-game-in-seven-steps): 240 households in ten towns, described in [FABRIC.md](FABRIC.md). In Whiterun and Riften one can see it at the counters, in the inns and in the windows at night. It is built, joined and [played in Skyrim](#the-land-breathes).
 
-**Now the land pays, sleeps, drops and weighs its coin before one's eyes.** That is the first half of step 2: paydays in person at two farms, guests with real coin, rooms with a price, gold on the ground, purchases that somebody earns from, and coin that weighs as an option. It is [built and joined](#paydays-purses-and-weight) since 27 December 2026. Skyrim has played all of it together twice that afternoon. What failed there is being repaired, and [the third round](#seen-in-skyrim-all-parts-together) is still open.
+**Now the land pays, sleeps, drops and weighs its coin before one's eyes.** That is the first half of step 2: paydays in person at two farms, guests with real coin, rooms with a price, gold on the ground, purchases that somebody earns from, and coin that weighs as an option. It is [built and joined](#paydays-purses-and-weight) since 27 December 2026. Skyrim has played all of it together [in several rounds](#seen-in-skyrim-all-parts-together) that afternoon and evening, and what failed there is repaired.
 
 This page keeps three kinds of evidence apart: what was [simulated](#simulated), what was [read in the installed files](#read-in-the-installed-files) and what was [seen in the running game](#seen-in-the-running-game). What the game has not shown yet has [its own list](#not-seen-in-the-game-yet).
 
@@ -37,20 +37,34 @@ Seven parts were built side by side and are one mod now: [the new rules](FABRIC.
 
 ### Seen in Skyrim, all parts together
 
-Everything in this table was seen in the running game on 27 December 2026. The first round ran from 13:45 to 15:14 with commit f6e3083, the second from 15:35 on with commit 439f851, which had the repairs of the first. The third round plays what has been repaired since.
+Everything in this table was seen in the running game on 27 December 2026. The first round ran from 13:45 to 15:14 with commit f6e3083, the second from 15:35 to 18:13 with commits 439f851 and 9c335a8. The last column names the last run of each session and its commit.
 
-| Session | First round | Second round | Third round |
+| Session | First round | Second round | Last run |
 | --- | --- | --- | --- |
 | `eve` | Did not exist yet | Every check held | Its save can be used again |
-| `renew` | Nothing was played. Skyrim asked about the load order of the kept save of `town-4` | Every check held. 62,056 coins and 219 hands before and after the update, 12 of 15 masters counted out 854 coins, nobody left unpaid, and 14 of 14 guests with coin for a mug were in the Mare | **TO FILL** |
-| `land` | 39 held, 1 failed: the test's own customer bought a shield in place of an ingot | Every check held | **TO FILL** |
-| `heap` | 7 held, then the test itself was silent for two minutes and was closed | Every check held | **TO FILL** |
-| `payday` | 15 held, 6 failed. At Chillfurrow nobody got a coin, at Pelagia nobody came to pay | 9 failed, all at Pelagia and from one cause: Severio stood still 937 units before the desk. After a minute the line ended and the books paid, as planned. Chillfurrow held completely, 342 of 342 coins | **TO FILL** |
-| `guests` | 47 held, then the last steps were not played, for the same reason as in `heap` | 2 failed. One guest rose from the bench and stood beside it to the end. Another was first seen 350.2 units from the door, where 350 are allowed | **TO FILL** |
-| `lodging` | 24 held, 1 failed: Hulda stops 313 units before the bed. The claim was too strict | Every check held | **TO FILL** |
-| `wares` | 100 held, 15 failed, all with [one claim about the merchants' own gold](#which-gold-a-merchant-pays-with) | 113 held, 2 failed, with the same claim | **TO FILL** |
-| `rooms` | All 22 held | **TO FILL** | **TO FILL** |
-| `weeks` | 92 held, 8 failed: guests who came late, had no seat or were still there from the evening before, a cache that found no free place, and a rain of gold that brought nobody that evening and 6 on the next, where the rules ask for 18 | **TO FILL** | **TO FILL** |
+| `renew` | Nothing was played. Skyrim asked about the load order of the kept save of `town-4` | Every check held. 62,056 coins and 219 hands before and after the update, 12 of 15 masters counted out 854 coins, nobody left unpaid, and 14 of 14 guests with coin for a mug were in the Mare | 3da14b3: every check held, 14 of 14 in the Mare on the payday after the update |
+| `land` | 39 held, 1 failed: the test's own customer bought a shield in place of an ingot | Every check held, then 2 failed with 9c335a8: after a week away the bank was four days behind | f840ac2: every check held. After three days away the counter answers three questions in 2.8 seconds |
+| `heap` | 7 held, then the test itself was silent for two minutes and was closed | Every check held | 3ca6713: every check held. Six million in a rented room are left alone while the rent lasts, and on the next evening 2,220,000 of them are left |
+| `payday` | 15 held, 6 failed. At Chillfurrow nobody got a coin, at Pelagia nobody came to pay | 9 failed, all at Pelagia and from one cause: Severio stood still 937 units before the desk. After a minute the line ended and the books paid, as planned. Chillfurrow held completely, 342 of 342 coins | 1b0308e: every check held, also the robbery at Pelagia. All five who were paid and had the price of a mug were at the Mare |
+| `guests` | 47 held, then the last steps were not played, for the same reason as in `heap` | 2 failed. One guest rose from the bench and stood beside it to the end. Another was first seen 350.2 units from the door, where 350 are allowed. With 9c335a8 every check held | d4d4179: every check held |
+| `lodging` | 24 held, 1 failed: Hulda stops 313 units before the bed. The claim was too strict | Every check held | d4d4179: every check held. In a trial a lodger walked sixteen times between bed and bedroll. Four times the way was lost, and each time they began anew and arrived |
+| `wares` | 100 held, 15 failed, all with [one claim about the merchants' own gold](#which-gold-a-merchant-pays-with) | 113 held, 2 failed, with the same claim | 1b0308e: every check held, also the sale at a chest with a single coin |
+| `rooms` | All 22 held | 1 failed: one room was still wrong after four turns of the player | Every check held, with the first form of c7c00dd |
+| `weeks` | 92 held, 8 failed: guests who came late, had no seat or were still there from the evening before, a cache that found no free place, and a rain of gold that brought nobody that evening and 6 on the next, where the rules ask for 18 | 2 failed: three of twelve stood before free seats, and no bed was left for the test to buy | 3da14b3: all 119 checks held, as with c7c00dd before |
+| `days` | Not played | 6 failed, one cause: the bank needed minutes for 38 days, and the runner closed the game | 3da14b3: all 84 checks held, 38 days in 10.9 seconds |
+| `battery`, `before`, `siege`, `takeover`, `heist` | Not played | Not played | f840ac2: every check held |
+| `moved` | Not played | Not played | f840ac2: 47 held, 1 failed, the same as on 26 December. In one save Sigga is not at her bench on the first morning. Every coin and every day equals the reference |
+
+**60 coins for every home of Whiterun on a dull day** were played four times with 9c335a8 and later. The evening before nobody or one home was at an inn. That evening it was 37, 37, 35 and 40 homes and on the next 24, 22, 26 and 34, where the best payday before had brought 19, 22, 19 and 20.
+
+**A copy of a real save** (level 20, day 43, 9,983,780 coins, made with the release before) has gone on with these rules twice, light and with coin that weighs. The land went on home by home, with 62,056 coins and 220 hands before and after. With weight the player moved at 5 percent until all but 78,738 coins lay on the floor, and normally from 13,938 on. After a save, a death and a load every coin was there. With 3da14b3 every check of the light one held once more.
+
+| What these rounds have shown | Cause and repair |
+| --- | --- |
+| Severio stopped on the way to his desk, and no reminder reached him. | He watched the Companions fight the giant. A package decides whether somebody may stop for a fight, and whoever watches one hears nothing. The packages of payday no longer allow it. In a trial he walked from his field to the desk in 21 seconds while they fought. |
+| Three of twelve guests stood before free benches for a whole evening. | On a second evening in the same inn they have to walk to their seats before the player's eyes. Skyrim asks for a way once and does not notice if it is lost. The usher sends them aside with a mug and lets them look again. Lodgers on their way to a bed begin anew on the spot. |
+| The bank fell behind after days away, and a counter gave no answer for half a minute. | Skyrim lets one waiting caller into a script with each picture of the screen. Eight who asked ten times a second kept out the one who had the books. Now they ask later each time. 38 days took more than five minutes and take 14 seconds. |
+| 4.4 million coins were gone from a room at the inn that the player had paid for. | It counted as the market. While the player has rented a room, nobody comes by what lies in it. |
 
 **Still unexplained:** why the 342 coins of Chillfurrow never reached the pocket of the man who pays in the first round. It did not happen again. The script now compares pocket and note and puts back what is missing.
 
@@ -64,11 +78,11 @@ The window shows the coin in the shop's chest and the coin that the merchant car
 | Seen in the pictures of all four `wares` sessions of that day | With this rule the gold in all windows with a known chest adds up, 6 sales among 65 visits. If the purse paid first, Saadia, who shares Hulda's chest, would have carried 3 coins in one session, less than the game ever rolls, and in another 4 where the log says 6. |
 | Read in the installed files | The chests of the inns bring 100 coins, those of the market 50, a pawnbroker's 750, a smith's 1,000 and a little more. Everybody carries 5 to 23 coins besides, rolled anew whenever they are shown again. In SkyrimSE.exe the window lists the purse, then the chest, then what lies about in the shop, each time at the front, and pays from the front. |
 | Simulated, a fault of the mod | Whoever has already sold a lot there finds an empty chest, and then the purse pays. The script gave all of it back to the chest. So coin that the mine's crew had left with Hulda went into a chest that the stock game empties. Now the purse gets back what it has paid for our goods. The test failed before the repair and holds with it, and two planted faults are noticed. |
-| **Not seen in the game yet** | A sale at an empty chest. Visit 6 of `wares` now leaves a single coin in Hulda's: **TO FILL** |
+| Seen in the running game, evening of 27 December 2026, commit 1b0308e | A sale at a chest with a single coin. Hulda paid 2 for an ale of the player's. Afterwards the chest had 0 more and the purse 0 more, as it should be. |
 
 The claim in the first round had counted chest and purse together, after the game had rolled the purse anew. In the second round it expected the purse to pay first. Both times the claim was wrong, and no coin of the player or of the land was missing: 215 paid and 4 got were in the books.
 
-**Open, and not in these scripts:** Hulda's purse is also a box of the bank's town. On the second evening the town took 36 coins out of it again. In all four sessions her purse was 37 to 40 coins fuller as soon as she had been shown once more, although the town's log knows of nothing in that minute. That fits those 36 and a new roll of the dice. So most likely the game brings back what a script takes out of a rolled purse. In three of the four logs the town has also written down the new roll itself as a gift, 4 to 7 coins.
+**Repaired beside it:** Hulda's purse is also a box of the bank's town. In all sessions it was 37 to 48 coins fuller as soon as she had been shown once more after the town had taken 36 out. Most likely the game brings back what a script takes out of a rolled purse. The town booked every rise as a gift, so coin came from nowhere. Now a rise is hers, but for what an earlier roll had cost the town. [Tested offline](../tests/test_integration_town.py), and `battery` holds in Skyrim with it.
 
 ## The bank's house
 
@@ -139,7 +153,7 @@ Four parts join the finished mod: [the land and its clock](../integration/land.p
 | A stock ale at the old price lay in the window beside the dear one. | The game itself puts a bottle into the pocket of one merchant in four, and a window offers what its merchant carries. It is put away during a talk. |
 | After some talks a merchant had a bottle more in the pocket than before. | The game fills pockets again from time to time and takes out only what still has its mark. Our own moving had removed the mark. Now what the game brings is told from what is theirs. |
 | Somebody answered only after 2.3 seconds while a day was reckoned. | No fault. Whoever has just ended a talk waits five seconds before the next one, in Skyrim itself. The session had come back too early. |
-| After several days away the smith's shelf came after 6.7 seconds. | Not the land. The bank works off every hour of those days, and his shelf asks it. The release before does the same. Left alone, because step 2 replaces that catching up. |
+| After several days away the smith's shelf came after 6.7 seconds. | Not the land. The bank works off every hour of those days, and his shelf asks it. The release before does the same. [Repaired on the evening of the same day](#seen-in-skyrim-all-parts-together). |
 | The long table in the Bannered Mare stood six units before the first step of the stairs. Nobody could go up to the room for rent, neither Hulda with a guest nor the player without a jump. It was in the release that was installed on 27 December at 07:30, and a trial for the next one found it at 09:40. | A bench stands there instead, and a test asks for the way from the hall to every bed and door of both inns. In Skyrim somebody has climbed the stairs since and slept in that bed, and all 41 claims of `guests` hold. |
 | On paydays some guests of the Bannered Mare never set out, and three had no seat. One climbed over the new table. | Some chose their evening too late, and nobody asked them again for an hour. Stock people and miners sat on the chairs near three places, and the table was wider than planned. Everybody who sits has a place on a bench of our own now, both tables are cut out of the walk map, and whoever chooses late is asked again a few seconds later. |
 
@@ -160,10 +174,11 @@ What was open here has been answered [since](#the-land-breathes): nobody waits w
 
 ## Next action
 
-1. **Let Skyrim play the sessions of step 2 again**, one at a time and in this order. The first three protect every save. Those whose third round is open [above](#seen-in-skyrim-all-parts-together) come first.
+1. **After a change let Skyrim play the sessions again**, one at a time and in the order below. The first three protect every save.
 2. **Install it in the owner's game** after a yes, and switch the weight of coin on with `--heavy` after a yes of its own.
-3. **The hand-over, the other half of step 2.** Bank, mine, smithy and hall of Whiterun hand over to the fabric, so what a player does there reaches the land.
-4. Somebody plays by hand what no session can: picking a pocket with one's own fingers, and the bank's house.
+3. **The gold rush**, first the crowd and then the strangers, the camp and the second inn. [The roadmap](ROADMAP.md#the-fabric-enters-the-game-in-seven-steps) says what each has to prove.
+4. **The hand-over, the other half of step 2.** Bank, mine, smithy and hall of Whiterun hand over to the fabric, so what a player does there reaches the land.
+5. Somebody plays by hand what no session can: picking a pocket with one's own fingers, and the bank's house.
 
 | Session | Minutes | What it shows | If it fails |
 | --- | ---: | --- | --- |

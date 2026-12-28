@@ -15,7 +15,11 @@ Seen in Skyrim on 27 December 2026:
 - Hours that go by at once leave yesterday's guests at the inn. For a minute they went on with the evening before,
   whatever they were asked, until the player came in. So for those Meant() asks what their packages would ask.
 - Whoever the game has never loaded can be back in the closed room as soon as the player comes in. Nobody who had been
-  loaded before was. So in the first seconds after that Enter() lets whoever is missing come in by the door.}
+  loaded before was. So in the first seconds after that Enter() lets whoever is missing come in by the door.
+- If the player was at that inn the evening before and only in one other room since, those who want a seat do not sit when
+  the player comes in. They walk there now, and some never set out or stop halfway: five of 76 in eight such evenings, and
+  two more after a load in the full inn. They stood before a free seat for as long as somebody looked. Help() sees to them.
+  With it one who had not moved since the player came in had a seat 24 seconds later.}
 
 Actor[] Property People Auto
 ObjectReference[] Property Places Auto
@@ -50,7 +54,7 @@ Float Property Pause = 3.0 AutoReadOnly Hidden
 Int Property Rounds = 4 AutoReadOnly Hidden
 {So often it looks who is missing after the player has come into an inn, once a second,}
 Int Property Seldom = 8 AutoReadOnly Hidden
-{and then every so many seconds, as long as the player stays.}
+{and then every so many seconds, as long as the player stays. So often it also looks who stands before a seat.}
 Int Property Second = 0x1855 AutoReadOnly Hidden
 {The number of the global in our plugin that says how many sit at the second inn tonight. The packages there ask for it.}
 Int Property Heard = 0 Auto Hidden
@@ -71,6 +75,9 @@ Bool word = False ; The land has had news, and nobody has worked on it yet
 Cell last ; The room in which the player was a second ago
 Int stay = 0 ; and for how many seconds, as Enter() counts them
 GlobalVariable sign ; The one of Second
+Bool[] aside ; Who found no way to a seat and stands with a mug until the next look
+Float[] stoodX ; Where each of them was at the last look for such people
+Float[] stoodY
 
 Event OnInit()
     RegisterForSingleUpdateGameTime(0.05)
@@ -132,6 +139,15 @@ Function Begin()
     NextHour(now)
     Bool jumped = now - missedAt < Late
     missedAt = -99.0
+    If aside
+        Int i = People.Length
+        While i > 0
+            i -= 1
+            If aside[i]
+                Turn(i, False) ; Or they would begin the next evening like that
+            EndIf
+        EndWhile
+    EndIf
     If Pockets
         Pockets.Fill()
         Pockets.Drink(True) ; If it is later than nine by now, nobody has seen how they sat there
@@ -161,6 +177,9 @@ Function Enter()
             If !Inns[t].IsLocked()
                 Fetch(t * each, each, player)
             EndIf
+            If Pockets && stay % Rounds == 0 ; Those who lodge there have no seat to look for
+                Help(t * each, each, stay > Rounds)
+            EndIf
             Return
         EndIf
     EndWhile
@@ -175,6 +194,50 @@ Function Fetch(Int first, Int many, Actor player)
             Bring(i, closed, People[i].GetCurrentPackage(), closed, player, False)
         EndIf
     EndWhile
+EndFunction
+
+; Whoever came for a seat, does not sit and has not moved since the last look has lost the way there. The game looks for
+; another way only after it has heard that the first one failed (SkyrimSE.exe 1.7.104: 140486DD0, 14045F920), or when a new
+; package begins. So they stand with their mug like others until the next look, and then look for a seat again. That never
+; ends, because there are other reasons to stand still. Whoever watches a brawl has got up, does not hear anybody until it
+; is over, and still has the same package by name. A moment later all of them have to be free to sit down.
+; again: there was a look since the player came in.
+Function Help(Int first, Int many, Bool again)
+    If !aside
+        aside = new Bool[64]
+        stoodX = new Float[64]
+        stoodY = new Float[64]
+    EndIf
+    Int i = first + many
+    While i > first
+        i -= 1
+        Actor who = People[i]
+        Float x = who.GetPositionX()
+        Float y = who.GetPositionY()
+        If aside[i] || (again && Math.abs(x - stoodX[i]) + Math.abs(y - stoodY[i]) < 30.0 && Seeks(i))
+            Turn(i, !aside[i])
+        EndIf
+        stoodX[i] = x
+        stoodY[i] = y
+    EndWhile
+EndFunction
+
+; Whether this guest is at the inn for a seat, has none, and is not just talking to the player. Of the two packages for an inn
+; the first is that of those who sit.
+Bool Function Seeks(Int i)
+    Actor who = People[i]
+    Int way = Evenings.Find(who.GetCurrentPackage())
+    If way < 0 || way % 2 == 1 || who.GetSitState() != 0 || !Inside(i)
+        Return False
+    EndIf
+    Return !who.IsDead() && !who.IsInDialogueWithPlayer()
+EndFunction
+
+; The package for a seat asks for this value, and the one after it lets them stand.
+Function Turn(Int i, Bool to)
+    aside[i] = to
+    People[i].SetActorValue("Variable07", to as Int)
+    People[i].EvaluatePackage()
 EndFunction
 
 ; Whether this guest is at the inn.

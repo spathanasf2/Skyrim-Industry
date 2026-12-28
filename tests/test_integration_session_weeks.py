@@ -5,12 +5,15 @@ A session takes nearly a minute here, so each class plays one."""
 import math
 import struct
 import unittest
+from unittest.mock import patch
 
 from integration import esp, heap, live, session_land, session_rooms, session_weeks
+from integration.fake_people import Actor
 from integration.session_weeks import FARMS, PICTURES, PLAN, RAIN, TOWNS, boards, met, shut, signs_of
 from records import iter_records
 from tests import silence, whole_mod
 from tests.test_integration_compile import creation_kit
+from tests.test_integration_guests import idle
 from tests.whole_mod import other_words
 
 
@@ -143,6 +146,15 @@ class SessionTests(unittest.TestCase):
         self.assertLess(there[0], there[-1])
         self.assertTrue([row for row in rows if row[:3] == ["weeks", "came", str(i)]])
 
+    def test_on_the_second_evening_in_a_row_some_find_no_way_to_their_seat(self):
+        """As in Skyrim. Here every third one does, and at the last look all of them sit."""
+        i = len(PLAN) - 1 - [kind for kind, *_ in reversed(PLAN)].index("Mare")
+        self.assertEqual(PLAN[i - 1][0], "Mare")
+        rows = [line.split(",")[2:] for line in self.log.lower().splitlines() if line.startswith(f"weeks,guest,{i},")]
+        up = {row[2] for row in rows if row[1] == "0" and row[4] == "1" and row[5] == "0"}
+        down = {row[2] for row in rows if row[1] == "2" and row[5] == "3"}
+        self.assertTrue(up & down, rows)
+
     def test_the_judge_reads_a_log_that_breaks_off_anywhere(self):
         lines = self.log.splitlines()
         for n in range(1, len(lines), 9):
@@ -208,17 +220,38 @@ class SessionTests(unittest.TestCase):
                 (other(f"gold,{at('left')},", (3, "20001")), f"{name('left')}: as much lies there"),
                 (other(f"rain,{at('rain')},", (4, "60")), f"{name('rain')}: every home of Whiterun"),
                 (other(f"rain,{at('rain')},", (5, "99")), f"{name('rain')}: on that evening or the next"),
-                (other(f"beds,{at('beds')},", (4, "12")), f"{name('beds')}: every bed was for sale"),
+                (other(f"beds,{at('beds')},", (4, "12")), f"{name('beds')}: no bed is left"),
+                (other(f"beds,{at('beds')},", (5, "0")), f"{name('beds')}: no bed is left"),
                 (other("done,", (2, "3")), "The session reached its end")):
             with self.subTest(complaint, new=new[:40]):
                 failed = failures(other_words(self.log, old, new))
                 self.assertEqual([title[:len(complaint)] for title in failed], [complaint])
+        old, new = other(f"beds,{at('beds')},", (3, "0"))  # Strangers had taken all of them before
+        self.assertEqual(failures(other_words(self.log, old, new)), [])
         self.assertIn(f"{name('robbed')}: those behind the robbery got nothing", failures(
             self.log.lower().replace(f"weeks,line,{at('robbed')},", f"weeks,line,{at('robbed')},0,0,0,0,0,0\nweeks,line,99,")))
 
 
 @unittest.skipUnless(creation_kit(), "needs the installed game and the Creation Kit")
 class FaultTests(unittest.TestCase):
+    def test_guests_who_stand_before_a_free_seat_are_noticed(self):
+        """A planted fault: the usher does nothing for them. So it was in Skyrim on 27 December 2026."""
+        with idle("SIUsher", "Help"):
+            failed, *_ = play()
+        self.assertTrue(failed)
+        self.assertEqual([claim for claim in failed if not claim.endswith((
+            "everybody who wants a seat has one", "nobody stands still where a seat is free"))], [])
+
+    def test_guests_whom_no_new_package_sets_going_are_noticed(self):
+        """A planted fault: the usher sends them aside, and they do not hear it. In Skyrim they did, but only two have been
+        seen, so the session has to tell the one from the other."""
+        choose = Actor._choose
+        with patch.object(Actor, "_choose", lambda who, game: None if who.stands else choose(who, game)):
+            failed, log, _ = play()
+        self.assertEqual({claim.rpartition(": ")[2] for claim in failed}, {
+            "everybody who wants a seat has one", "nobody stands still where a seat is free"})
+        self.assertNotRegex(log.lower(), r"weeks,guest,\d+,\d,\d+,1,3,")  # None of them stands aside
+
     def test_a_part_that_nobody_tells_about_the_evening_is_noticed(self):
         """What only the whole can show: each part works by itself, but the street does not know two of them. Then the
         shops know nothing of the land, and no room is ever boarded up. Which streets show it follows from the land with

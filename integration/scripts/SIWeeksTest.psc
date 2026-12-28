@@ -378,7 +378,8 @@ Function Sit(Int i)
     Say("sit," + i + "," + (Utility.GetCurrentRealTime() - began) + "," + up)
 EndFunction
 
-; How many are there for a seat and have none. Of the two packages for an inn the first is that of those who sit.
+; How many are there for a seat and have none. Of the two packages for an inn the first is that of those who sit. The usher
+; sends somebody aside for a while who has found no way to a seat, and that person waits for one as well.
 Int Function Standing()
     Cell here = Inns[inn].GetParentCell()
     Int up = 0
@@ -387,11 +388,15 @@ Int Function Standing()
         Actor who = Usher.People[inn * Ranks.Length + k]
         If who.GetParentCell() == here && who.GetSitState() != 3
             Int way = Usher.Evenings.Find(who.GetCurrentPackage())
-            up += (way >= 0 && way % 2 == 0) as Int
+            up += (way >= 0 && (way % 2 == 0 || Aside(who))) as Int
         EndIf
         k += 1
     EndWhile
     Return up
+EndFunction
+
+Bool Function Aside(Actor who)
+    Return who.GetActorValue("Variable07") as Int == 1
 EndFunction
 
 ; Somebody who has waited until the evening comes in a little later. How long until as many are there as the land says?
@@ -417,9 +422,17 @@ Function Ready(Int i)
     Say("ready," + i + "," + there + "," + (Utility.GetCurrentRealTime() - began) + "," + (Usher.Settled as Int))
 EndFunction
 
-; Each guest who is there or wants to be: the place, whether they are there, what they are about (1 the inn, 2 home, 0
-; something else), whether they sit, where, and the coin in their pocket. After hours that went by at once somebody in the
-; closed room may still have the package of the evening before. The usher leaves them there, so that is no wish.
+; While a bard sings, a quest of the stock game takes up to five people out of their seats and lets them stand around him. For
+; that it has a package for each of the five.
+Bool Function Listens(Package wish)
+    Return wish && wish.GetFormID() >= 0x108EDC && wish.GetFormID() <= 0x108EE0
+EndFunction
+
+; Each guest who is there or wants to be: the place, whether they are there, what they are about (1 the inn, 3 the inn, but
+; they have found no way to a seat and stand aside, 4 the bard, 2 home, 0 something else), whether they sit, where, and the
+; coin in their pocket. Whoever was sent aside and still has the package for a seat has not heard it, and that is a 1.
+; After hours that went by at once somebody in the closed room may still have the package of the evening before. The usher
+; leaves them there, so that is no wish.
 Function Guests(Int i, Int turn)
     Cell here = Inns[inn].GetParentCell()
     Int k = 0
@@ -428,12 +441,18 @@ Function Guests(Int i, Int turn)
         Package wish = who.GetCurrentPackage()
         Bool inside = who.GetParentCell() == here
         Int about = 0
-        If Usher.Evenings.Find(wish) >= 0
+        Int way = Usher.Evenings.Find(wish)
+        If way >= 0
             about = (inside || Usher.Meant(inn * Ranks.Length + k)) as Int
+            If about == 1 && way % 2 == 1 && Aside(who)
+                about = 3
+            EndIf
         ElseIf Usher.Homes.Find(wish) >= 0
             about = 2
+        ElseIf Listens(wish)
+            about = 4
         EndIf
-        If inside || about == 1
+        If inside || about == 1 || about == 3
             String row = i + "," + turn + "," + k + "," + (inside as Int) + "," + about + "," + who.GetSitState()
             row += "," + who.GetPositionX() + "," + who.GetPositionY() + "," + who.GetPositionZ()
             Say("guest," + row + "," + who.GetItemCount(Gold))

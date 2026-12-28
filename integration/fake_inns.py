@@ -14,6 +14,15 @@ And of the way to an inn: with game.unseen = math.inf people whom nobody sees ar
 were in Skyrim on 27 December 2026. Eighteen guests were called to the Mare while the player waited there, half of them
 from the gate, and all came in by its doors within nine seconds. So here they stop behind the door of the room in which
 the player is, and walk on from there.
+
+A fault of the same day, for tests that ask:
+
+    person.jams = 1    # So many times the next way to a seat is lost. They stand where they are, the game still names the
+                       # package for the seat, and nobody can ask them to sit down. Another package sets them going, or
+                       # MoveTo. Two whom SIUsher.psc sent aside have shown the first of these since
+    game.loses = True  # That happens to every third guest with a seat when the player comes back to a room from only one
+                       # other. In Skyrim it was three of twelve at most, on most evenings nobody, and only guests whom the
+                       # usher had carried there in the meantime
 """
 
 import math
@@ -76,14 +85,19 @@ for _name in ("SetValue", "SetValueInt", "set_Value"):
 ff.GlobalVariable.constant = False
 _begin, _furnish = rehearse.World.__init__, rehearse.World._furnish
 vm._spelling.cache_clear()
-_arrive, _activate, _walk = Actor.arrive, ff.ObjectReference.Activate, Actor._walk
+_arrive, _activate, _walk, _choose = Actor.arrive, ff.ObjectReference.Activate, Actor._walk, Actor._choose
 
 
 def arrive(self, game, cell, position):
-    before = self.cell
+    before, self.stands = self.cell, False
     _arrive(self, game, cell, position)
     if self is game.player and cell is not before:
         game.tell(self, "OnLocationChange", None, None)
+        back, self.last = self.last is cell, before
+        if back and getattr(game, "loses", False):
+            for who in [who for who in game.living if isinstance(who, Actor) and who.base.rolled and who.cell is cell
+                        and who.current and who.current.posture[0]][::3]:
+                who.jams, who.told = 1, True
 
 
 def walk(self, game, units):
@@ -96,6 +110,18 @@ def walk(self, game, units):
             if self.way:
                 return
     _walk(self, game, units)
+
+
+def choose(self, game):
+    """Whoever has lost the way to a seat stands there for as long as they have the same package."""
+    before = self.current
+    _choose(self, game)
+    if self.current is not before:
+        self.stands = False
+    if self.jams and self.current and self.current.posture[0] and not self.stands:
+        self.jams, self.stands = self.jams - 1, True
+    if self.stands:
+        self.way, self.arrived, self.seat = [], False, None
 
 
 @native
@@ -124,7 +150,9 @@ def furnish(self, record):
         self.form(record.id).constant = bool(record.flags & lodging.CONSTANT)
 
 
-Actor.arrive, ff.ObjectReference.Activate, Actor._walk = arrive, Activate, walk
+Actor.arrive, ff.ObjectReference.Activate, Actor._walk, Actor._choose = arrive, Activate, walk, choose
+Actor.jams, Actor.stands = 0, False
+Actor.last = None  # The room of the player before this one
 rehearse.World.__init__, rehearse.World._furnish = begin, furnish
 
 

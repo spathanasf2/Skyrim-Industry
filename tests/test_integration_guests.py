@@ -13,6 +13,7 @@ import re
 import shutil
 import struct
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -284,6 +285,11 @@ class Evenings:
         return tuple(sum(who.cell.id == rooms[t] and not who.dead and not who.disabled
                          for who in self.people[EACH * t:EACH * (t + 1)]) for t in range(2))
 
+    def ask(self, who):
+        """The way that a guest has chosen, without the name of the inn, and whether they sit."""
+        name = who.current.name
+        return next(way for way in guests.WAYS if name.startswith(way)), who.GetSitState(self.game)
+
     def home(self):
         lodge = self.game.find("SIGuestLodge")
         return sum(who.cell is lodge for who in self.people)
@@ -330,13 +336,18 @@ class RecordTests(unittest.TestCase):
                 person = self.own("person", t, i)
                 members = dict(struct.unpack("<Ib3x", data) for tag, data in person.fields if tag == b"SNAM")
                 self.assertEqual(members[self.names["SIGuests"].id], rank)
-                evening, home = (self.rows[int.from_bytes(data, "little")]
-                                 for tag, data in person.fields if tag == b"PKID")
-                asks = [esp.read_condition(data) for tag, data in evening.fields if tag == b"CTDA"]
-                self.assertEqual([(ask[0], ask[1], ask[2], ask[3]) for ask in asks], [
-                    ("GetFactionRank", self.names["SIGuests"].id, "<=", tonight) if t else
-                    ("GetItemCount", 0xF, ">=", self.names["SIMug"].id)])
-                self.assertEqual(struct.unpack("<bbBbb3xi", evening.first(b"PSDT")), (-1, -1, 0, 20, -1, 240))
+                *evenings, home = (self.rows[int.from_bytes(data, "little")]
+                                   for tag, data in person.fields if tag == b"PKID")
+                sits = inn["guests"][i]["does"] == "sits"  # Whoever finds no way to a seat stands like the others
+                self.assertEqual([one.name for one in evenings], [
+                    f"{way}{inn['name']}" for way in guests.WAYS[0 if sits else 1:2]])
+                for evening in evenings:
+                    asks = [esp.read_condition(data)[:4] for tag, data in evening.fields if tag == b"CTDA"]
+                    self.assertEqual(asks, [
+                        ("GetFactionRank", self.names["SIGuests"].id, "<=", tonight) if t else
+                        ("GetItemCount", 0xF, ">=", self.names["SIMug"].id),
+                        *[tuple(guests.SEEKS)] * (evening is not evenings[-1])])
+                    self.assertEqual(struct.unpack("<bbBbb3xi", evening.first(b"PSDT")), (-1, -1, 0, 20, -1, 240))
                 self.assertIsNone(home.first(b"CTDA"))
                 there, = struct.unpack("<4xI", self.own("guest", t, i).first(b"XLKR"))
                 self.assertEqual(there, self.own("place", t, i).id)
@@ -682,6 +693,119 @@ class EveningTests(unittest.TestCase):
         self.assertEqual(inns.inside()[1], EACH - 2)
         inns.game.play(0.06)  # Eleven seconds
         self.assertEqual(inns.inside()[1], EACH)
+
+    def lose(self, inns, t, times=1, who=(0, 5, 13)):
+        """A full inn. As the player comes in these guests lose the way to their seat so many times in a row."""
+        inns.game.unseen = math.inf
+        inns.at(12)
+        inns.game.wait(8.2)
+        inns.news(34, 34)
+        inns.enter(t)
+        inns.game.play(0.5)  # Now the game knows all of them, and nobody comes later by the door
+        inns.game.leave()
+        inns.game.play(0.01)
+        lost = [inns.people[EACH * t + i] for i in who]
+        for one in lost:
+            one.jams, one.told = times, True
+        inns.enter(t)
+        inns.game.play(Fraction(3, 180))  # Three seconds
+        self.assertEqual([inns.ask(one) for one in lost], [("SIGuestSits", 0)] * len(lost))
+        return lost
+
+    def test_whoever_finds_no_way_to_a_seat_stands_aside_with_a_mug_and_then_sits_down(self):
+        """On 27 December 2026 three of twelve stood before free seats of the Mare for as long as somebody looked, with the
+        right package and at the same spot to the sixth digit."""
+        for t in range(2):
+            inns, carried = Evenings(), []
+            lost = self.lose(inns, t)
+            with patch.object(Actor, "arrive", lambda who, *_: carried.append(who)), self.subTest(INNS[t]["name"]):
+                seen = []
+                for _ in range(27):
+                    inns.game.play(Fraction(1, 180))
+                    seen.append({inns.ask(one) for one in lost})
+                self.assertIn({("SIGuestStands", 0)}, seen)
+                self.assertEqual(seen[-1], {("SIGuestSits", 3)})
+                self.assertEqual(carried, [])  # Nobody is moved before the player's eyes
+            self.assertEqual(inns.inside(), (EACH, EACH))
+
+    def test_without_that_they_stand_there_until_midnight(self):
+        """A planted fault: the usher does not look for such people."""
+        with idle("SIUsher", "Help"):
+            inns = Evenings()
+        lost = self.lose(inns, 0)
+        for hour in (21, 22, 23):  # The game lets them choose anew every fifteen seconds
+            inns.at(hour)
+            self.assertEqual({inns.ask(one) for one in lost}, {("SIGuestSits", 0)})
+
+    def test_whoever_loses_the_way_again_and_again_has_a_seat_in_the_end(self):
+        inns = Evenings()
+        lost = self.lose(inns, 0, times=4)
+        inns.game.play(Fraction(75, 180))
+        self.assertEqual({inns.ask(one) for one in lost}, {("SIGuestSits", 3)})
+
+    def test_whoever_stands_aside_as_the_player_leaves_sits_on_the_next_evening(self):
+        inns = Evenings()
+        lost = self.lose(inns, 0)
+        inns.game.play(Fraction(8, 180))
+        self.assertEqual({inns.ask(one) for one in lost}, {("SIGuestStands", 0)})
+        inns.game.leave()
+        inns = Evenings(inns.game.load(), news=None)
+        inns.at(3)
+        self.assertEqual(inns.home(), 2 * EACH)
+        inns.at(19.3)
+        inns.news(34, 34)
+        inns.at(21)
+        self.assertEqual({inns.ask(inns.people[i]) for i in (0, 5, 13)}, {("SIGuestSits", 3)})
+
+    def test_after_a_brawl_everybody_sits_down_again(self):
+        """Whoever watches a fight gets up and hears nobody, and the game goes on naming the package for the seat (SkyrimSE.exe
+        1.7.104: 140739C10). So they look like people who have lost their way, all fourteen of them."""
+        inns = Evenings()
+        self.lose(inns, 0, times=0, who=())
+        inns.game.play(0.1)
+        crowd = [who for who in inns.people[:EACH] if inns.ask(who) == ("SIGuestSits", 3)]
+        self.assertEqual(len(crowd), sum(guest["does"] == "sits" for guest in INNS[0]["guests"]))
+        for long in (7, 20, 26, 32, 40, 200):  # Seconds
+            for who in crowd:
+                who.stares, who.arrived, who.seat = True, False, None
+            inns.game.play(Fraction(long, 180))
+            self.assertEqual({inns.ask(who) for who in crowd}, {("SIGuestSits", 0)})
+            for who in crowd:
+                who.stares, who.told = False, True
+            with self.subTest(long):
+                inns.game.play(Fraction(14, 180))
+                self.assertEqual({inns.ask(who) for who in crowd}, {("SIGuestSits", 3)})
+        self.assertEqual(inns.inside(), (EACH, EACH))
+
+    def test_whoever_talks_to_the_player_or_is_dead_is_left_alone(self):
+        inns = Evenings()
+        talks, dead, other = self.lose(inns, 0)
+        dead.Kill(inns.game)
+        inns.game.talk = SimpleNamespace(person=talks)
+        inns.game.play(Fraction(9, 180))
+        self.assertEqual([who.GetActorValue(inns.game, "Variable07") for who in (talks, dead, other)], [0, 0, 1])
+        inns.game.talk = None
+        inns.game.play(Fraction(27, 180))
+        self.assertEqual({inns.ask(who) for who in (talks, other)}, {("SIGuestSits", 3)})
+
+    def test_nobody_else_is_sent_aside(self):
+        """Those who sit, those who have come to stand, and whoever still walks in from the door."""
+        inns, told = Evenings(), []
+        inns.at(12)
+        inns.enter(0)
+        inns.game.wait(8.2)
+        real = Actor.SetActorValue
+
+        @functools.wraps(real)
+        def noted(who, game, name, value):
+            told.append((who, name, value))
+            real(who, game, name, value)
+
+        with patch.object(Actor, "SetActorValue", noted):
+            inns.news(34, 34)
+            inns.game.play(1.5)
+            self.assertEqual(inns.seated(), (EACH, EACH))
+        self.assertEqual(told, [])
 
     def test_yesterdays_guests_have_gone_home_when_a_day_goes_by_at_once(self):
         """At the Bee on 27 December 2026 eight guests sat on the evening after payday where the land had four. People whom
@@ -1314,6 +1438,28 @@ class SessionTests(unittest.TestCase):
                 "What the player took is gone from the books, what they gave is there, and both only once",
                 "A dead guest still has their coin, and the pocket knows who took it"})
 
+    def test_the_judge_knows_a_pause_from_somebody_who_stands_there_for_good(self):
+        """The rows are made up after the evening on which three of twelve stood. about is 1 for the inn and 3 for the inn
+        without a way to a seat."""
+        sits, stands, aside, walks = (1, 1, 3), (1, 1, 0), (1, 3, 0), (1, 1, 0)
+        rows = {i: (*sits, *INNS[0]["guests"][i]["at"]) for i in range(EACH) if INNS[0]["guests"][i]["does"] == "sits"}
+
+        def failed(first, last, spare=0):
+            looks = {0: {**rows, 0: first}, 2: {**rows, 0: last}}
+            return [claim.partition(": ")[2] for claim, held, _ in session_guests.visit(0, 34, looks, spare, {*rows})
+                    if not held]
+
+        spot, other, seat = (-83.0, 185.0, 68.0), (-60.0, 150.0, 68.0), "everybody who wants a seat has one"
+        self.assertEqual(failed((*stands, *spot), rows[0]), [])
+        self.assertEqual(failed((*stands, *spot), (*stands, *spot)), [seat, "nobody stands still where a seat is free"])
+        self.assertEqual(failed((*stands, *spot), (*stands, *spot), 1), ["nobody stands still where a seat is free"])
+        self.assertEqual(failed((*walks, *spot), (*walks, *other), 1), [])
+        self.assertEqual(failed((*walks, *other), (*aside, *spot), 1), [])
+        self.assertEqual(failed((*stands, *spot), (*aside, *spot), 1), ["nobody stands still where a seat is free"])
+        bard, listens = (380.0, -640.0, 68.0), (1, 4, 0)  # Farther from the own place than anybody else may stand
+        self.assertEqual(failed((*listens, *bard), (*listens, *bard)), [])
+        self.assertEqual(failed((*listens, *bard), (1, 0, 0, *bard)), [seat, "nobody is stuck"])
+
     def test_every_claim_about_an_inn_can_fail(self):
         _, log, _ = play()
         guest = next(line for line in log.lower().splitlines() if line.startswith("guests,guest,1,34,2,3,"))
@@ -1371,6 +1517,12 @@ class OldSaveTests(unittest.TestCase):
         inns.enter(0)
         inns.game.play(0.4)
         self.assertEqual((inns.inside()[0], inns.coin(0) > 0), (before, True))
+        lost = inns.people[0]  # The script of that save has no list of those who find no way to a seat
+        lost.jams, lost.told = 1, True
+        inns.game.play(0.01)
+        self.assertEqual(inns.ask(lost), ("SIGuestSits", 0))
+        inns.game.play(0.2)
+        self.assertEqual(inns.ask(lost), ("SIGuestSits", 3))
         inns.game.leave()
         for _ in range(3):  # From the next evening on their purses count
             inns.at(19.6)

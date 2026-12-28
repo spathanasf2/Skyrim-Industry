@@ -86,6 +86,8 @@ def troubles(t, here):
 
 def visit(t, number, looks, spare=0, wanted=None):
     """What one visit shows. looks has {guest: (inside, about, sits, x, y, z)} for the moment of coming in and later.
+    about is 1 for the inn, 3 for the inn if the usher has sent them aside because they found no way to a seat, and 4 for the
+    song of a bard, for which the stock game takes people out of their seats. On 27 December 2026 it took four at once.
 
     wanted: those with coin for tonight. Without it the first ones, as many as come at that number.
     spare: so many may do something else. On one payday of the two weeks in Skyrim two of fifteen came late, and one
@@ -96,16 +98,21 @@ def visit(t, number, looks, spare=0, wanted=None):
     else:
         first = "those with coin for a mug"
     begin, last = looks.get(0, {}), looks.get(2, {})
-    wish, there = ({i for i, row in begin.items() if row[k] == 1} for k in (1, 0))
+    wish, there = ({i for i, row in begin.items() if row[k] in (1, 3, 4)} for k in (1, 0))
     yield f"{name}: {first} want to be there", wish <= wanted and len(wanted - wish) <= spare, f"{sorted(i + 1 for i in wish)}"
     yield f"{name}: all of them are there when the player comes in", there <= wanted and len(wanted - there) <= spare, f"{len(there)} there"
     here = {i: row[2:] for i, row in last.items() if row[0]}
-    seats = {i for i in wanted if INNS[t]["guests"][i]["does"] == "sits"}
+    listen = {i for i, row in last.items() if row[1] == 4}
+    seats = {i for i in wanted - listen if INNS[t]["guests"][i]["does"] == "sits"}
     without = [i + 1 for i in sorted(seats) if here.get(i, [0])[0] != 3]
     yield f"{name}: everybody who wants a seat has one", len(without) <= spare, (
         f"{len(seats) - len(without)} of {len(seats)}, without one {without}")
+    since = {1: looks.get(1, begin), 3: begin}  # Somebody aside may stand where they were a moment ago, but not for good
+    still = [i + 1 for i in sorted(seats) if here.get(i, [3])[0] != 3
+             and last[i][3:6] == since.get(last[i][1], {}).get(i, ())[3:6]]
+    yield f"{name}: nobody stands still where a seat is free", not still, f"{still}"
     climbs = [f"{i + 1} was at the height of {row[5]:.0f}" for i, row in begin.items() if row[0] and row[5] >= HIGH]
-    found = climbs + [f"{i + 1} is {why}" for i, why in troubles(t, here)]
+    found = climbs + [f"{i + 1} is {why}" for i, why in troubles(t, here) if i not in listen]
     yield f"{name}: nobody is stuck", not found and len(here) >= len(wanted) - spare, "; ".join(found)
 
 

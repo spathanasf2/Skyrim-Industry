@@ -2,12 +2,13 @@
 
 from fractions import Fraction
 import struct
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from integration import live, session_rooms
 from integration.session_rooms import PICTURES, PLAN, met
-from tests import whole_mod
+from tests import silence, whole_mod
 from tests.test_integration_compile import creation_kit
 from tests.test_integration_rooms import whole
 from tests.whole_mod import altered, other_words, rewritten
@@ -36,6 +37,31 @@ class RoomTests(unittest.TestCase):
         for options in (dict(frame=Fraction(16, 1000)), dict(pace=Fraction(1, 60), seed=1)):
             with self.subTest(**options):
                 self.assertEqual(play(**options)[0], [])
+
+    def test_even_eight_slow_turns_never_look_like_a_frozen_game(self):
+        """They take three minutes, and session.py closes the game after two without a line. Here the rooms look around only
+        every fifty seconds, so the last turns do not help either."""
+        def look(scripts):
+            return scripts["SIRooms"].states[""]["onupdate"] if "SIRooms" in scripts else SimpleNamespace(code=[])
+
+        with rewritten(look, 15.0, 50.0), silence.measured() as longest:
+            failed, log, _ = play()
+        self.assertEqual(failed, ["Whiterun with 50 homes: 0 rooms are boarded up"])
+        self.assertIn("rooms,turned,0,8,", log.lower())
+        self.assertLess(longest[0][0], silence.MOST, longest[0][1])
+
+    def test_every_quarter_turn_has_room_for_a_look(self):
+        """The player turned every sixteen seconds at first, and on 27 December 2026 one of nine rooms was still wrong after
+        four turns. With a picture every 24 ms the old rhythm writes the same line here."""
+        def change(scripts):
+            return scripts["SIRoomsTest"].states[""]["change"] if "SIRoomsTest" in scripts else SimpleNamespace(code=[])
+
+        slow = dict(frame=Fraction(24, 1000))
+        self.assertEqual(play(**slow)[0], [])
+        with rewritten(change, 22.5, 16.0), rewritten(change, 8, 4):
+            failed, log, _ = play(**slow)
+        self.assertEqual(failed, ["Whiterun with 50 homes: 0 rooms are boarded up"])
+        self.assertIn("rooms,state,0,50,12,9,4,1,1,11,11", log.lower())
 
     def test_a_lamp_that_burns_in_an_empty_room_is_noticed(self):
         change = altered(number("MareAtticLamp1"), b"XESP", lambda data: data[:4] + struct.pack("<I", 1))

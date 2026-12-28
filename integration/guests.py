@@ -26,7 +26,8 @@ guests     in the order of ranks. does says whether somebody sits near that plac
 
 Whoever sits takes any free seat of the furniture within SEARCH of the own place. So each place reaches seats enough for
 everybody who could be there first. In the Mare those are only our own, because nine people of the stock game and the
-four of the mine need the others. Nor does the way to a place from any door lead across a table, because a box cuts each
+four of the mine need the others. Whoever finds no way to a seat stands with a mug like others, for as long as
+SIUsher.psc says so. Nor does the way to a place from any door lead across a table, because a box cuts each
 out of the walk map. So nothing of ours may stand at the foot of the stairs or in a doorway. The first bench of the Mare
 was a table until it turned out that nobody could pass it on the way up to the room for rent.
 
@@ -68,6 +69,7 @@ BOX, CUTS, TALL, RAISED = "000021", 49, 54, 44
 PURSES = "Mare"  # The inn where the pocket decides. At the other one ranks do
 HAND = "Farmhand"  # So those are called of whom each can stand for a single hand of a farm
 HOMES = 240  # In the land, all towns together
+SEEKS = ["GetActorValue", 74, "==", 0]  # Variable07. SIUsher.psc sets it to 1 for whoever has found no way to a seat
 CITIZEN = "01326B"  # A class
 OUT_OF_EVENTS = "0ABDAE"  # Whoever is in this stock faction gets no part in a random event
 UNSEEN, STANDING = "00003B", "097539"  # A mark, and one at which people stand and drink
@@ -175,12 +177,13 @@ class Guests:
         self.plugin.place(self.raw(inn["house"]), number("house", t), self.raw(UNSEEN), inn["behind"], persistent=True)
         asks = (["GetItemCount", "Gold", ">=", "SIMug"] if name == PURSES else
                 ["GetFactionRank", "SIGuests", "<=", land.NAMED(inn["town"], "Inn")])
-        tonight = self.builder.conditions([asks])
-        evening = dict(start=OPENS, hours=HOURS, conditions=tonight, speed="fast walk")
+        seat, mug = (self.builder.conditions(rows) for rows in ([asks, SEEKS], [asks]))
+        evening = dict(start=OPENS, hours=HOURS, speed="fast walk")
         near = {"gate": ["near", self.raw(inn["gate"]), 200], "house": ["near", self.raw(f"BehindTheDoor{name}"), 100]}
         for i, fields in enumerate((  # None of them opens or closes a door
-                package_fields("Eat", {"place": ["near_link", SEARCH], "unlock": 0}, **evening),
-                package_fields("Sandbox", {"place": ["near_link", STROLL], "sleep": 0, "sit": 0}, **evening),
+                package_fields("Eat", {"place": ["near_link", SEARCH], "unlock": 0}, conditions=seat, **evening),
+                package_fields("Sandbox", {"place": ["near_link", STROLL], "sleep": 0, "sit": 0}, conditions=mug,
+                               **evening),
                 package_fields("Travel", {"place": near["gate"]}), package_fields("Travel", {"place": near["house"]}))):
             self.plugin.add(b"PACK", number("way", t, i), f"{WAYS[i]}{name}", fields)
 
@@ -202,13 +205,13 @@ class Guests:
         race, voice = (self.plugin.ref(donors[0].ref(int.from_bytes(first[tag][0], "little")))
                        for tag in (b"RNAM", b"VTCK"))
         member = (inn["crime"], 0), (inn["citizens"], 0), (OUT_OF_EVENTS, 0), ("SIGuests", rank)
-        there, home = f"{WAYS[does == 'stands']}{inn['name']}", f"{WAYS[2 + i % 2]}{inn['name']}"
+        ways = [f"{way}{inn['name']}" for way in (*WAYS[does == "stands":2], WAYS[2 + i % 2])]
         person = self.plugin.add(b"NPC_", number("person", t, i), f"SIGuest{name}", [
             (b"OBND", BODY), (b"ACBS", numbers("IhhHHHHhHhH", AUTO_STATS | RESPAWNS | sex, 0, 0, 4, 0, 0, 100, 35,
                                                FACE, 0, 0)),
             *((b"SNAM", numbers("Ib3x", raw(guild), place)) for guild, place in member),
             (b"VTCK", numbers("I", voice)), (b"TPLT", numbers("I", faces)), (b"RNAM", numbers("I", race)),
-            (b"AIDT", numbers("6B14x", 0, 2, 50, 3, 0, 1)), link(b"PKID", there), link(b"PKID", home),
+            (b"AIDT", numbers("6B14x", 0, 2, 50, 3, 0, 1)), *(link(b"PKID", way) for way in ways),
             link(b"CNAM", CITIZEN), (b"FULL", text(called)), (b"DATA", b""),
             (b"DNAM", bytes([15] * 18 + [0] * 18) + numbers("4HfB3x", 50, 50, 50, 0, 0, 1)), (b"NAM5", b"\xff\0"),
             (b"NAM6", first[b"NAM6"][0]), (b"NAM7", first[b"NAM7"][0]), (b"NAM8", numbers("I", 1)),

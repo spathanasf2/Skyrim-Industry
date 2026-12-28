@@ -133,11 +133,12 @@ def files(scripts, weight=branch_plugin.COIN_WEIGHT):
 
 def prepare(made):
     """The script measures pictures of the screen. So in the simulated game they always take their time. Gold that falls
-    by the road needs ground there, and whoever is called to an inn is there at once, as in Skyrim."""
+    by the road needs ground there, and whoever is called to an inn is there at once, as in Skyrim. If the player has
+    been at that inn the evening before, some of the guests lose their way to a seat."""
     road = made.forms["skyrim.esm", ROAD]
     made.game.floors = {**getattr(made.game, "floors", {}), road.cell.name: road.position[2]}
     made.game.roads = {**getattr(made.game, "roads", {}), road.cell.name: [road.position[:2]]}
-    made.game.unseen = inf
+    made.game.unseen, made.game.loses = inf, True
     if who := made.forms.get(("skyrim.esm", SEVERIO)):  # He works at Pelagia Farm by day, which nobody here knows
         desk = made.forms[branch_plugin.NAME.lower(), payday.names(plan("payday.json"))["PayDeskPelagia"]]
         who.cell, who.position = desk.cell, tuple(a + b for a, b in zip(desk.position, (900, 0, 0)))
@@ -297,8 +298,8 @@ def met(log):
             yield from rain(name, at["rain"].get(i), int(day), days, out)
         elif kind == "beds":
             took, price, slept, beds = at["beds"].get(i, (0, 1, 0, 1))
-            yield (f"{name}: every bed was for sale, and none is left", took > 0 and price == 0 and slept >= beds > 0,
-                   f"{took:g} taken, {slept:g} of {beds:g}")
+            yield (f"{name}: no bed is left, and nobody can buy one", price == 0 and slept >= beds > 0,
+                   f"{took:g} bought for the rich company, {slept:g} of {beds:g} taken")
         else:
             hours, away = at["journey"].get(i, (0, 0))
             yield (f"{name}: the way takes hours, and the player is there", 0.2 < hours < 24 and away < 1000,

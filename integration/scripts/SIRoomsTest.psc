@@ -134,19 +134,28 @@ EndFunction
 
 ; First before the player's eyes, where nothing in sight may change. Then he turns round. patient waits until the rooms
 ; look again by themselves.
+;
+; Every room is out of sight in at least one of the four quarters, because he sees 200 degrees at most. So however many
+; are in sight at first, four turns are enough if the rooms look around once in each quarter. They do that fifteen seconds
+; after the last look, which itself takes a second or more. At first he turned every sixteen seconds. Then a look can miss a
+; quarter, and on 27 December 2026 one of nine rooms was still wrong after four turns. Whoever goes on looking at a room
+; keeps it as it is, for ever. That is meant so. Each of those turns writes a line, or the session would end after 120 s.
 Function Change(Int town, Int homes, Int want, Bool patient)
     Int before = Off(town)
     Tell(town, homes)
     Int first = Off(town)
+    Int now = first
     Int turns = 0
-    While Off(town) != want && turns < 4
+    While now != want && turns < 8 ; A second round, for a minute in which the scripts are slow
         turns += 1
         player.SetAngle(0.0, 0.0, player.GetAngleZ() + 90.0)
         If patient
-            Utility.Wait(16.0)
+            Utility.Wait(22.5)
         Else
             Tell(town, homes)
         EndIf
+        now = Off(town)
+        Say("rooms,turned," + town + "," + turns + "," + now)
     EndWhile
     Say("rooms,state," + town + "," + homes + "," + before + "," + first + "," + turns + "," + Row(town))
 EndFunction

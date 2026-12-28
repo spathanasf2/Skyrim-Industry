@@ -298,7 +298,8 @@ Function Sit(Int town, Int many)
     Say("guests,sit," + town + "," + many + "," + (Utility.GetCurrentRealTime() - began) + "," + up)
 EndFunction
 
-; How many are there for a seat and have none. Of the two packages for an inn the first is that of those who sit.
+; How many are there for a seat and have none. Of the two packages for an inn the first is that of those who sit. The usher
+; sends somebody aside for a while who has found no way to a seat, and that person waits for one as well.
 Int Function Standing(Int town)
     Cell here = Rooms[town].GetParentCell()
     Int up = 0
@@ -307,15 +308,26 @@ Int Function Standing(Int town)
         Actor who = Usher.People[town * Each + i]
         If who.GetParentCell() == here && who.GetSitState() != 3
             Int way = Usher.Evenings.Find(who.GetCurrentPackage())
-            up += (way >= 0 && way % 2 == 0) as Int
+            up += (way >= 0 && (way % 2 == 0 || Aside(who))) as Int
         EndIf
         i += 1
     EndWhile
     Return up
 EndFunction
 
-; Each guest who is there or wants to be: the place, whether they sit, and what they are about (1 the inn, 2 home, 0
-; something else). Then the people of the scene.
+Bool Function Aside(Actor who)
+    Return who.GetActorValue("Variable07") as Int == 1
+EndFunction
+
+; While a bard sings, a quest of the stock game takes up to five people out of their seats and lets them stand around him. For
+; that it has a package for each of the five.
+Bool Function Listens(Package wish)
+    Return wish && wish.GetFormID() >= 0x108EDC && wish.GetFormID() <= 0x108EE0
+EndFunction
+
+; Each guest who is there or wants to be: the place, whether they sit, and what they are about (1 the inn, 3 the inn, but
+; they have found no way to a seat and stand aside, 4 the bard, 2 home, 0 something else). Whoever was sent aside and
+; still has the package for a seat has not heard it, and that is a 1. Then the people of the scene.
 Function Guests(Int town, Int many, Int look)
     Cell here = Rooms[town].GetParentCell()
     Int i = 0
@@ -324,12 +336,18 @@ Function Guests(Int town, Int many, Int look)
         Package wish = who.GetCurrentPackage()
         Bool inside = who.GetParentCell() == here
         Int about = 0
-        If Usher.Evenings.Find(wish) >= 0
+        Int way = Usher.Evenings.Find(wish)
+        If way >= 0
             about = 1
+            If way % 2 == 1 && Aside(who)
+                about = 3
+            EndIf
         ElseIf Usher.Homes.Find(wish) >= 0
             about = 2
+        ElseIf Listens(wish)
+            about = 4
         EndIf
-        If inside || about == 1
+        If inside || about == 1 || about == 3
             String row = town + "," + many + "," + look + "," + i + "," + (inside as Int) + "," + about
             Say("guests,guest," + row + "," + Spot(who))
         EndIf

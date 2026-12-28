@@ -177,17 +177,28 @@ class StoryTests(unittest.TestCase):
     def test_every_figure_counts(self):
         """Much more of anything, in the last line of each sort. What a merchant wore before the talk and how often
         somebody tried the door is only told, and in a room nobody asks for the place."""
-        told, rows = {("window", 5), ("person", 5), ("person", 6), ("door", 4)}, self.rows()
+        told, rows = {("window", 5), ("person", 5), ("person", 6), ("door", 4), ("caught_up", 3)}, self.rows()
         last = {row[1].lower(): i for i, row in enumerate(rows)
                 if row[0] == "days" and row[1].lower() not in ("glance", "wears", "purse")}
         self.assertEqual(set(last), {"window", "stop", "pockets", "boxes", "books", "person", "door", "gift", "travel",
-                                     "done"})
+                                     "caught_up", "done"})
         for kind, at in last.items():
             for column in range(4 if kind == "person" else 3, len(rows[at])):  # Behind the names
                 line = [*rows[at][:column], "1000" + rows[at][column].lstrip("-"), *rows[at][column + 1:]]
                 failed, _ = judged("\n".join(map(",".join, [*rows[:at], line, *rows[at + 1:]])))
                 with self.subTest(kind, column=column, line=",".join(line)):
                     self.assertEqual(bool(failed), (kind, column) not in told)
+
+    def test_the_bank_has_a_minute_for_38_days_and_ten_seconds_for_a_week(self):
+        """The last line of the kind is about an hour of the same day, and that is not counted."""
+        rows = self.rows()
+        times = {int(row[2]): i for i, row in enumerate(rows) if row[1:2] == ["caught_up"]}
+        self.assertEqual(sorted(times), [0, 1, 3, 38])
+        for days, seconds, fails in ((38, 60.5, 1), (38, 59.5, 0), (3, 10.5, 1), (3, 9.5, 0), (0, 99, 0)):
+            changed = [*rows[:times[days]], [*rows[times[days]][:3], str(seconds)], *rows[times[days] + 1:]]
+            with self.subTest(days=days, seconds=seconds):
+                self.assertEqual(judged("\n".join(map(",".join, changed)))[0], fails)
+        self.assertEqual(judged(self.log.replace("caught_up,38", "caught_up,37"))[0], 1)
 
     def test_the_purse_begins_with_what_a_new_player_owns(self):
         self.assertIn("days,purse,2140", self.log)

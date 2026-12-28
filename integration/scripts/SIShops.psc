@@ -11,7 +11,7 @@ Our own swords are different. They lie in the crate at the smithy and in the boo
 to our smith, a copy stands for each of them. The coin for it leaves the merchant's chest at once and waits in the
 crate until the window is closed. Then our smith gets it.
 
-Nobody at a counter waits for the bank. After days away it works them off for up to half a minute and answers nobody. So
+Nobody at a counter waits for the bank. After days away it works them off for some seconds and answers nobody. So
 OnUpdate() asks it, on a thread of its own, and the shelf is laid with what it said last. If its answer changes something,
 the shelf is laid once more, but never while a window is open.}
 
@@ -91,6 +91,7 @@ Weapon others
 Int buffer ; The iron that the smith wants to have
 ; What it has said since the talk began
 Bool answered = False
+Bool looks = False ; The clock has rung, and the bank has not told its prices yet
 Int rack = 999 ; Our swords by its books
 Int telling = 0 ; So many of those that the player got it is just hearing of
 
@@ -105,9 +106,18 @@ EndEvent
 ; Every three hours. The prices of the day come from the books alone.
 Function NewDay()
     RegisterForSingleUpdateGameTime(3.0)
-    Branch.Refresh() ; After a long wait the town may have to catch up first
+    If looks ; Somebody is asking the bank already. While days go by the clock rings again and again
+        RegisterForSingleUpdate(2.0)
+        Return
+    EndIf
+    looks = True
+    Ask()
+EndFunction
+
+; Once the bank has told them.
+Function LookRound()
+    looks = False
     Learn()
-    Hear()
     If !hidden
         hidden = new Bool[16]
     EndIf
@@ -137,15 +147,27 @@ EndFunction
 
 ; --- The bank
 
-; It is told what the player has bought, and asked what everything costs today. Both can take as long as they like.
 Event OnUpdate()
+    Ask()
+EndEvent
+
+; It is told what the player has bought, and asked what everything costs today. If it is still working off days, it is asked
+; again two seconds later, by the one timer of this script. Threads that waited for it instead would only stand in its way,
+; see Free() in SIBranch.
+Function Ask()
     If !desk
         Learn()
     EndIf
     Book()
-    Hear()
+    If !Hear()
+        RegisterForSingleUpdate(2.0)
+        Return
+    EndIf
     answered = True
-EndEvent
+    If looks
+        LookRound()
+    EndIf
+EndFunction
 
 Function Learn()
     buffer = Branch.Buffer
@@ -156,17 +178,17 @@ Function Learn()
     desk = Branch.Desk ; The last one. Whoever finds it here finds the others too
 EndFunction
 
-; Not before it has worked off all days, or the price from before them would be written down for all of them.
-Function Hear()
-    Int tries = 10
-    While tries > 0 && Branch.Behind
-        Branch.Refresh() ; Waits for up to five seconds
-        tries -= 1
-    EndWhile
-    rack = Branch.SwordStock
-    If tries > 0 || !swordDays
-        WriteDown()
+; False as long as it has not worked off all days. The price from before them would be written down for all of them.
+Bool Function Hear()
+    If Branch.Behind
+        Branch.Refresh()
+        If Branch.Behind
+            Return False
+        EndIf
     EndIf
+    rack = Branch.SwordStock
+    WriteDown()
+    Return True
 EndFunction
 
 ; Our smith gets the coin for the swords from his rack. The note is taken away first, so nothing is told twice, not even

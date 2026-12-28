@@ -1014,6 +1014,27 @@ class BusyBankTests(Played):
         self.assertGreater(other.visit("Eorlund")["Steel Sword"][1], dear(45, nearest(118)))
         self.assertGreaterEqual(town.visit("Eorlund")["Steel Sword"][1], other.visit("Eorlund")["Steel Sword"][1])
 
+    def test_a_bank_that_answers_nobody_is_asked_again(self):
+        """Not by threads that wait for it. The first ring of the clock asks, and after that the one timer of the shops."""
+        town = self.mornings["busy"].copy()
+        linger(town.game, 1)
+        town.branch["busy"] = True  # Somebody has the books
+        for _ in range(5):
+            town.game.jump(24)
+            linger(town.game, Fraction(1, 10))
+        for _ in range(12):
+            linger(town.game, 1)
+            self.assertLessEqual(sum(str(thread).startswith("<SIShops") for thread in town.game.threads), 2)
+        self.assertTrue(town.shops["looks"])
+        before = town.shops["swordDays"][town.shops["lastDay"] % 16]
+        town.branch["busy"] = False
+        linger(town.game, 10)
+        self.assertFalse(town.shops["looks"])
+        self.assertEqual(town.shops["lastDay"], town.game.day)
+        self.assertEqual(town.shops["swordDays"][town.shops["lastDay"] % 16], town.branch["swordAt"])
+        self.assertGreater(town.branch["swordAt"], before)
+        self.assertEqual(town.faults(), [])
+
     def test_whoever_buys_meanwhile_gets_an_ordinary_sword_at_once_and_the_smith_his_coin_later(self):
         """Not more than was paid for the sword, whatever else goes over the counter while the bank is busy."""
         town = self.mornings["busy"].copy()
@@ -1313,8 +1334,11 @@ BROKEN = {
         ("If works && !Fits(keeper)", "If False"),
         BusyBankTests, "test_the_shelf_is_right_as_soon_as_the_bank_is_back"),
     "yesterday's price stands for all days away": (
-        ("While tries > 0 && Branch.Behind", "While False"),
+        ("    If Branch.Behind\n        Branch.Refresh()", "    If False\n        Branch.Refresh()"),
         BusyBankTests, "test_no_old_price_is_written_down_for_the_days_away"),
+    "a bank that is still busy is not asked again": (
+        ("    If !Hear()\n        RegisterForSingleUpdate(2.0)\n", "    If !Hear()\n"),
+        BusyBankTests, "test_a_bank_that_answers_nobody_is_asked_again"),
     "a sale is forgotten with the thread that told it": (
         ("If coin > 0 ;", "If False ;"), BusyBankTests, "test_a_sale_whose_thread_was_lost_is_told_once_more"),
     "what is sold and not yet booked is for sale once more": (

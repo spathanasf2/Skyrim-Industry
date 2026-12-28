@@ -54,7 +54,9 @@ Function Look()
     EndIf
     Bool jumped = now - lookedAt > 1.5
     Bool told = False
-    lookedAt = now
+    If now > lookedAt ; Whoever has waited longer for the bank comes back with an older hour
+        lookedAt = now
+    EndIf
     Int i = 0
     While i < People.Length
         If People[i].IsDead()

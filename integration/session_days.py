@@ -57,6 +57,7 @@ STOPS = {
     "gift": (7, 10, "she has her pickaxe back"), "dear": (10, 11, "five swords are left"),
     "riverwood": (13, 14, "three have left town"), "travel": (13, None, "the player comes to Whiterun"),
     "dearest": (16, 11, "all four dig again"), "again": (54, 19, "all is as before")}
+CAUGHT_UP = 10, 60  # Seconds that the bank may need after a week away or less, and after the 38 days before the end
 WALKING = ("asking", "travel")  # No hours have just been skipped here, so somebody may still be on his way
 WINDOWS = {"eve": 0, "pickaxe": 5, "scarce": 5, "dear": 10, "dearest": 16, "again": 54}  # The day of each purchase
 # The pictures in their order, and what has to be seen on each
@@ -369,6 +370,15 @@ def door(log, days):
            ", ".join(f"inside {row[0]} after {row[-1]} tries" for row in ways))
 
 
+def caught_up(log):
+    """The claim about how long the bank needs for the days on which nobody was there. The land lives them beside it."""
+    rows = [(days, seconds) for days, seconds in log.all("caught_up") if days]
+    slow = [f"{days} days in {seconds:.1f} s" for days, seconds in rows if seconds > CAUGHT_UP[days > 7]]
+    longest = max(rows, default=(0, 0))
+    yield (f"The bank works off a week in {CAUGHT_UP[0]} s and 38 days in a minute", longest[0] == 38 and not slow,
+           "; ".join(slow) or f"{longest[0]} days in {longest[1]:.1f} s")
+
+
 def claims(content):
     """Yields (claim, whether it holds or None for a remark, detail)."""
     log, days = Log(content), Days()
@@ -378,6 +388,7 @@ def claims(content):
     problems, pages = journal.replay(log.town)[TOWN.lower()], sum(row[2] == "books" for row in log.town)
     yield (f"The town's journal of {pages} days equals the reference", not problems and pages == 53,
            "; ".join(problems[:3]))
+    yield from caught_up(log)
     for name in STOPS:  # Before the first midnight nobody has counted what the innkeeper has of her own
         first = log.one("pockets", "eve" if name == "eve" else "counter")
         yield from stop(log, days, name, first[-1] if first else 0)

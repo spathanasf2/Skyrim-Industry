@@ -181,6 +181,7 @@ Bool porterDead = False
 Int carriesFrom = 0 ; The day from which somebody carries the iron down again
 Int till = 0 ; The part of the town's coin that the innkeeper carries, and all that her pocket held
 Int tillLeft = 0
+Int missed = 0 ; What the town has lost out of her pocket and not got back
 Int shelf = 0 ; Pickaxes that the merchant has,
 Bool canPay = False ; and whether he can pay for one more
 Int heardFrom = 0 ; From this day on the other family knows whose coin lies beside its own
@@ -195,6 +196,7 @@ Int hour = -1 ; Last hour already run, counted from the epoch
 Bool opened = False
 Bool busy = False
 Int turn = 0
+Int taken = 0 ; How often somebody has had the books to himself
 
 ; --- Time
 
@@ -221,11 +223,13 @@ Int Function HourNow()
 EndFunction
 
 ; Catch up, then sleep until the next scheduled action. One call follows a long wait,
-; so every missed action runs here in order.
+; so every missed action runs here in order. If the books are in use, whoever has them works
+; the hours off, and a second later this looks again. It never waits, or while days go by there
+; would be one more to wait with every ring of the clock.
 Function Wake()
     ; Registered first. Whatever happens below, the branch wakes again.
     RegisterForSingleUpdateGameTime(0.25)
-    If Begin(5.0)
+    If Begin(0.0)
         Finish()
         Sleep()
     Else
@@ -280,14 +284,11 @@ EndFunction
 ; no such call in between. The boxes are counted each time. Pockets wait until the clock has
 ; moved, because what happens at a counter does not ask for them.
 Bool Function Begin(Float patience)
-    While busy && patience > 0.0
-        Utility.WaitMenuMode(0.1)
-        patience -= 0.1
-    EndWhile
-    If busy
+    If !Free(patience)
         Return False
     EndIf
     busy = True
+    taken += 1
     turn += 1
     If !opened
         Open()
@@ -307,6 +308,21 @@ Bool Function Begin(Float patience)
         RunHour(hour / 24 + 1, hour % 24)
     EndWhile
     Return True
+EndFunction
+
+; Whether nobody has the books, now or after some patience.
+; Skyrim lets one caller into a script with each picture of the screen, and whoever has slept comes before
+; whoever was locked out. Eight callers who look ten times a second fill all pictures. Then the one who has the
+; books and comes back from counting a box stands before the door of this script until they give up. After days
+; away that took minutes. So everybody looks again a little later each time, ten times in five seconds.
+Bool Function Free(Float patience)
+    Float pause = 0.1
+    While busy && patience > 0.0
+        Utility.WaitMenuMode(pause)
+        patience -= pause
+        pause += 0.1
+    EndWhile
+    Return !busy
 EndFunction
 
 ; A save of the first release has taken over the list that is new in the plugin when Skyrim was asked. If another one
@@ -529,6 +545,8 @@ EndFunction
 ; What lies on the innkeeper's body is out of the books too. Whatever is missing from her pocket was the town's coin
 ; first, but no more than she had of it. That is gone until the crew comes again. If the pocket were filled up tonight,
 ; a thief could empty it at every full hour.
+; Skyrim rolls her own coin anew whenever she is shown again, and what a script has taken out comes back with it. So new
+; coin in her pocket is hers, but for what the town has missed since an earlier roll.
 Function CountInnkeeper()
     Int change = 0 - till
     If Innkeeper.IsDead()
@@ -536,7 +554,8 @@ Function CountInnkeeper()
     Else
         change = Innkeeper.GetItemCount(Gold) - tillLeft
         tillLeft += change
-        change = Most(change, 0 - till)
+        change = Least(missed, Most(change, 0 - till))
+        missed -= change
     EndIf
     Note("till", change)
     inn += Least(0, change)
@@ -1144,13 +1163,19 @@ EndFunction
 ; --- Business with the player. Each returns what really changed hands, or -1 if the
 ; books were in use for too long. Counts above what is possible are cut down.
 
+; After days away dozens can wait here. If somebody else has taken the books since this one came, and has given them
+; back, they are as fresh as this one wants them.
 Bool Function Refresh()
     If !IsRunning()
         Start()
     EndIf
-    If !Begin(5.0)
+    Int before = taken
+    If !Free(5.0)
         Return False
+    ElseIf taken > before
+        Return True
     EndIf
+    Begin(0.0) ; They are free, and nobody could come in between
     Finish()
     Return True
 EndFunction

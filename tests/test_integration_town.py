@@ -218,7 +218,8 @@ class TownTests(unittest.TestCase):
                 for hours in steps:
                     town.game.wait(hours)
                 self.assertEqual(town.faults(), [])
-                ends.append({name: str(value) for (_, name), value in town.branch.values.items() if name != "turn"})
+                ends.append({name: str(value) for (_, name), value in town.branch.values.items()
+                             if name not in ("turn", "taken")})  # How often somebody was at work
             self.assertEqual(ends[1], ends[0])
             self.assertEqual(ends[2], ends[0])
 
@@ -745,6 +746,19 @@ class PeopleTests(unittest.TestCase):
         evenings = [row["inn"] for row in town.reference()[0].rows]
         self.assertEqual([coins for coins in loot if coins], [7, *evenings])
         self.assertGreater(min(evenings), 100)
+
+    def test_new_coin_in_the_innkeepers_pocket_is_hers(self):
+        """Skyrim rolls her own coin anew whenever she is shown again, and what a script has taken out comes back with it.
+        If the town got that, it would grow richer every evening. It gets back only what an earlier roll has cost it."""
+        town = Town(24 * 5 + 21, people=True)
+        for coins in (36, -30, 20, 36, -200, 40):
+            town.carry("gold", coins, "Hulda")
+            town.game.play(1)
+            self.assertEqual(town.faults(), [])
+        told = [int(line.split(",")[-1]) for line in town.journal() if ",till," in line]
+        self.assertEqual(told[:3], [-30, 20, 10])
+        self.assertEqual(told[4:], [40])
+        self.assertLess(told[3], -40)
 
     def test_a_coin_stolen_back_earns_no_second_fee(self):
         """Whoever takes one coin out of Brokk's pocket can fetch one from the clerk, but he signs for it only once."""

@@ -46,6 +46,7 @@ Bool started = False
 Actor player
 Int midnight ; Hours from the beginning of the calendar to the midnight before the first payday
 Int shot = 0
+Int signs = 0 ; Lines that may still say that the story waits for the bank
 
 Event OnInit()
     If !started
@@ -55,6 +56,7 @@ Event OnInit()
 EndEvent
 
 Event OnUpdate()
+    GotoState("Playing")
     SIAlone.Settle()
     Debug.OpenUserLog("SkyrimIndustry")
     Game.ForceFirstPerson()
@@ -75,6 +77,19 @@ Event OnUpdate()
     Utility.Wait(2.0)
     Debug.QuitGame()
 EndEvent
+
+; The story runs in the event above. From then on the timer only says that it still waits, because the runner takes two
+; minutes without a line for a hang. This never asks the bank, whose script may let nobody in for as long. After five
+; minutes it falls silent.
+State Playing
+    Event OnUpdate()
+        If signs > 0
+            signs -= 1
+            RegisterForSingleUpdate(20.0)
+            Say("waiting", "," + signs)
+        EndIf
+    EndEvent
+EndState
 
 ; --- The story
 
@@ -206,21 +221,21 @@ EndFunction
 
 ; --- The clock and the player
 
-; Moves the clock to an hour of this day or a later one, a day at a time, and lets everybody find his place. Day 0 is
-; the one before the first payday.
+; Moves the clock to an hour of this day or a later one, and lets everybody find his place. Day 0 is the one before the
+; first payday. The calendar takes one day at a time, but the bank does not get the time to work it off. So it has all of
+; them before it at once, as after a long time in jail.
 Function Clock(Int day, Float to)
     player.MoveTo(Quiet)
     Utility.Wait(1.0)
     Int ahead = day - (Branch.HourNow() - midnight + 24) / 24
+    Int days = ahead
     While ahead > 1
         GameHour.SetValue(GameHour.GetValue() + 24.0)
         ahead -= 1
-        Utility.Wait(0.5)
-        Branch.Refresh()
+        Utility.Wait(0.1)
     EndWhile
     GameHour.SetValue(ahead * 24.0 + to)
-    Utility.Wait(0.5)
-    Branch.Refresh()
+    CatchUp(days)
     ; Most calls of the engine wait for the next picture of the screen. SICrew needs about two hundred of them to put
     ; everybody in his place, which takes longer on a slow PC. So let as many go by
     Utility.Wait(3.0)
@@ -229,6 +244,20 @@ Function Clock(Int day, Float to)
         player.GetPositionX()
         calls += 1
     EndWhile
+EndFunction
+
+; Until the bank has worked off every hour.
+Function CatchUp(Int days)
+    Float began = Utility.GetCurrentRealTime()
+    signs = 15
+    RegisterForSingleUpdate(20.0)
+    Utility.Wait(0.5)
+    Branch.Refresh()
+    While Branch.Behind
+        Branch.Refresh()
+    EndWhile
+    signs = 0
+    Say("caught_up", "," + days + "," + (Utility.GetCurrentRealTime() - began))
 EndFunction
 
 Function Stand(String view)

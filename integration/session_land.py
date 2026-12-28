@@ -41,6 +41,7 @@ VISITOR, MARKET = 510, 0  # The player in the books, and the market of Whiterun
 ROWS = "coin", "boss", "town", "talk", "stock", "sign"  # Of the land, in the order of the script
 WINDOWS = "quiet", "reckoning", "absence"
 TALKS = "quiet", "before", "soon", "reckoning", "alone", "away", "absence"  # The land is asleep in alone and away
+WORKED_OFF = 6  # Seconds that three questions at the counter may take while the bank catches up with three days
 REST = 5  # Seconds that Skyrim gives a person after a talk
 SHOWS = {"the window quiet": "it opens, sells one iron ingot and shuts by itself", "the window reckoning": "the same",
          "the smith talks while a day is reckoned": "a talk goes on", "the window absence": "the same"}
@@ -257,12 +258,8 @@ def met(log):
         for name, asleep in (("reckoning", "alone"), ("absence", "away")):
             slow = [max(talks[other][i] for other in ("quiet", "before", asleep)) for i in (0, 1)]
             answer, shelf, _ = talks[name]
-            # After days away the bank works off every hour of them, and his shelf has to wait for it, land or no land. The
-            # two talks meet it at different moments: with the land asleep the counter was the one that had to wait
-            patience = 0.75 if name == "reckoning" else 12
-            yield (f"{name}: the smith answers and lays his shelf as soon as without the land"
-                   + ("" if name == "reckoning" else ", or once the bank has caught up"),
-                   0 <= answer <= slow[0] + 0.5 and 0 <= shelf <= slow[1] + patience, f"{answer:.2f} s, {shelf:.2f} s. "
+            yield (f"{name}: the smith answers and lays his shelf as soon as without the land",
+                   0 <= answer <= slow[0] + 0.5 and 0 <= shelf <= slow[1] + 0.75, f"{answer:.2f} s, {shelf:.2f} s. "
                    f"With the land asleep {talks[asleep][0]:.2f} s, {talks[asleep][1]:.2f} s")
         answer, _, since = talks["soon"]
         yield ("Whoever speaks to him again at once waits for the rest of Skyrim's five seconds, with nothing to reckon",
@@ -272,11 +269,15 @@ def met(log):
         yield "The smith answered each time", False, f"{talks}"
     counters = {name: line("counter", name) for name in ("quiet", "reckoning", "alone", "away", "absence")}
     if all(counters.values()):
-        slow = max(counters[name][1] for name in ("quiet", "alone", "away"))
+        slow = max(counters[name][1] for name in ("quiet", "alone"))
         for name in ("reckoning", "absence"):
             all_, took = counters[name]
             yield (f"{name}: the counter of the bank is as fast", all_ == 1 and took <= slow + 0.5,
                    f"{took:.2f} s, without the land {slow:.2f}")
+        # Three questions one after the other. The first has to wait until the bank has worked off three days
+        all_, took = counters["away"]
+        yield ("away: after three days the counter of the bank answers at once or in a few seconds",
+               all_ == 1 and 3 * took <= WORKED_OFF, f"{3 * took:.1f} s for three answers")
     else:
         yield "The counter answered each time", False, f"{counters}"
     watch = line("watch")

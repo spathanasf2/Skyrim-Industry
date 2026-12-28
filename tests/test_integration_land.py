@@ -24,6 +24,7 @@ from integration import assembly, esp, land, pex, rehearse, session_eve, session
 from integration.branch_plugin import NAME, SCRIPTS
 from integration.compile import SOURCES
 from integration.fake_game import FakeGame, GlobalVariable, Quest
+from integration.fake_people import Actor
 from integration.session_land import checksum, rules
 from tests import whole_mod
 from tests.test_integration_compile import creation_kit
@@ -763,10 +764,24 @@ class RenewSessionTests(unittest.TestCase):
     """A save of the release before, made by the session "eve", goes on in the session "renew"."""
 
     def test_both_sessions_hold(self):
+        """And nobody who has come into the Mare on that payday is taken out of the hall again before the player's eyes."""
+        taken, arrive = [], Actor.arrive
+
+        def noted(who, game, cell, position):
+            if game.running and who is not game.player and who.cell is game.player.cell is not cell:
+                taken.append((who.name, float(game.clocks["real"])))
+            arrive(who, game, cell, position)
+
         for name in ("eve", "renew"):
-            with self.subTest(name):
+            with self.subTest(name), patch.object(Actor, "arrive", noted):
                 failed, *_ = whole_mod.play(name)
-                self.assertEqual(failed, [])
+                self.assertEqual((failed, taken), ([], []))
+
+    def test_a_payday_without_the_guests_whom_the_game_puts_back_is_noticed(self):
+        """A planted fault: the usher does not look for them when the player has come in. No save of an older release has
+        loaded all of them, so on the first payday after the update nobody would sit there for up to an hour."""
+        failed = self.spoiled(lambda code: code.clear(), "SIUsher", "Enter")[0]
+        self.assertEqual(failed, ["On that payday the Mare is full of those who have coin for a mug"])
 
     def test_rows_of_another_land_are_noticed(self):
         """Without the step in Migrate() the masters would pay on the days of other people, and most of them never."""

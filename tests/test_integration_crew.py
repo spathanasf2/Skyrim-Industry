@@ -273,7 +273,8 @@ class StoryTests(unittest.TestCase):
     """Days in the simulated game.
 
     steps has everybody whom a script has put somewhere, as [who, when, seen before, seen after]. Seen means that the
-    player could see him there.
+    player could see him there. back has the moments at which the game itself has put a guest back whom it had never loaded,
+    see fake_pockets.py. After that they come in by a door.
     """
 
     @classmethod
@@ -283,11 +284,13 @@ class StoryTests(unittest.TestCase):
         opening()
 
     def setUp(self):
-        self.steps, arrive = [], Actor.arrive
+        self.steps, self.back, arrive = [], [], Actor.arrive
 
         def noted(person, game, cell, position):
             who, now, last = person.called[-1], game.clocks["play"], self.steps[-1] if self.steps else [None, 0]
-            if person is not game.player and (cell, position) != (person.cell, person.position):
+            if person is not game.player and not game.running:
+                self.back.append(now)
+            elif person is not game.player and (cell, position) != (person.cell, person.position):
                 if who == last[0] and 0 <= now - last[1] < 1:  # The same step, but a little aside
                     last[3] = sees(game, cell, position)
                 else:
@@ -390,12 +393,14 @@ class StoryTests(unittest.TestCase):
             game.play((Fraction(1, 20) - game.clocks["game"]) % 1 or 1)  # Three minutes past a full hour
             game.unseen = game.day % 2
             self.steps.clear()
+            self.back.clear()
             story.visit(story.mark(rng.choice(HAUNTS)))
-            beds, waits = story.bedrolls(), rng.random() < 0.1
+            came, beds, waits = game.clocks["play"], story.bedrolls(), rng.random() < 0.1
             if waits:
                 game.wait(rng.randint(2, 9))
             game.play(Fraction(1, 8))
             self.assertEqual([step for step in self.steps if step[2] or step[3] and not waits], [], game.day)
+            self.assertTrue(all(now - came < 1 for now in self.back), game.day)  # In Skyrim before the first look at the room
             if not waits:
                 berths = [story.mark(f"Berth{name}") for name in beds ^ story.bedrolls()]
                 self.assertFalse(any(sees(game, berth.cell, berth.position) for berth in berths), game.day)

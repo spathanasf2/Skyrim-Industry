@@ -14,6 +14,7 @@ tests/test_integration_land.py. Here it is about Skyrim: whether the rows arrive
 """
 
 from fractions import Fraction
+from math import inf
 
 from integration import branch_plugin, guests, journal, land, live, rehearse, session_days, session_eve, session_guests, takeover
 from integration.branch_plugin import MASTER, NAME
@@ -56,13 +57,15 @@ def during(saves, over):
 
 
 def simulated():
-    """The game that the player's death loads in the simulated game. It is asked about the load order as Skyrim is."""
+    """The game that the player's death loads in the simulated game. It is asked about the load order as Skyrim is. Whoever is
+    called to an inn is there at once, as in Skyrim. On payday the game puts every guest back whom it has never loaded, and
+    they come in by a door while the player looks around. In three sessions "weeks" the last was inside after 5.5 seconds."""
     old, scripts = session_eve.pretended()[0], rehearse.compiled(TEST.scripts)
     new = rehearse.world(files(scripts), scripts, installed_game() / "Data" / "Skyrim.esm", clamp=True)
     if session_eve.asks(old.files, new.files):
         raise ValueError("Skyrim asks about the load order, and nobody answers")
     game = takeover.take_over(old, old.game.saves[0], new)
-    game.frame = TEST.simulated["frame"]
+    game.frame, game.unseen = TEST.simulated["frame"], inf
     return game
 
 

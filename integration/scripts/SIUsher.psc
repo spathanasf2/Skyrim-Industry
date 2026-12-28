@@ -379,6 +379,9 @@ Bool Function Bring(Int i, Cell here, Package wish, Cell closed, Actor player, B
     If goal == Doors[i] && (here != closed || Sees(player, goal)) ; On the way already, or an hour late
         Return False
     EndIf
+    If who.GetParentCell() != here ; Another look has just carried them, and they may be in the hall already
+        Return False
+    EndIf
     leaving[i] = False
     who.MoveTo(goal)
     who.EvaluatePackage()
